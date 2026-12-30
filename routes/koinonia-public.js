@@ -47,10 +47,15 @@ const {
 } = require('../lib/koinonia-guest');
 const {
     sanitizeAvatarConfig,
+    sanitizeAvatarExtras,
     SPORTS_SHOTS_PER_ROUND,
     computeMinPlausibleHoopsScore,
     computeMaxPlausibleHoopsScore
 } = require('../lib/koinonia-schema');
+const {
+    computeMemberUnlockState,
+    buildPublicShowcase
+} = require('../lib/koinonia-unlocks');
 const { getManilaDateKey, getManilaTimestamp } = require('../lib/ember-haven-schema');
 const {
     SPORTS_FEST_GAMES,
@@ -282,6 +287,8 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
                     actorKey,
                     displayName: formatSafeShortFirstName(m.firstName || m.displayName, 'Friend'),
                     avatar: sanitizeAvatarConfig(m.avatar, { strict: false }),
+                    avatarExtras: m.avatarExtras || (guestOverlay && guestOverlay.avatarExtras) || { headwear: 'none', backGear: 'none', aura: 'none' },
+                    showcase: m.showcase || (guestOverlay && guestOverlay.showcase) || null,
                     seat: seatVal,
                     x: Number.isFinite(Number(m.x)) ? Number(m.x) : fallbackCoords.x,
                     z: Number.isFinite(Number(m.z)) ? Number(m.z) : fallbackCoords.z,
@@ -311,6 +318,8 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
                 actorKey: item.actorKey,
                 displayName: formatSafeShortFirstName(item.displayName, item.badgeKind === 'member' ? 'Friend' : 'Guest'),
                 avatar: sanitizeAvatarConfig(item.avatar, { strict: false }),
+                avatarExtras: item.avatarExtras || { headwear: 'none', backGear: 'none', aura: 'none' },
+                showcase: item.showcase || null,
                 seat: seatVal,
                 x: Number.isFinite(Number(item.x)) ? Number(item.x) : fallbackCoords.x,
                 z: Number.isFinite(Number(item.z)) ? Number(item.z) : fallbackCoords.z,
@@ -437,21 +446,29 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         );
 
         let avatar = { ...DEFAULT_AVATAR_CONFIG };
+        let avatarExtras = { headwear: 'none', backGear: 'none', aura: 'none' };
+        let showcase = null;
         let badges = [];
         let hoopsBestScore = 0;
         let bestRescueScore = 0;
         let storiesCompleted = [];
 
         if (youthId) {
-            const [avatarRow, prefRow, hoopsRow, ehRow, storyRows] = await Promise.all([
-                dbGet(db, `SELECT robe_color, hair_style, hair_color, skin_tone, accessory FROM koinonia_avatars WHERE youth_id = ?`, [youthId]).catch(() => null),
+            const [avatarRow, prefRow, hoopsRow, ehRow, storyRows, unlockState] = await Promise.all([
+                dbGet(db, `SELECT robe_color, hair_style, hair_color, skin_tone, accessory, extras_json FROM koinonia_avatars WHERE youth_id = ?`, [youthId]).catch(() => null),
                 dbGet(db, `SELECT public_badges_json, koinonia_alias FROM koinonia_preferences WHERE youth_id = ?`, [youthId]).catch(() => null),
                 dbGet(db, `SELECT COALESCE(MAX(score), 0) AS best_score FROM koinonia_sports_scores WHERE youth_id = ? AND game_slug = 'free-throw-hoops'`, [youthId]).catch(() => null),
                 dbGet(db, `SELECT best_rescue_score FROM ember_haven_profiles WHERE youth_id = ?`, [youthId]).catch(() => null),
-                dbAll(db, `SELECT story_slug FROM koinonia_story_progress WHERE youth_id = ? AND completions > 0`, [youthId]).catch(() => [])
+                dbAll(db, `SELECT story_slug FROM koinonia_story_progress WHERE youth_id = ? AND completions > 0`, [youthId]).catch(() => []),
+                computeMemberUnlockState(db, youthId, auth).catch(() => null)
             ]);
             if (avatarRow) {
                 avatar = sanitizeAvatarConfig(avatarRow, { strict: false });
+                const ex = sanitizeAvatarExtras(avatarRow.extras_json);
+                avatarExtras = { headwear: ex.headwear, backGear: ex.backGear, aura: ex.aura };
+            }
+            if (unlockState) {
+                showcase = buildPublicShowcase(unlockState);
             }
             if (prefRow && prefRow.public_badges_json) {
                 try {
@@ -481,6 +498,8 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
             koinoniaAlias: storedAlias,
             needsAlias: Boolean(youthId && !storedAlias),
             avatar,
+            avatarExtras,
+            showcase,
             isExploring,
             affiliationType: member && member.affiliation_type ? String(member.affiliation_type) : null,
             progress: {
@@ -818,6 +837,8 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
                     actorKey: String(peerPayload.actorKey),
                     displayName: String(peerPayload.displayName || 'Friend').slice(0, 8),
                     avatar: peerPayload.avatar || null,
+                    avatarExtras: peerPayload.avatarExtras || { headwear: 'none', backGear: 'none', aura: 'none' },
+                    showcase: peerPayload.showcase || null,
                     seat: peerPayload.seat !== undefined ? peerPayload.seat : null,
                     x: Number(peerPayload.x) || 0,
                     z: Number(peerPayload.z) || 0,
@@ -972,6 +993,8 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
             let actorKey;
             let displayName;
             let avatar;
+            let avatarExtras = { headwear: 'none', backGear: 'none', aura: 'none' };
+            let showcase = null;
             let badgeKind;
             let memberYouthId = null;
 
@@ -996,6 +1019,8 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
                 actorKey = profile.actorKey;
                 displayName = profile.displayName;
                 avatar = profile.avatar;
+                avatarExtras = profile.avatarExtras || avatarExtras;
+                showcase = profile.showcase || null;
                 badgeKind = 'member';
             } else {
                 actorKey = actor.guest.actorKey;
@@ -1020,6 +1045,8 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
                 youthId: memberYouthId,
                 displayName,
                 avatar,
+                avatarExtras,
+                showcase,
                 seat,
                 x: finalX,
                 z: finalZ,
@@ -1048,11 +1075,13 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
                     lanternLevel: mPrev ? mPrev.lanternLevel : 1,
                     affinityKeys: mPrev ? mPrev.affinityKeys : new Set(),
                     avatar,
+                    avatarExtras,
+                    showcase,
                     updatedAt: nowMs
                 });
             }
 
-            presenceSseHub.broadcastMove({ actorKey, displayName, avatar, seat, x: finalX, z: finalZ, heading: finalHeading, state, emote: resolvedEmote, badgeKind, lastSeenMs: nowMs });
+            presenceSseHub.broadcastMove({ actorKey, displayName, avatar, avatarExtras, showcase, seat, x: finalX, z: finalZ, heading: finalHeading, state, emote: resolvedEmote, badgeKind, lastSeenMs: nowMs });
             const snap = await buildUnifiedPublicPresenceSnapshot(actorKey);
             return res.status(200).json({
                 ...snap,

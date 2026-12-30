@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=230';
+} from './ember-haven-chapters.js?v=231';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -63,38 +63,38 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=230';
+} from './koinonia-world-map.js?v=231';
 import {
     loadTorchLabsLandmark
-} from './koinonia-glb-loader.js?v=230';
+} from './koinonia-glb-loader.js?v=231';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=230';
+} from './koinonia-postcard.js?v=231';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=230';
+} from './koinonia-sports.js?v=231';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=230';
+} from './koinonia-story-rescue.js?v=231';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=230';
+} from './koinonia-obby-core.js?v=231';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=230';
+} from './koinonia-alpha-session1.js?v=231';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=230';
+} from './koinonia-alpha-session2.js?v=231';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=230';
+} from './koinonia-scenic-horizon.js?v=231';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=230';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=230';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=230';
-import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=230';
+} from './koinonia-alpha-hub.js?v=231';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=231';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=231';
+import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=231';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -1153,13 +1153,17 @@ const EmberHavenEngine = {
     viewportResizeTimer: null,
     orientationResetUnbind: null,
 
-    // Proximity & Tap-to-Greet Safe Fellowship Popover State (v170)
+    // Proximity & Tap-to-Greet Safe Fellowship Popover State (v170 + v231 Showcase Card)
     greetState: {
         open: false,
         sending: false,
         targetYouthId: null,
+        targetActorKey: null,
         targetName: '',
         targetRing: 'inner',
+        targetBadgeKind: 'member',
+        targetShowcase: null,
+        activeTooltipSlug: null,
         selectedReaction: 'clap',
         nearbyYouthId: null,
         nearbyName: '',
@@ -1222,14 +1226,14 @@ const EmberHavenEngine = {
         errorMsg: ''
     },
 
-    // v172 — Koinonia Avatar Customization State (Live-Camera Bottom Sheet — Zero Second Renderer)
+    // v172 + v231 — Koinonia Avatar Customization & 5-Tier Claimable Unlocks State (Live-Camera Bottom Sheet)
     avatarState: {
         loaded: false,
         loading: false,
         saving: false,
         open: false,
         dirty: false,
-        activeTab: 'robe', // 'robe' | 'hair' | 'skin' | 'prop'
+        activeTab: 'robe', // 'robe' | 'hair' | 'skin' | 'prop' | 'headwear' | 'back' | 'aura' | 'badges'
         saved: {
             robeColor: 'ember-orange',
             hairStyle: 'short',
@@ -1237,14 +1241,39 @@ const EmberHavenEngine = {
             skinTone: 'tone-3',
             accessory: 'none'
         },
+        savedExtras: {
+            headwear: 'none',
+            backGear: 'none',
+            aura: 'none',
+            pinnedBadges: [],
+            hideBadges: false,
+            roomPrivacy: 'friends'
+        },
         config: null,
         draft: {
             robeColor: 'ember-orange',
             hairStyle: 'short',
             hairColor: 'espresso',
             skinTone: 'tone-3',
-            accessory: 'none'
+            accessory: 'none',
+            headwear: 'none',
+            backGear: 'none',
+            aura: 'none'
         },
+        draftExtras: {
+            headwear: 'none',
+            backGear: 'none',
+            aura: 'none',
+            pinnedBadges: [],
+            hideBadges: false,
+            roomPrivacy: 'friends'
+        },
+        unlocksLoaded: false,
+        unlocksLoading: false,
+        claiming: false,
+        unlockToastShown: false,
+        unlocks: null,
+        previewLockInfo: null,
         basePreviewYawOffset: 0,
         previewYawOffset: 0,
         savedCamera: null,
@@ -2372,6 +2401,7 @@ const EmberHavenEngine = {
             this.fetchFeatureAccessConfig(),
             this.fetchMirrorData(),
             this.fetchAvatarConfig(),
+            this.fetchUnlocksState({ notifyIfUnclaimed: true }),
             this.fetchStoriesData({ rerenderIfOpen: false }),
             this.fetchPublicWorldLoop()
         ]);
@@ -3664,15 +3694,95 @@ const EmberHavenEngine = {
         } catch (_err) { this.showToast('Network error sending Co-Op invite.'); } finally { st.sending = false; }
     },
 
+    findPresencePeerRecord(youthId, actorKey = null) {
+        const lists = [
+            this.presenceInnerCircle,
+            this.presenceMembers,
+            this.presenceVisitors,
+            this.presenceOuterCrowd
+        ];
+        const yId = Number(youthId);
+        for (let l = 0; l < lists.length; l += 1) {
+            const arr = lists[l];
+            if (!Array.isArray(arr)) continue;
+            for (let i = 0; i < arr.length; i += 1) {
+                const m = arr[i];
+                if (!m) continue;
+                if (actorKey && m.actorKey && String(m.actorKey) === String(actorKey)) return m;
+                if (Number.isInteger(yId) && yId > 0 && Number(m.youthId) === yId) return m;
+            }
+        }
+        return null;
+    },
+
+    renderAvatarShowcaseCardHtml(showcase, displayName, badgeKind = 'member', activeTooltipSlug = null) {
+        const isGuest = badgeKind === 'guest';
+        const safeName = formatAvatarFirstName(displayName || (isGuest ? 'Guest' : 'Friend'));
+        const sc = showcase && typeof showcase === 'object' ? showcase : null;
+        const hideBadges = Boolean(sc && sc.hideBadges);
+        const highestTitle = !isGuest && !hideBadges && sc && sc.highestTitle ? String(sc.highestTitle) : null;
+        const highestTier = (sc && sc.highestTitleTier) || 'starter';
+        const highestIcon = (sc && sc.highestTitleIcon) || '🧭';
+        const pinned = (!isGuest && !hideBadges && sc && Array.isArray(sc.pinnedBadges)) ? sc.pinnedBadges.slice(0, 3) : [];
+        const attended = (!isGuest && !hideBadges && sc && Number.isFinite(Number(sc.attendedEvents))) ? Number(sc.attendedEvents) : null;
+        const served = (!isGuest && !hideBadges && sc && Number.isFinite(Number(sc.servedEvents))) ? Number(sc.servedEvents) : null;
+        const activeBadge = activeTooltipSlug ? pinned.find((b) => b && b.slug === activeTooltipSlug) : null;
+
+        const titlePillHtml = highestTitle
+            ? `<span class="eh-showcase-title-pill eh-tier-pill--${escapeHtml(highestTier)}">${escapeHtml(highestIcon)} ${escapeHtml(highestTitle)}</span>`
+            : `<span class="eh-showcase-title-pill eh-tier-pill--starter">${isGuest ? '🏝️ Island Explorer' : '🔥 Torchbearers Friend'}</span>`;
+
+        const badgesHtml = pinned.length > 0
+            ? `<div class="eh-showcase-badges" role="group" aria-label="Pinned community badges">
+                    ${pinned.map((b) => {
+                        const isOpen = activeTooltipSlug === b.slug;
+                        return `<button type="button" class="eh-showcase-badge-chip eh-tier-border--${escapeHtml(b.tier || 'starter')} ${isOpen ? 'eh-showcase-badge-chip--active' : ''}" data-eh-showcase-badge="${escapeHtml(b.slug)}" aria-pressed="${isOpen ? 'true' : 'false'}" title="${escapeHtml(b.name)}">
+                            <span aria-hidden="true">${escapeHtml(b.icon || '🏅')}</span>
+                            <span>${escapeHtml(b.name)}</span>
+                        </button>`;
+                    }).join('')}
+               </div>`
+            : '';
+
+        const tooltipHtml = activeBadge
+            ? `<div class="eh-showcase-badge-tooltip" role="status">
+                    <strong>${escapeHtml(activeBadge.icon || '🏅')} ${escapeHtml(activeBadge.name)}</strong>
+                    <span>(${escapeHtml(activeBadge.tierLabel || 'Community')} · ${Number(activeBadge.value) || 0} pts) — ${escapeHtml(activeBadge.howEarned || 'Community milestone')}</span>
+               </div>`
+            : '';
+
+        const activityParts = [];
+        if (attended !== null && attended > 0) activityParts.push(`${attended} ${attended === 1 ? 'Gathering' : 'Gatherings'}`);
+        if (served !== null && served > 0) activityParts.push(`${served} ${served === 1 ? 'Event' : 'Events'} Served`);
+        const activityStripHtml = !isGuest && !hideBadges && activityParts.length > 0
+            ? `<div class="eh-showcase-activity" data-eh-showcase-activity="1">${escapeHtml(activityParts.join(' · '))}</div>`
+            : '';
+
+        return `
+            <div class="eh-showcase-card" data-eh-avatar-showcase="1">
+                <div class="eh-showcase-card__top">
+                    <strong class="eh-showcase-card__ign">${escapeHtml(safeName)}</strong>
+                    ${titlePillHtml}
+                </div>
+                ${badgesHtml}
+                ${tooltipHtml}
+                ${activityStripHtml}
+            </div>
+        `;
+    },
+
     openPeerActionSheet(peer) {
         if (!peer || !peer.actorKey || !this.sheetEl) return;
         const safeName = formatAvatarFirstName(peer.displayName || peer.firstName || 'Friend');
+        const matched = this.findPresencePeerRecord(peer.youthId, peer.actorKey);
         this.peerInboxState.selectedPeer = {
             actorKey: String(peer.actorKey),
             displayName: safeName,
-            avatar: peer.avatar || null,
-            youthId: Number(peer.youthId) > 0 ? Number(peer.youthId) : null,
-            badgeKind: peer.badgeKind || (Number(peer.youthId) > 0 ? 'member' : 'guest')
+            avatar: peer.avatar || (matched && matched.avatar) || null,
+            youthId: Number(peer.youthId) > 0 ? Number(peer.youthId) : (matched && Number(matched.youthId) > 0 ? Number(matched.youthId) : null),
+            badgeKind: peer.badgeKind || (matched && matched.badgeKind) || (Number(peer.youthId) > 0 ? 'member' : 'guest'),
+            showcase: peer.showcase || (matched && matched.showcase) || null,
+            activeTooltipSlug: null
         };
         this.peerInboxState.sending = false;
         this.audio.playSoftClick();
@@ -3689,6 +3799,12 @@ const EmberHavenEngine = {
         const peer = this.peerInboxState && this.peerInboxState.selectedPeer;
         if (!peer || !this.sheetEl) return;
         const robeHex = this.getAvatarRobeHex(peer.avatar && peer.avatar.robeColor);
+        const showcaseCardHtml = this.renderAvatarShowcaseCardHtml(
+            peer.showcase,
+            peer.displayName,
+            peer.badgeKind,
+            peer.activeTooltipSlug || null
+        );
         const emotes = [
             ['wave', '👋'],
             ['clap', '👏'],
@@ -3725,6 +3841,7 @@ const EmberHavenEngine = {
                     <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
                 </div>
                 <div class="eh-sheet__body" data-scrollable="1">
+                    ${showcaseCardHtml}
                     <div class="eh-mirror-card">
                         <div class="eh-mirror-card__head">
                             <h4>👋 Send Greeting / Preset Message</h4>
@@ -3966,7 +4083,13 @@ const EmberHavenEngine = {
         if (ctx.playerWalker && ctx.playerWalker.avatar) {
             ctx.playerWalker.avatar.setName(this.getLocalPlayerDisplayName());
             if (this.avatarState && !this.avatarState.open && this.avatarState.saved) {
-                previewLocalAvatar(ctx.playerWalker, this.avatarState.saved);
+                const ex = this.avatarState.savedExtras || {};
+                previewLocalAvatar(ctx.playerWalker, {
+                    ...this.avatarState.saved,
+                    headwear: ex.headwear || 'none',
+                    backGear: ex.backGear || 'none',
+                    aura: ex.aura || 'none'
+                });
             }
         }
 
@@ -4053,11 +4176,19 @@ const EmberHavenEngine = {
             const targetFacing = seat ? seat.facingY : (Number.isFinite(Number(rawHeading)) ? Number(rawHeading) : 0);
             const poseState = seat ? 'seated' : (v.state === 'walking' ? 'walking' : 'standing');
 
+            const combinedPeerAvatar = v.avatar
+                ? {
+                    ...v.avatar,
+                    ...(v.avatarExtras && typeof v.avatarExtras === 'object' ? v.avatarExtras : {})
+                }
+                : null;
+
             const existing = ctx.presenceMeshes.get(peerKey);
             if (existing) {
                 existing.youthId = safeYouthId;
                 existing.firstName = safeName;
-                existing.avatarData = v.avatar || null;
+                existing.avatarData = combinedPeerAvatar;
+                existing.showcase = v.showcase || null;
                 existing.badgeKind = v.badgeKind || (safeYouthId ? 'member' : 'guest');
                 existing.seatIndex = chosenSeat;
                 existing.targetX = targetX;
@@ -4068,13 +4199,14 @@ const EmberHavenEngine = {
                 if (existing.group && existing.group.userData) {
                     existing.group.userData.peerActorKey = peerKey;
                     existing.group.userData.peerName = safeName;
-                    existing.group.userData.peerAvatar = v.avatar || null;
+                    existing.group.userData.peerAvatar = combinedPeerAvatar;
+                    existing.group.userData.peerShowcase = v.showcase || null;
                 }
                 if (existing.avatar && typeof existing.avatar.setName === 'function') {
                     existing.avatar.setName(safeName);
                 }
-                if (v.avatar && existing.avatar && typeof existing.avatar.setAvatarAppearance === 'function') {
-                    existing.avatar.setAvatarAppearance(v.avatar);
+                if (combinedPeerAvatar && existing.avatar && typeof existing.avatar.setAvatarAppearance === 'function') {
+                    existing.avatar.setAvatarAppearance(combinedPeerAvatar);
                 }
                 return;
             }
@@ -4089,11 +4221,12 @@ const EmberHavenEngine = {
                 youthId: safeYouthId,
                 actorKey: peerKey,
                 showNameTag: true,
-                avatar: v.avatar || null
+                avatar: combinedPeerAvatar
             });
             avatar.group.userData.peerActorKey = peerKey;
             avatar.group.userData.peerName = safeName;
-            avatar.group.userData.peerAvatar = v.avatar || null;
+            avatar.group.userData.peerAvatar = combinedPeerAvatar;
+            avatar.group.userData.peerShowcase = v.showcase || null;
             avatar.group.position.set(targetX, targetY, targetZ);
             avatar.group.rotation.y = targetFacing;
             avatar.setPose(poseState, 0, (chosenSeat || idx) * 1.15);
@@ -4103,7 +4236,8 @@ const EmberHavenEngine = {
                 actorKey: peerKey,
                 youthId: safeYouthId,
                 firstName: safeName,
-                avatarData: v.avatar || null,
+                avatarData: combinedPeerAvatar,
+                showcase: v.showcase || null,
                 badgeKind: v.badgeKind || (safeYouthId ? 'member' : 'guest'),
                 group: avatar.group,
                 avatar,
@@ -8473,6 +8607,14 @@ const EmberHavenEngine = {
         const greetReactions = this.fellowshipState && this.fellowshipState.reactions
             ? Object.entries(this.fellowshipState.reactions)
             : [['clap', '👏'], ['pray', '🙏'], ['fire', '🔥'], ['growth', '🌱'], ['heart', '❤️']];
+        const greetShowcaseHtml = this.greetState.open && this.greetState.targetYouthId
+            ? this.renderAvatarShowcaseCardHtml(
+                this.greetState.targetShowcase,
+                this.greetState.targetName || 'Friend',
+                this.greetState.targetBadgeKind || 'member',
+                this.greetState.activeTooltipSlug || null
+            )
+            : '';
         const greetPopoverHtml = this.greetState.open && this.greetState.targetYouthId
             ? `<div id="ehGreetPopover" class="eh-greet-popover" role="dialog" aria-label="Greet ${escapeHtml(this.greetState.targetName)}">
                     <div class="eh-greet-popover__head">
@@ -8485,6 +8627,7 @@ const EmberHavenEngine = {
                         </div>
                         <button type="button" class="eh-greet-popover__close" data-eh-close-greet="1" aria-label="Close Greet Popover">✕</button>
                     </div>
+                    ${greetShowcaseHtml}
                     <div class="eh-greet-popover__emotes" role="group" aria-label="Preset emotes">
                         ${greetReactions.map(([code, emoji]) => {
                             const sel = this.greetState.selectedReaction === code;
@@ -10567,7 +10710,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=230');
+                const mod = await import('./koinonia-sports-fest.js?v=231');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -10816,7 +10959,7 @@ const EmberHavenEngine = {
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=230');
+                const mod = await import('./koinonia-builders-bay.js?v=231');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -11391,7 +11534,7 @@ const EmberHavenEngine = {
             : null;
         if (!dbApi) {
             try {
-                const mod = await import('./koinonia-dawnbreak-3d.js?v=230');
+                const mod = await import('./koinonia-dawnbreak-3d.js?v=231');
                 dbApi = (mod && (mod.default || mod.KoinoniaDawnbreak3D))
                     || (typeof window !== 'undefined' ? window.KoinoniaDawnbreak3D : null);
             } catch (_err) {
@@ -11437,7 +11580,7 @@ const EmberHavenEngine = {
             : null;
         if (!campApi) {
             try {
-                const mod = await import('./koinonia-campaigns.js?v=230');
+                const mod = await import('./koinonia-campaigns.js?v=231');
                 campApi = (mod && (mod.default || mod.KoinoniaCampaigns))
                     || (typeof window !== 'undefined' ? window.KoinoniaCampaigns : null);
             } catch (_err) {
@@ -11947,6 +12090,14 @@ const EmberHavenEngine = {
                             </span>
                             <input type="checkbox" class="eh-privacy-switch" data-eh-pref-toggle="share_first_name_only" ${firstNameOnlyOn ? 'checked' : ''} ${savingAttr}>
                         </label>
+                        ${!isGuest ? `
+                        <label class="eh-privacy-toggle-row">
+                            <span class="eh-privacy-toggle-row__text">
+                                <strong>🛡️ Hide My Badges &amp; Counts</strong>
+                                <small>Keep your community titles, pinned badges, and gathering counts private on your showcase card.</small>
+                            </span>
+                            <input type="checkbox" class="eh-privacy-switch" data-eh-toggle-hide-badges="1" ${this.avatarState && this.avatarState.savedExtras && this.avatarState.savedExtras.hideBadges ? 'checked' : ''} ${savingAttr}>
+                        </label>` : ''}
                     </div>
 
                     <div class="eh-mirror-card" data-eh-settings-controls="1">
@@ -12206,19 +12357,36 @@ const EmberHavenEngine = {
             const data = await res.json().catch(() => null);
             if (res.ok && data && data.ok && data.avatar) {
                 const clean = this.sanitizeAvatarConfigSafe(data.avatar);
+                const ex = data.extras && typeof data.extras === 'object' ? data.extras : {};
+                const cleanExtras = {
+                    headwear: typeof ex.headwear === 'string' ? ex.headwear : 'none',
+                    backGear: typeof ex.backGear === 'string' ? ex.backGear : 'none',
+                    aura: typeof ex.aura === 'string' ? ex.aura : 'none',
+                    pinnedBadges: Array.isArray(ex.pinnedBadges) ? ex.pinnedBadges.slice(0, 3) : [],
+                    hideBadges: Boolean(ex.hideBadges),
+                    roomPrivacy: typeof ex.roomPrivacy === 'string' ? ex.roomPrivacy : 'friends'
+                };
+                const combinedLook = {
+                    ...clean,
+                    headwear: cleanExtras.headwear,
+                    backGear: cleanExtras.backGear,
+                    aura: cleanExtras.aura
+                };
                 this.avatarState.loaded = true;
                 this.avatarState.saved = { ...clean };
-                this.avatarState.config = { ...clean };
+                this.avatarState.savedExtras = { ...cleanExtras };
+                this.avatarState.config = { ...combinedLook };
                 if (!this.avatarState.open || !this.avatarState.dirty) {
-                    this.avatarState.draft = { ...clean };
+                    this.avatarState.draft = { ...combinedLook };
+                    this.avatarState.draftExtras = { ...cleanExtras, pinnedBadges: [...cleanExtras.pinnedBadges] };
                     if (this.sanctuaryCtx && this.sanctuaryCtx.playerWalker) {
-                        previewLocalAvatar(this.sanctuaryCtx.playerWalker, clean);
+                        previewLocalAvatar(this.sanctuaryCtx.playerWalker, combinedLook);
                     }
                     if (this.mode === 'rescue' && this.rescueCtx && this.rescueCtx.avatarParts) {
-                        this.applyRescuePlayerAvatar(clean);
+                        this.applyRescuePlayerAvatar(combinedLook);
                     }
                     if (this.mode === 'chapter' && this.chapterCtx && this.chapterCtx.stage && typeof this.chapterCtx.stage.setPlayerAvatar === 'function') {
-                        this.chapterCtx.stage.setPlayerAvatar(clean);
+                        this.chapterCtx.stage.setPlayerAvatar(combinedLook);
                     }
                 }
                 if (this.avatarState.open && this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehAvatarModal')) {
@@ -12233,6 +12401,204 @@ const EmberHavenEngine = {
             this.avatarState.loading = false;
         }
         return this.avatarState.saved;
+    },
+
+    async fetchUnlocksState({ notifyIfUnclaimed = false } = {}) {
+        if (this.publicModeState && this.publicModeState.actorMode === 'guest') return null;
+        if (this.avatarState.unlocksLoading) return this.avatarState.unlocks;
+        this.avatarState.unlocksLoading = true;
+        try {
+            const res = await fetch('/api/koinonia/unlocks', {
+                method: 'GET',
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin',
+                cache: 'no-store'
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok) {
+                this.avatarState.unlocks = data;
+                this.avatarState.unlocksLoaded = true;
+                if (data.extras && typeof data.extras === 'object') {
+                    this.avatarState.savedExtras = {
+                        ...this.avatarState.savedExtras,
+                        ...data.extras,
+                        pinnedBadges: Array.isArray(data.extras.pinnedBadges) ? data.extras.pinnedBadges.slice(0, 3) : []
+                    };
+                    if (!this.avatarState.dirty) {
+                        this.avatarState.draftExtras = {
+                            ...this.avatarState.savedExtras,
+                            pinnedBadges: [...this.avatarState.savedExtras.pinnedBadges]
+                        };
+                    }
+                }
+                const unclaimedCount = Array.isArray(data.unclaimedSlugs) ? data.unclaimedSlugs.length : 0;
+                if (notifyIfUnclaimed && unclaimedCount > 0 && !this.avatarState.unlockToastShown) {
+                    this.avatarState.unlockToastShown = true;
+                    this.showToast(`🎁 You have ${unclaimedCount} new community ${unclaimedCount === 1 ? 'reward' : 'rewards'} ready to claim in Customize Look!`);
+                }
+                if (this.avatarState.open && this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehAvatarModal')) {
+                    this.renderAvatarModal();
+                }
+            }
+        } catch (_err) {
+            // Gracefully stay usable offline with starter catalog
+        } finally {
+            this.avatarState.unlocksLoading = false;
+        }
+        return this.avatarState.unlocks;
+    },
+
+    async claimUnlockReward(slug, { claimAll = false } = {}) {
+        if (this.avatarState.claiming) return;
+        this.avatarState.claiming = true;
+        this.avatarState.errorMsg = '';
+        if (this.avatarState.open && this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehAvatarModal')) {
+            this.renderAvatarModal();
+        }
+        try {
+            const idempotencyKey = `fog-koinonia-claim-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+            const res = await fetch('/api/koinonia/unlocks/claim', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-Idempotency-Key': idempotencyKey
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify(claimAll ? { claimAll: true } : { slug })
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok) {
+                if (data.unlocks) {
+                    this.avatarState.unlocks = { ok: true, ...data.unlocks };
+                    this.avatarState.unlocksLoaded = true;
+                }
+                this.audio.playArrivalChime();
+                const claimedCount = Array.isArray(data.claimedNow) ? data.claimedNow.length : 0;
+                const unlockedNames = Array.isArray(data.newlyUnlockedItems)
+                    ? data.newlyUnlockedItems.map((i) => i && i.label).filter(Boolean)
+                    : [];
+                const msg = unlockedNames.length > 0
+                    ? `🎁 Claimed! Unlocked: ${unlockedNames.join(', ')}`
+                    : (claimedCount > 0 ? `🎁 Claimed ${claimedCount} community ${claimedCount === 1 ? 'reward' : 'rewards'}!` : '🎁 Reward ready in your wardrobe!');
+                this.showToast(msg);
+                this.refreshAvatarPreviewLockInfo();
+                void this.sendPresenceHeartbeat({ forcePush: true });
+            } else {
+                this.avatarState.errorMsg = (data && (data.message || data.error)) || 'Could not claim that reward right now.';
+            }
+        } catch (_err) {
+            this.avatarState.offlineNotice = 'Connection hiccup — try claiming your reward again once online.';
+        } finally {
+            this.avatarState.claiming = false;
+            if (this.avatarState.open && this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehAvatarModal')) {
+                this.renderAvatarModal();
+            }
+        }
+    },
+
+    findLockedItemsInDraft() {
+        const unlocks = this.avatarState && this.avatarState.unlocks;
+        if (!unlocks || !unlocks.items) return [];
+        const draft = this.avatarState.draft || {};
+        const locked = [];
+        const slots = ['robeColor', 'accessory', 'headwear', 'backGear', 'aura'];
+        for (let i = 0; i < slots.length; i += 1) {
+            const slot = slots[i];
+            const val = draft[slot];
+            if (!val || val === 'none') continue;
+            const list = Array.isArray(unlocks.items[slot]) ? unlocks.items[slot] : [];
+            const meta = list.find((item) => item && item.id === val);
+            if (meta && !meta.unlocked) {
+                locked.push(meta);
+            }
+        }
+        return locked;
+    },
+
+    refreshAvatarPreviewLockInfo() {
+        const lockedList = this.findLockedItemsInDraft();
+        this.avatarState.previewLockInfo = lockedList.length > 0 ? lockedList[0] : null;
+        return lockedList;
+    },
+
+    clearLockedPreviewItems() {
+        this.audio.playSoftClick();
+        const saved = this.sanitizeAvatarConfigSafe(this.avatarState.saved);
+        const savedEx = this.avatarState.savedExtras || {};
+        const locked = this.findLockedItemsInDraft();
+        const patch = {};
+        for (let i = 0; i < locked.length; i += 1) {
+            const slot = locked[i].slot;
+            if (slot === 'robeColor' || slot === 'accessory') {
+                patch[slot] = saved[slot] || (slot === 'robeColor' ? 'ember-orange' : 'none');
+            } else {
+                patch[slot] = savedEx[slot] || 'none';
+            }
+        }
+        this.previewAvatarDraft(patch);
+    },
+
+    togglePinnedBadge(slug) {
+        const cleanSlug = String(slug || '').trim().toLowerCase();
+        if (!cleanSlug) return;
+        const unlocks = this.avatarState.unlocks;
+        const claimedSet = new Set(Array.isArray(unlocks && unlocks.claimedSlugs) ? unlocks.claimedSlugs : ['island-explorer']);
+        if (!claimedSet.has(cleanSlug)) return;
+        this.audio.playSoftClick();
+        const current = Array.isArray(this.avatarState.draftExtras.pinnedBadges)
+            ? [...this.avatarState.draftExtras.pinnedBadges]
+            : [];
+        const idx = current.indexOf(cleanSlug);
+        if (idx >= 0) {
+            current.splice(idx, 1);
+        } else {
+            if (current.length >= 3) {
+                this.showToast('You can pin up to 3 badges on your showcase card. Unpin one first to swap.');
+                return;
+            }
+            current.push(cleanSlug);
+        }
+        this.avatarState.draftExtras = { ...this.avatarState.draftExtras, pinnedBadges: current };
+        this.avatarState.dirty = true;
+        if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehAvatarModal')) {
+            this.renderAvatarModal();
+        }
+    },
+
+    async updateHideBadgesSetting(nextHidden, { persistImmediately = false } = {}) {
+        const flag = Boolean(nextHidden);
+        this.avatarState.draftExtras = { ...(this.avatarState.draftExtras || {}), hideBadges: flag };
+        if (!persistImmediately) {
+            this.avatarState.dirty = true;
+            if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehAvatarModal')) {
+                this.renderAvatarModal();
+            }
+            return;
+        }
+        this.avatarState.savedExtras = { ...(this.avatarState.savedExtras || {}), hideBadges: flag };
+        try {
+            const idempotencyKey = `fog-koinonia-hidebadges-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+            const res = await fetch('/api/koinonia/avatar', {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-Idempotency-Key': idempotencyKey
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify({ hideBadges: flag })
+            });
+            if (res.ok) {
+                this.showToast(flag ? '🛡️ Badges & counts hidden on your showcase card.' : '🏅 Badges & counts visible on your showcase card.');
+                void this.sendPresenceHeartbeat({ forcePush: true });
+            }
+        } catch (_err) {
+            this.showToast('Could not update badge privacy right now.');
+        }
+        if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehSettingsModal')) {
+            this.renderSettingsModal();
+        }
     },
 
     frameCameraForAvatarPreview() {
@@ -12335,7 +12701,18 @@ const EmberHavenEngine = {
         this.avatarState.dirty = false;
         this.avatarState.errorMsg = '';
         this.avatarState.offlineNotice = '';
-        this.avatarState.draft = { ...this.sanitizeAvatarConfigSafe(this.avatarState.saved) };
+        this.avatarState.previewLockInfo = null;
+        const savedEx = this.avatarState.savedExtras || { headwear: 'none', backGear: 'none', aura: 'none', pinnedBadges: [], hideBadges: false, roomPrivacy: 'friends' };
+        this.avatarState.draft = {
+            ...this.sanitizeAvatarConfigSafe(this.avatarState.saved),
+            headwear: savedEx.headwear || 'none',
+            backGear: savedEx.backGear || 'none',
+            aura: savedEx.aura || 'none'
+        };
+        this.avatarState.draftExtras = {
+            ...savedEx,
+            pinnedBadges: Array.isArray(savedEx.pinnedBadges) ? [...savedEx.pinnedBadges] : []
+        };
 
         if (this.sanctuaryCtx && this.sanctuaryCtx.playerWalker) {
             previewLocalAvatar(this.sanctuaryCtx.playerWalker, this.avatarState.draft);
@@ -12347,17 +12724,29 @@ const EmberHavenEngine = {
         if (!this.avatarState.loaded) {
             void this.fetchAvatarConfig();
         }
+        void this.fetchUnlocksState({ notifyIfUnclaimed: false });
     },
 
     previewAvatarDraft(partialUpdate) {
-        const nextDraft = this.sanitizeAvatarConfigSafe({
+        const merged = {
             ...this.avatarState.draft,
             ...(partialUpdate || {})
-        });
+        };
+        const nextDraft = this.sanitizeAvatarConfigSafe(merged);
+        if (nextDraft.headwear === undefined) nextDraft.headwear = merged.headwear || 'none';
+        if (nextDraft.backGear === undefined) nextDraft.backGear = merged.backGear || 'none';
+        if (nextDraft.aura === undefined) nextDraft.aura = merged.aura || 'none';
         this.avatarState.draft = nextDraft;
+        this.avatarState.draftExtras = {
+            ...(this.avatarState.draftExtras || {}),
+            headwear: nextDraft.headwear,
+            backGear: nextDraft.backGear,
+            aura: nextDraft.aura
+        };
         this.avatarState.dirty = true;
         this.avatarState.errorMsg = '';
         this.avatarState.offlineNotice = '';
+        this.refreshAvatarPreviewLockInfo();
         if (this.sanctuaryCtx && this.sanctuaryCtx.playerWalker) {
             previewLocalAvatar(this.sanctuaryCtx.playerWalker, nextDraft);
         }
@@ -12382,18 +12771,26 @@ const EmberHavenEngine = {
         this.audio.playSoftClick();
         const api = this.getKoinoniaAvatarHelper();
         const defaultCfg = (api && api.DEFAULT_AVATAR_CONFIG)
-            ? { ...api.DEFAULT_AVATAR_CONFIG }
-            : { robeColor: 'ember-orange', hairStyle: 'short', hairColor: 'espresso', skinTone: 'tone-3', accessory: 'none' };
+            ? { ...api.DEFAULT_AVATAR_CONFIG, headwear: 'none', backGear: 'none', aura: 'none' }
+            : { robeColor: 'ember-orange', hairStyle: 'short', hairColor: 'espresso', skinTone: 'tone-3', accessory: 'none', headwear: 'none', backGear: 'none', aura: 'none' };
         this.previewAvatarDraft(defaultCfg);
     },
 
     cancelAvatarCustomization({ skipCloseSheet = false } = {}) {
-        const savedCfg = this.sanitizeAvatarConfigSafe(this.avatarState.saved);
+        const savedEx = this.avatarState.savedExtras || { headwear: 'none', backGear: 'none', aura: 'none', pinnedBadges: [], hideBadges: false, roomPrivacy: 'friends' };
+        const savedCfg = {
+            ...this.sanitizeAvatarConfigSafe(this.avatarState.saved),
+            headwear: savedEx.headwear || 'none',
+            backGear: savedEx.backGear || 'none',
+            aura: savedEx.aura || 'none'
+        };
         this.avatarState.open = false;
         this.avatarState.dirty = false;
         this.avatarState.errorMsg = '';
         this.avatarState.offlineNotice = '';
+        this.avatarState.previewLockInfo = null;
         this.avatarState.draft = { ...savedCfg };
+        this.avatarState.draftExtras = { ...savedEx, pinnedBadges: Array.isArray(savedEx.pinnedBadges) ? [...savedEx.pinnedBadges] : [] };
 
         if (this.sanctuaryCtx && this.sanctuaryCtx.playerWalker) {
             previewLocalAvatar(this.sanctuaryCtx.playerWalker, savedCfg);
@@ -12412,7 +12809,26 @@ const EmberHavenEngine = {
 
     async saveAvatarLook() {
         if (this.avatarState.saving) return;
-        const payload = this.sanitizeAvatarConfigSafe(this.avatarState.draft);
+        const lockedPreview = this.refreshAvatarPreviewLockInfo();
+        if (lockedPreview.length > 0) {
+            this.avatarState.errorMsg = `Previewing locked gear (${lockedPreview[0].label}). Earn & claim it or swap back before saving.`;
+            this.renderAvatarModal();
+            return;
+        }
+        const baseClean = this.sanitizeAvatarConfigSafe(this.avatarState.draft);
+        const draftEx = this.avatarState.draftExtras || {};
+        const payload = {
+            robeColor: baseClean.robeColor,
+            hairStyle: baseClean.hairStyle,
+            hairColor: baseClean.hairColor,
+            skinTone: baseClean.skinTone,
+            accessory: baseClean.accessory,
+            headwear: baseClean.headwear || draftEx.headwear || 'none',
+            backGear: baseClean.backGear || draftEx.backGear || 'none',
+            aura: baseClean.aura || draftEx.aura || 'none',
+            pinnedBadges: Array.isArray(draftEx.pinnedBadges) ? draftEx.pinnedBadges.slice(0, 3) : [],
+            hideBadges: Boolean(draftEx.hideBadges)
+        };
         this.avatarState.saving = true;
         this.avatarState.errorMsg = '';
         this.avatarState.offlineNotice = '';
@@ -12440,9 +12856,11 @@ const EmberHavenEngine = {
             const data = await res.json().catch(() => null);
 
             if (res.status === 202 || (data && (data.queuedOffline || data.offlineQueued))) {
-                this.avatarState.saved = { ...payload };
-                this.avatarState.config = { ...payload };
-                this.avatarState.draft = { ...payload };
+                const combinedQueued = { ...baseClean, headwear: payload.headwear, backGear: payload.backGear, aura: payload.aura };
+                this.avatarState.saved = { ...baseClean };
+                this.avatarState.savedExtras = { ...draftEx, headwear: payload.headwear, backGear: payload.backGear, aura: payload.aura, pinnedBadges: payload.pinnedBadges, hideBadges: payload.hideBadges };
+                this.avatarState.config = { ...combinedQueued };
+                this.avatarState.draft = { ...combinedQueued };
                 this.avatarState.loaded = true;
                 this.avatarState.open = false;
                 this.avatarState.dirty = false;
@@ -12459,17 +12877,36 @@ const EmberHavenEngine = {
 
             if (res.ok && data && data.ok && data.avatar) {
                 const savedClean = this.sanitizeAvatarConfigSafe(data.avatar);
+                const savedEx = data.extras && typeof data.extras === 'object'
+                    ? {
+                        headwear: data.extras.headwear || 'none',
+                        backGear: data.extras.backGear || 'none',
+                        aura: data.extras.aura || 'none',
+                        pinnedBadges: Array.isArray(data.extras.pinnedBadges) ? data.extras.pinnedBadges.slice(0, 3) : [],
+                        hideBadges: Boolean(data.extras.hideBadges),
+                        roomPrivacy: data.extras.roomPrivacy || 'friends'
+                    }
+                    : { ...draftEx, headwear: payload.headwear, backGear: payload.backGear, aura: payload.aura, pinnedBadges: payload.pinnedBadges, hideBadges: payload.hideBadges };
+                const combinedSaved = {
+                    ...savedClean,
+                    headwear: savedEx.headwear,
+                    backGear: savedEx.backGear,
+                    aura: savedEx.aura
+                };
                 this.avatarState.saved = { ...savedClean };
-                this.avatarState.config = { ...savedClean };
-                this.avatarState.draft = { ...savedClean };
+                this.avatarState.savedExtras = { ...savedEx };
+                this.avatarState.config = { ...combinedSaved };
+                this.avatarState.draft = { ...combinedSaved };
+                this.avatarState.draftExtras = { ...savedEx, pinnedBadges: [...savedEx.pinnedBadges] };
                 if (this.publicModeState && this.publicModeState.profile) {
                     this.publicModeState.profile = { ...this.publicModeState.profile, avatar: { ...savedClean } };
                 }
                 this.avatarState.loaded = true;
                 this.avatarState.open = false;
                 this.avatarState.dirty = false;
+                this.avatarState.previewLockInfo = null;
                 if (this.sanctuaryCtx && this.sanctuaryCtx.playerWalker) {
-                    previewLocalAvatar(this.sanctuaryCtx.playerWalker, savedClean);
+                    previewLocalAvatar(this.sanctuaryCtx.playerWalker, combinedSaved);
                 }
                 this.restoreCameraFromAvatarPreview();
                 if (this.sheetEl) {
@@ -12502,13 +12939,50 @@ const EmberHavenEngine = {
 
     renderAvatarModal() {
         if (!this.sheetEl) return;
+        const api = this.getKoinoniaAvatarHelper();
         const opts = this.getAvatarCatalogOptions();
+        const extOpts = (api && api.AVATAR_EXTENDED_OPTIONS) || opts;
+        const unlocks = this.avatarState.unlocks;
         const draft = this.sanitizeAvatarConfigSafe(this.avatarState.draft);
-        const tab = ['robe', 'hair', 'skin', 'prop'].includes(this.avatarState.activeTab)
-            ? this.avatarState.activeTab
-            : 'robe';
-        const saving = Boolean(this.avatarState.saving);
+        const draftEx = this.avatarState.draftExtras || { headwear: 'none', backGear: 'none', aura: 'none', pinnedBadges: [], hideBadges: false };
+        const draftHeadwear = draft.headwear || draftEx.headwear || 'none';
+        const draftBackGear = draft.backGear || draftEx.backGear || 'none';
+        const draftAura = draft.aura || draftEx.aura || 'none';
+        const validTabs = ['robe', 'hair', 'skin', 'prop', 'headwear', 'back', 'aura', 'badges'];
+        const tab = validTabs.includes(this.avatarState.activeTab) ? this.avatarState.activeTab : 'robe';
+        const saving = Boolean(this.avatarState.saving || this.avatarState.claiming);
         const disabledAttr = saving ? 'disabled' : '';
+        const lockedPreviewList = this.refreshAvatarPreviewLockInfo();
+        const hasLockedPreview = lockedPreviewList.length > 0;
+        const activeLock = hasLockedPreview ? lockedPreviewList[0] : null;
+
+        const unclaimedSlugs = Array.isArray(unlocks && unlocks.unclaimedSlugs) ? unlocks.unclaimedSlugs : [];
+        const claimBannerHtml = unclaimedSlugs.length > 0
+            ? `<div class="eh-unlock-claim-banner" data-eh-claim-banner="1">
+                    <div class="eh-unlock-claim-banner__copy">
+                        <strong>🎁 Claim ${unclaimedSlugs.length} New ${unclaimedSlugs.length === 1 ? 'Reward' : 'Rewards'}!</strong>
+                        <small>You earned new community gear &amp; badges from your participation.</small>
+                    </div>
+                    <button type="button" class="eh-unlock-claim-btn" data-eh-claim-unlock-all="1" ${disabledAttr}>🎁 Claim All</button>
+               </div>`
+            : '';
+
+        const lockStripHtml = activeLock
+            ? `<div class="eh-avatar-lock-strip" data-eh-avatar-lock-strip="1" role="status">
+                    <div class="eh-avatar-lock-strip__text">
+                        <strong>🔒 👀 Try On Preview · ${escapeHtml(activeLock.label)}</strong>
+                        <small>${escapeHtml(activeLock.requirementHint || 'Earn this milestone to unlock')} · Progress: ${Number(activeLock.progress) || 0} / ${Number(activeLock.target) || 1} ${escapeHtml(activeLock.unitLabel || '')}</small>
+                    </div>
+                    <div class="eh-avatar-lock-strip__actions">
+                        ${activeLock.claimable
+                            ? `<button type="button" class="eh-unlock-claim-btn eh-unlock-claim-btn--sm" data-eh-claim-unlock="${escapeHtml(activeLock.requiredSlug)}" ${disabledAttr}>🎁 Claim Now</button>`
+                            : (activeLock.isRealLife
+                                ? `<button type="button" class="eh-btn-primary eh-btn-xs" data-eh-open-upcoming-events="1">📅 Upcoming Events</button>`
+                                : '')}
+                        <button type="button" class="eh-btn-secondary eh-btn-xs" data-eh-clear-locked-preview="1">Swap Back</button>
+                    </div>
+               </div>`
+            : '';
 
         const errHtml = this.avatarState.errorMsg
             ? `<div class="eh-coop-error" role="alert">${escapeHtml(this.avatarState.errorMsg)}</div>`
@@ -12517,21 +12991,51 @@ const EmberHavenEngine = {
             ? `<div class="eh-avatar-offline-note" role="status">${escapeHtml(this.avatarState.offlineNotice)}</div>`
             : '';
 
+        const resolveSlotItems = (slotKey, fallbackList) => {
+            if (unlocks && unlocks.items && Array.isArray(unlocks.items[slotKey]) && unlocks.items[slotKey].length > 0) {
+                return unlocks.items[slotKey];
+            }
+            return (fallbackList || []).map((item) => ({
+                slot: slotKey,
+                id: item.id,
+                label: item.label,
+                hex: item.hex || null,
+                propNote: item.propNote || '',
+                tier: 'starter',
+                tierLabel: 'Starter',
+                value: 10,
+                unlocked: true,
+                claimable: false,
+                progress: 1,
+                target: 1
+            }));
+        };
+
+        const renderTierTag = (item) => {
+            const tier = item.tier || 'starter';
+            const tierShort = tier === 'digital_keepsake' ? 'Digital' : (tier === 'legend' ? 'Legend' : (item.tierLabel || 'Starter'));
+            return `<span class="eh-tier-mini eh-tier-mini--${escapeHtml(tier)}">${escapeHtml(tierShort)} · ${Number(item.value) || 10}</span>`;
+        };
+
         let panelHtml = '';
         if (tab === 'robe') {
+            const robeItems = resolveSlotItems('robeColor', extOpts.robeColor || opts.robeColor);
+            const activeRobe = robeItems.find((o) => o.id === draft.robeColor) || { label: 'Ember Orange' };
             panelHtml = `
                 <div class="eh-avatar-section">
                     <div class="eh-avatar-section__head">
-                        <span>Robe Color</span>
-                        <small>${escapeHtml((opts.robeColor.find((o) => o.id === draft.robeColor) || {}).label || 'Ember Orange')}</small>
+                        <span>Outfits &amp; Robe Colors</span>
+                        <small>${escapeHtml(activeRobe.label)} · Real-Life tiers outrank Digital Keepsakes</small>
                     </div>
-                    <div class="eh-avatar-swatch-grid eh-avatar-swatch-grid--robe" role="radiogroup" aria-label="Robe color swatches">
-                        ${opts.robeColor.map((item) => {
+                    <div class="eh-avatar-swatch-grid eh-avatar-swatch-grid--robe" role="radiogroup" aria-label="Outfit color swatches">
+                        ${robeItems.map((item) => {
                             const sel = draft.robeColor === item.id;
+                            const isLocked = item.unlocked === false;
                             return `
-                                <button type="button" class="eh-avatar-swatch ${sel ? 'eh-avatar-swatch--active' : ''}" data-eh-avatar-pick="robeColor" data-eh-avatar-value="${escapeHtml(item.id)}" role="radio" aria-checked="${sel ? 'true' : 'false'}" aria-label="${escapeHtml(item.label)}" title="${escapeHtml(item.label)}" ${disabledAttr}>
-                                    <span class="eh-avatar-swatch__circle" style="background:${escapeHtml(item.hex)}"></span>
+                                <button type="button" class="eh-avatar-swatch eh-tier-border--${escapeHtml(item.tier || 'starter')} ${sel ? 'eh-avatar-swatch--active' : ''} ${isLocked ? 'eh-avatar-item--locked' : ''}" data-eh-avatar-pick="robeColor" data-eh-avatar-value="${escapeHtml(item.id)}" role="radio" aria-checked="${sel ? 'true' : 'false'}" aria-label="${escapeHtml(item.label)}${isLocked ? ' (Locked — Try On)' : ''}" title="${escapeHtml(item.label)}" ${disabledAttr}>
+                                    <span class="eh-avatar-swatch__circle" style="background:${escapeHtml(item.hex || this.getAvatarRobeHex(item.id))}">${isLocked ? '<span class="eh-lock-pip" aria-hidden="true">🔒</span>' : ''}</span>
                                     <span class="eh-avatar-swatch__label">${escapeHtml(item.label)}</span>
+                                    ${renderTierTag(item)}
                                 </button>
                             `;
                         }).join('')}
@@ -12590,21 +13094,76 @@ const EmberHavenEngine = {
                     </div>
                 </div>
             `;
-        } else {
+        } else if (tab === 'prop' || tab === 'headwear' || tab === 'back' || tab === 'aura') {
+            const slotMeta = tab === 'prop'
+                ? { key: 'accessory', title: 'Held Gear & Participation Props', selected: draft.accessory, fallback: extOpts.accessory || opts.accessory }
+                : tab === 'headwear'
+                    ? { key: 'headwear', title: 'Headwear', selected: draftHeadwear, fallback: extOpts.headwear || [] }
+                    : tab === 'back'
+                        ? { key: 'backGear', title: 'Shoulder & Back Gear', selected: draftBackGear, fallback: extOpts.backGear || [] }
+                        : { key: 'aura', title: 'Footstep & Presence Auras', selected: draftAura, fallback: extOpts.aura || [] };
+            const slotItems = resolveSlotItems(slotMeta.key, slotMeta.fallback);
             panelHtml = `
                 <div class="eh-avatar-section">
                     <div class="eh-avatar-section__head">
-                        <span>Optional Participation Prop</span>
+                        <span>${escapeHtml(slotMeta.title)}</span>
                         <small>Fun fellowship gear · never a holiness score</small>
                     </div>
-                    <div class="eh-avatar-prop-grid" role="radiogroup" aria-label="Participation props">
-                        ${opts.accessory.map((item) => {
-                            const sel = draft.accessory === item.id;
+                    <div class="eh-avatar-prop-grid" role="radiogroup" aria-label="${escapeHtml(slotMeta.title)}">
+                        ${slotItems.map((item) => {
+                            const sel = slotMeta.selected === item.id;
+                            const isLocked = item.unlocked === false;
                             return `
-                                <button type="button" class="eh-avatar-prop-chip ${sel ? 'eh-avatar-prop-chip--active' : ''}" data-eh-avatar-pick="accessory" data-eh-avatar-value="${escapeHtml(item.id)}" role="radio" aria-checked="${sel ? 'true' : 'false'}" ${disabledAttr}>
-                                    <strong>${escapeHtml(item.label)}</strong>
-                                    <small>${escapeHtml(item.propNote || 'Community participation prop')}</small>
+                                <button type="button" class="eh-avatar-prop-chip eh-tier-border--${escapeHtml(item.tier || 'starter')} ${sel ? 'eh-avatar-prop-chip--active' : ''} ${isLocked ? 'eh-avatar-item--locked' : ''}" data-eh-avatar-pick="${escapeHtml(slotMeta.key)}" data-eh-avatar-value="${escapeHtml(item.id)}" role="radio" aria-checked="${sel ? 'true' : 'false'}" ${disabledAttr}>
+                                    <div class="eh-avatar-prop-chip__top">
+                                        <strong>${isLocked ? '🔒 ' : ''}${escapeHtml(item.label)}</strong>
+                                        ${renderTierTag(item)}
+                                    </div>
+                                    <small>${isLocked ? `👀 Try On · ${escapeHtml(item.requirementHint || 'Locked')}` : escapeHtml(item.propNote || 'Community participation prop')}</small>
                                 </button>
+                            `;
+                        }).join('')}
+                    </div>
+                </div>
+            `;
+        } else {
+            // Badges tab: Pin up to 3 claimed badges + Claim unclaimed rewards + Hide My Badges & Counts humility toggle
+            const badgesList = Array.isArray(unlocks && unlocks.badges) ? unlocks.badges : [];
+            const pinnedSet = new Set(Array.isArray(draftEx.pinnedBadges) ? draftEx.pinnedBadges : []);
+            const hideBadgesOn = Boolean(draftEx.hideBadges);
+            panelHtml = `
+                <div class="eh-avatar-section">
+                    <div class="eh-avatar-section__head">
+                        <span>Pinned Showcase Badges (${pinnedSet.size} / 3)</span>
+                        <small>Real-Life faithfulness &amp; service · never a holiness score</small>
+                    </div>
+                    <label class="eh-privacy-toggle-row eh-avatar-humility-row">
+                        <span class="eh-privacy-toggle-row__text">
+                            <strong>🛡️ Hide My Badges &amp; Counts</strong>
+                            <small>Keep your titles, badges, and gathering counts private on your showcase card.</small>
+                        </span>
+                        <input type="checkbox" class="eh-privacy-switch" data-eh-wardrobe-hide-badges="1" ${hideBadgesOn ? 'checked' : ''} ${disabledAttr}>
+                    </label>
+                    <div class="eh-badge-ladder-grid" role="list" aria-label="Community badges and milestones">
+                        ${badgesList.map((b) => {
+                            const isPinned = pinnedSet.has(b.slug);
+                            const pct = Math.max(0, Math.min(100, Math.round(((Number(b.progress) || 0) / Math.max(1, Number(b.target) || 1)) * 100)));
+                            return `
+                                <div class="eh-badge-card eh-tier-border--${escapeHtml(b.tier || 'starter')} ${b.claimed ? 'eh-badge-card--claimed' : ''}" role="listitem">
+                                    <div class="eh-badge-card__head">
+                                        <strong>${escapeHtml(b.icon || '🏅')} ${escapeHtml(b.name)}</strong>
+                                        ${renderTierTag(b)}
+                                    </div>
+                                    <small class="eh-badge-card__desc">${escapeHtml(b.howEarned || '')}</small>
+                                    <div class="eh-badge-card__foot">
+                                        <span class="eh-badge-card__prog">${Number(b.progress) || 0} / ${Number(b.target) || 1} ${escapeHtml(b.unitLabel || '')} (${pct}%)</span>
+                                        ${b.claimable
+                                            ? `<button type="button" class="eh-unlock-claim-btn eh-unlock-claim-btn--xs" data-eh-claim-unlock="${escapeHtml(b.slug)}" ${disabledAttr}>🎁 Claim</button>`
+                                            : (b.claimed
+                                                ? `<button type="button" class="eh-badge-pin-btn ${isPinned ? 'eh-badge-pin-btn--pinned' : ''}" data-eh-toggle-pin-badge="${escapeHtml(b.slug)}" aria-pressed="${isPinned ? 'true' : 'false'}" ${disabledAttr}>${isPinned ? '📌 Pinned' : 'Pin'}</button>`
+                                                : `<span class="eh-badge-locked-tag">🔒 Locked</span>`)}
+                                    </div>
+                                </div>
                             `;
                         }).join('')}
                     </div>
@@ -12616,8 +13175,22 @@ const EmberHavenEngine = {
             { id: 'robe', label: 'Robe' },
             { id: 'hair', label: 'Hair' },
             { id: 'skin', label: 'Skin' },
-            { id: 'prop', label: 'Prop' }
+            { id: 'prop', label: 'Prop' },
+            { id: 'headwear', label: 'Headwear' },
+            { id: 'back', label: 'Back' },
+            { id: 'aura', label: 'Aura' },
+            { id: 'badges', label: 'Badges' }
         ];
+        const tabDisplayLabels = {
+            robe: 'Outfits',
+            hair: 'Hair',
+            skin: 'Skin',
+            prop: 'Gear',
+            headwear: 'Headwear',
+            back: 'Back',
+            aura: 'Aura',
+            badges: unclaimedSlugs.length > 0 ? `Badges (${unclaimedSlugs.length})` : 'Badges'
+        };
 
         this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--avatar';
         this.sheetEl.hidden = false;
@@ -12634,13 +13207,16 @@ const EmberHavenEngine = {
                         <button type="button" class="eh-sheet__close" data-eh-avatar-cancel="1" aria-label="Cancel and close customizer">✕</button>
                     </div>
                 </div>
-                <div class="eh-avatar-tabs" role="tablist" aria-label="Avatar customization categories">
+                <div class="eh-avatar-tabs eh-avatar-tabs--expanded" role="tablist" aria-label="Avatar customization categories">
                     ${tabs.map((t) => {
                         const isAct = tab === t.id;
-                        return `<button type="button" class="eh-avatar-tab ${isAct ? 'eh-avatar-tab--active' : ''}" data-eh-avatar-tab="${escapeHtml(t.id)}" role="tab" aria-selected="${isAct ? 'true' : 'false'}">${escapeHtml(t.label)}</button>`;
+                        const labelText = tabDisplayLabels[t.id] || t.label;
+                        return `<button type="button" class="eh-avatar-tab ${isAct ? 'eh-avatar-tab--active' : ''}" data-eh-avatar-tab="${escapeHtml(t.id)}" role="tab" aria-selected="${isAct ? 'true' : 'false'}">${escapeHtml(labelText)}</button>`;
                     }).join('')}
                 </div>
                 <div class="eh-avatar-sheet__body">
+                    ${claimBannerHtml}
+                    ${lockStripHtml}
                     ${errHtml}
                     ${offlineHtml}
                     ${panelHtml}
@@ -12648,7 +13224,7 @@ const EmberHavenEngine = {
                 <div class="eh-avatar-sheet__footer">
                     <button type="button" class="eh-btn-secondary eh-avatar-footer-btn" data-eh-avatar-reset="1" ${disabledAttr}>Reset</button>
                     <button type="button" class="eh-btn-secondary eh-avatar-footer-btn" data-eh-avatar-cancel="1" ${disabledAttr}>Cancel</button>
-                    <button type="button" class="eh-btn-primary eh-avatar-footer-btn eh-avatar-footer-btn--save" data-eh-avatar-save="1" ${disabledAttr}>${saving ? 'Saving…' : 'Save Look'}</button>
+                    <button type="button" class="eh-btn-primary eh-avatar-footer-btn eh-avatar-footer-btn--save" data-eh-avatar-save="1" ${disabledAttr || (hasLockedPreview ? 'disabled' : '')}>${saving ? 'Saving…' : (hasLockedPreview ? 'Locked Preview' : 'Save Look')}</button>
                 </div>
             </div>
         `;
@@ -12657,13 +13233,18 @@ const EmberHavenEngine = {
     openGreetPopover(youthId, rawName, ring = 'inner') {
         const id = Number(youthId);
         if (!Number.isInteger(id) || id <= 0 || id === this.getMyYouthId()) return;
+        const matched = this.findPresencePeerRecord(id, null);
         this.audio.playSoftClick();
         this.hudState.statusPopoverOpen = false;
         this.hudState.actionsPopoverOpen = false;
         this.greetState.open = true;
         this.greetState.targetYouthId = id;
-        this.greetState.targetName = formatAvatarFirstName(rawName || 'Friend');
+        this.greetState.targetActorKey = matched && matched.actorKey ? String(matched.actorKey) : null;
+        this.greetState.targetName = formatAvatarFirstName(rawName || (matched && (matched.displayName || matched.firstName)) || 'Friend');
         this.greetState.targetRing = ring === 'outer' ? 'outer' : 'inner';
+        this.greetState.targetBadgeKind = (matched && matched.badgeKind) || 'member';
+        this.greetState.targetShowcase = (matched && matched.showcase) || null;
+        this.greetState.activeTooltipSlug = null;
         this.renderHUD();
     },
 
@@ -13896,6 +14477,49 @@ const EmberHavenEngine = {
                     void this.saveAvatarLook();
                     return;
                 }
+                if (target.closest('[data-eh-claim-unlock-all]')) {
+                    void this.claimUnlockReward(null, { claimAll: true });
+                    return;
+                }
+                const claimUnlockBtn = target.closest('[data-eh-claim-unlock]');
+                if (claimUnlockBtn) {
+                    const slug = claimUnlockBtn.getAttribute('data-eh-claim-unlock');
+                    if (slug) void this.claimUnlockReward(slug, { claimAll: false });
+                    return;
+                }
+                const pinBadgeBtn = target.closest('[data-eh-toggle-pin-badge]');
+                if (pinBadgeBtn) {
+                    const slug = pinBadgeBtn.getAttribute('data-eh-toggle-pin-badge');
+                    if (slug) this.togglePinnedBadge(slug);
+                    return;
+                }
+                if (target.closest('[data-eh-clear-locked-preview]')) {
+                    this.clearLockedPreviewItems();
+                    return;
+                }
+                if (target.closest('[data-eh-open-upcoming-events]')) {
+                    this.cancelAvatarCustomization({ skipCloseSheet: false });
+                    this.close();
+                    if (typeof window !== 'undefined' && typeof window.switchTab === 'function') {
+                        window.switchTab('eventsTab');
+                    }
+                    return;
+                }
+                const showcaseBadgeBtn = target.closest('[data-eh-showcase-badge]');
+                if (showcaseBadgeBtn) {
+                    const slug = showcaseBadgeBtn.getAttribute('data-eh-showcase-badge') || '';
+                    this.audio.playSoftClick();
+                    if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehPeerActionModal') && this.peerInboxState && this.peerInboxState.selectedPeer) {
+                        this.peerInboxState.selectedPeer.activeTooltipSlug =
+                            this.peerInboxState.selectedPeer.activeTooltipSlug === slug ? null : slug;
+                        this.renderPeerActionSheet();
+                    } else if (this.greetState && this.greetState.open) {
+                        this.greetState.activeTooltipSlug =
+                            this.greetState.activeTooltipSlug === slug ? null : slug;
+                        this.renderHUD();
+                    }
+                    return;
+                }
                 const gfxBtn = target.closest('[data-eh-graphics-mode]');
                 if (gfxBtn) {
                     const nextGfx = gfxBtn.getAttribute('data-eh-graphics-mode') === 'eco' ? 'eco' : 'standard';
@@ -14614,6 +15238,14 @@ const EmberHavenEngine = {
                 const prefKey = target.getAttribute('data-eh-pref-toggle');
                 if (prefKey === 'incognito_mode' || prefKey === 'share_first_name_only') {
                     void this.updatePreferenceFlag(prefKey, Boolean(target.checked));
+                    return;
+                }
+                if (target.getAttribute('data-eh-toggle-hide-badges') === '1') {
+                    void this.updateHideBadgesSetting(Boolean(target.checked), { persistImmediately: true });
+                    return;
+                }
+                if (target.getAttribute('data-eh-wardrobe-hide-badges') === '1') {
+                    void this.updateHideBadgesSetting(Boolean(target.checked), { persistImmediately: false });
                     return;
                 }
                 const localPrefKey = target.getAttribute('data-eh-local-pref');

@@ -3900,7 +3900,10 @@ function isSameAvatarConfig(a, b) {
         && a.hairStyle === b.hairStyle
         && a.hairColor === b.hairColor
         && a.skinTone === b.skinTone
-        && a.accessory === b.accessory;
+        && a.accessory === b.accessory
+        && (a.headwear || 'none') === (b.headwear || 'none')
+        && (a.backGear || 'none') === (b.backGear || 'none')
+        && (a.aura || 'none') === (b.aura || 'none');
 }
 
 export function createPilgrimAvatar({
