@@ -1,6 +1,6 @@
 /* ==========================================================================
-   FOG Portal v181 — Koinonia Story Rescue Engine (Hard-Mode Story Rescue Pilot:
-   Good Samaritan & The Lost Sheep with 4-Choice, 8-Word Fill-in-the-Blank &
+   FOG Portal v228 — Koinonia Story Rescue Engine (Full 7-Story / 35-Diorama Hard-Mode
+   Challenge Rollout across all 7 playable Bible stories with 4-Choice, 8-Word Fill-in-the-Blank &
    Letter-Tile Cipher Locks, Study-to-Unlock Story Scroll, 2 Lifelines, Hidden
    Clue Stones, 4s Anti-Spam Lockout & Tighter Hazards + All-Season 35-World
    Wave 1 & Wave 2 Dioramas)
@@ -44,11 +44,11 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
-import { buildWave1BDiorama as importedBuildWave1BDiorama } from './koinonia-story-dioramas-w1b.js?v=227';
-import { buildWave2ADiorama as importedBuildWave2ADiorama } from './koinonia-story-dioramas-w2a.js?v=227';
-import { buildWave2BDiorama as importedBuildWave2BDiorama } from './koinonia-story-dioramas-w2b.js?v=227';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=227';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, stepAvatarHeading } from './koinonia-main-map-rig.js?v=227';
+import { buildWave1BDiorama as importedBuildWave1BDiorama } from './koinonia-story-dioramas-w1b.js?v=228';
+import { buildWave2ADiorama as importedBuildWave2ADiorama } from './koinonia-story-dioramas-w2a.js?v=228';
+import { buildWave2BDiorama as importedBuildWave2BDiorama } from './koinonia-story-dioramas-w2b.js?v=228';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=228';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, stepAvatarHeading } from './koinonia-main-map-rig.js?v=228';
 
 const STORY_OVERLAY_ID = 'koinoniaStoryRescueOverlay';
 
@@ -2458,11 +2458,18 @@ const FALLBACK_LOAVES_AND_FISHES_LEVELS = Object.freeze([
         "zoneBadge": "Fishing Pier",
         "dioramaType": "lakeside_shore_gathering",
         "scriptureRef": "John 6:1–5",
-        "goalSummary": "Explore the wooden pier, moored boats, and woven nets to gather shoreline baskets and water jugs, then open the Uphill Echo Gate.",
+        "challengeTier": "hard_pilot",
+        "lifelinesPerLevel": 2,
+        "wrongGatePenaltySeconds": 10,
+        "wrongGateLockoutMs": 4000,
+        "scrollPeekPenaltySeconds": 10,
+        "hazardSpeedScale": 1.28,
+        "hitInvulnSeconds": 0.85,
+        "goalSummary": "Explore the wooden pier, moored boats, and woven nets to gather shoreline baskets and water jugs, find hidden Clue Stones, and unlock the Shore Letter Cipher.",
         "lanternCharges": 3,
         "timeLimitSeconds": 240,
-        "parSeconds": 185,
-        "goldTargetScore": 760,
+        "parSeconds": 165,
+        "goldTargetScore": 860,
         "trailLengthUnits": 112,
         "hazardsCount": 2,
         "hazardTypes": [
@@ -2525,7 +2532,7 @@ const FALLBACK_LOAVES_AND_FISHES_LEVELS = Object.freeze([
             },
             {
                 "id": "gate1",
-                "label": "Open Uphill Shore Echo Gate",
+                "label": "Unlock Uphill Shore Letter Cipher",
                 "targetType": "gate",
                 "gateIndex": 0
             },
@@ -2547,6 +2554,27 @@ const FALLBACK_LOAVES_AND_FISHES_LEVELS = Object.freeze([
                 "label": "Mariner Shell Token",
                 "x": -6.2,
                 "z": -58
+            }
+        ],
+        "storyScroll": {
+            "ref": "John 6:1–5",
+            "title": "A Great Crowd Across the Sea of Galilee",
+            "excerpt": "Some time after this, Jesus crossed to the far shore of the Sea of Galilee, also known as the Sea of Tiberias. A huge crowd of people followed him because they had seen the healing signs he performed for the sick. Jesus went up onto a grassy mountainside and sat down there with his disciples as the Passover festival drew near. Looking up and seeing the great crowd coming toward him, he asked Philip where they could buy bread for all these people to eat."
+        },
+        "clueStones": [
+            {
+                "id": "loaves1-cs1",
+                "x": -7.8,
+                "z": -28,
+                "label": "Harbor Waystone",
+                "hint": "John 6:1 opens beside the great freshwater lake in northern Israel where fishermen worked."
+            },
+            {
+                "id": "loaves1-cs2",
+                "x": 8,
+                "z": -60,
+                "label": "Pier Marker Stone",
+                "hint": "Seven letters starting with G and ending with double E — the Sea of ____."
             }
         ],
         "hasDetourCoins": false,
@@ -2589,16 +2617,22 @@ const FALLBACK_LOAVES_AND_FISHES_LEVELS = Object.freeze([
         "echoGates": [
             {
                 "id": "loaves-1-1",
+                "gateType": "letter_cipher",
                 "progressFrac": 0.72,
                 "gateStyle": "timber_gate",
-                "prompt": "Which sea did Jesus cross before teaching?",
-                "choices": [
-                    "The Sea of Galilee",
-                    "The Mediterranean Sea"
+                "prompt": "Spell the sea Jesus crossed.",
+                "cluePrompt": "Spell the seven-letter name of the sea Jesus crossed before climbing the hillside.",
+                "answerWord": "GALILEE",
+                "decoyLetters": [
+                    "M",
+                    "N",
+                    "R",
+                    "S",
+                    "T"
                 ],
-                "correctIndex": 0,
                 "verseRef": "John 6:1",
-                "echoLine": "Crowds followed Jesus eagerly up the sunlit Galilean hillside."
+                "echoLine": "Crowds followed Jesus eagerly up the sunlit Galilean hillside.",
+                "clueHint": "Starts with GAL and ends with double E."
             }
         ],
         "skyStart": {
@@ -2621,11 +2655,18 @@ const FALLBACK_LOAVES_AND_FISHES_LEVELS = Object.freeze([
         "zoneBadge": "Supply Camp",
         "dioramaType": "hillside_market_supplies",
         "scriptureRef": "John 6:6–9",
-        "goalSummary": "Search walled outdoor tents and carts to gather 5 barley loaves and 2 fish tokens while skipping decoy gold coins, and open 2 Echo Gates.",
+        "challengeTier": "hard_pilot",
+        "lifelinesPerLevel": 2,
+        "wrongGatePenaltySeconds": 10,
+        "wrongGateLockoutMs": 4000,
+        "scrollPeekPenaltySeconds": 10,
+        "hazardSpeedScale": 1.28,
+        "hitInvulnSeconds": 0.85,
+        "goalSummary": "Search walled outdoor tents and carts to gather 5 barley loaves and 2 fish tokens while skipping decoy coins, and solve a 4-Choice Lock and 8-Word Lock.",
         "lanternCharges": 3,
         "timeLimitSeconds": 245,
-        "parSeconds": 195,
-        "goldTargetScore": 980,
+        "parSeconds": 175,
+        "goldTargetScore": 1080,
         "trailLengthUnits": 126,
         "hazardsCount": 3,
         "hazardTypes": [
@@ -2692,7 +2733,7 @@ const FALLBACK_LOAVES_AND_FISHES_LEVELS = Object.freeze([
         "objectives": [
             {
                 "id": "gate1",
-                "label": "Open Camp Tent Entrance Echo Gate",
+                "label": "Solve Camp Tent 4-Choice Lock",
                 "targetType": "gate",
                 "gateIndex": 0
             },
@@ -2703,7 +2744,7 @@ const FALLBACK_LOAVES_AND_FISHES_LEVELS = Object.freeze([
             },
             {
                 "id": "gate2",
-                "label": "Open Andrew’s Hillside Echo Gate",
+                "label": "Unlock Andrew’s Hillside 8-Word Lock",
                 "targetType": "gate",
                 "gateIndex": 1
             },
@@ -2731,6 +2772,27 @@ const FALLBACK_LOAVES_AND_FISHES_LEVELS = Object.freeze([
                 "label": "Woven Lunch Cloth",
                 "x": 6,
                 "z": -90
+            }
+        ],
+        "storyScroll": {
+            "ref": "John 6:6–9",
+            "title": "A Humble Boy’s Barley Loaves & Fish",
+            "excerpt": "Jesus asked Philip only to test him, for he already had in mind what he was going to do. Philip answered that more than half a year’s wages would not buy enough bread for each person to have even a bite. Then Andrew, Simon Peter’s brother, spoke up and pointed to a young boy in the crowd. \"Here is a boy with five small barley loaves and two small fish,\" Andrew said, \"but how far will they go among so many?\""
+        },
+        "clueStones": [
+            {
+                "id": "loaves2-cs1",
+                "x": -8,
+                "z": -30,
+                "label": "Terrace Ledger Stone",
+                "hint": "Simon Peter’s brother Andrew was the disciple who brought the boy’s lunch to Jesus."
+            },
+            {
+                "id": "loaves2-cs2",
+                "x": 8.2,
+                "z": -66,
+                "label": "Grain Sack Marker",
+                "hint": "The boy’s five small loaves were baked from humble barley grain rather than costly wheat."
             }
         ],
         "hasDetourCoins": true,
@@ -2773,30 +2835,49 @@ const FALLBACK_LOAVES_AND_FISHES_LEVELS = Object.freeze([
         "echoGates": [
             {
                 "id": "loaves-2-1",
+                "gateType": "hard_choice",
                 "progressFrac": 0.38,
                 "gateStyle": "stone_arch",
-                "prompt": "Who shared his small hillside lunch?",
+                "prompt": "Which disciple pointed out the boy’s lunch?",
                 "choices": [
-                    "A wealthy merchant",
-                    "A young boy"
+                    "Andrew, Simon Peter’s brother",
+                    "Philip from Bethsaida",
+                    "A village baker near the pier",
+                    "A Roman tax official"
                 ],
-                "correctIndex": 1,
-                "verseRef": "John 6:9",
-                "echoLine": "One young boy offered his humble lunch with open hands."
+                "correctIndex": 0,
+                "verseRef": "John 6:8–9",
+                "echoLine": "Andrew noticed one young boy ready to share his humble meal.",
+                "clueHint": "He is introduced in John 6:8 as Simon Peter’s brother."
             },
             {
                 "id": "loaves-2-2",
+                "gateType": "word_bank",
                 "progressFrac": 0.78,
                 "gateStyle": "hinged_door",
-                "prompt": "What was inside the boy’s shared basket?",
-                "choices": [
-                    "Silver coins only",
-                    "Five loaves and two fish",
-                    "Royal platters"
+                "prompt": "Complete John 6:9 from the word bank.",
+                "blankSentence": "Here is a boy with five small _____ loaves and two small fish.",
+                "wordBank": [
+                    "barley",
+                    "wheat",
+                    "spiced",
+                    "honey",
+                    "salted",
+                    "golden",
+                    "roasted",
+                    "baked"
                 ],
-                "correctIndex": 1,
+                "answerWord": "barley",
+                "correctIndex": 0,
+                "decoyEliminateIndices": [
+                    2,
+                    3,
+                    5,
+                    6
+                ],
                 "verseRef": "John 6:9",
-                "echoLine": "Five barley loaves and two small fish became a feast."
+                "echoLine": "Five barley loaves and two small fish became an abundant feast.",
+                "clueHint": "An everyday humble grain baked into simple family loaves in Galilee."
             }
         ],
         "skyStart": {
@@ -2819,11 +2900,18 @@ const FALLBACK_LOAVES_AND_FISHES_LEVELS = Object.freeze([
         "zoneBadge": "Seating Rings",
         "dioramaType": "amphitheater_seating",
         "scriptureRef": "John 6:10",
-        "goalSummary": "Walk across tiered semi-circular hillside seating rings, pull 2 aisle divider levers to welcome families onto the grass, and open 2 Echo Gates.",
+        "challengeTier": "hard_pilot",
+        "lifelinesPerLevel": 2,
+        "wrongGatePenaltySeconds": 10,
+        "wrongGateLockoutMs": 4000,
+        "scrollPeekPenaltySeconds": 10,
+        "hazardSpeedScale": 1.28,
+        "hitInvulnSeconds": 0.85,
+        "goalSummary": "Walk across tiered hillside seating rings, pull 2 aisle divider levers to welcome families onto the grass, and crack an 8-Word Lock and Letter Cipher.",
         "lanternCharges": 3,
         "timeLimitSeconds": 255,
-        "parSeconds": 205,
-        "goldTargetScore": 1120,
+        "parSeconds": 185,
+        "goldTargetScore": 1220,
         "trailLengthUnits": 138,
         "hazardsCount": 3,
         "hazardTypes": [
@@ -2888,7 +2976,7 @@ const FALLBACK_LOAVES_AND_FISHES_LEVELS = Object.freeze([
             },
             {
                 "id": "gate1",
-                "label": "Open Center Amphitheater Echo Gate",
+                "label": "Unlock Amphitheater 8-Word Lock",
                 "targetType": "gate",
                 "gateIndex": 0
             },
@@ -2900,7 +2988,7 @@ const FALLBACK_LOAVES_AND_FISHES_LEVELS = Object.freeze([
             },
             {
                 "id": "seat",
-                "label": "Open Summit Gate & seat all four rings",
+                "label": "Solve Summit Gate Cipher & seat circles",
                 "targetType": "goal"
             }
         ],
@@ -2922,6 +3010,27 @@ const FALLBACK_LOAVES_AND_FISHES_LEVELS = Object.freeze([
                 "label": "Meadow Bell",
                 "x": 6.4,
                 "z": -104
+            }
+        ],
+        "storyScroll": {
+            "ref": "John 6:10",
+            "title": "Room for Five Thousand on the Green Grass",
+            "excerpt": "Jesus smiled and instructed his disciples, \"Have the people sit down.\" Because it was spring, there was plenty of green grass in that place, so families settled comfortably across the slope. All across the hillside amphitheater, the men sat down, about five thousand in number, along with women and children. Orderly hospitality turned a restless multitude into a peaceful shared table."
+        },
+        "clueStones": [
+            {
+                "id": "loaves3-cs1",
+                "x": -8.2,
+                "z": -44,
+                "label": "Meadow Terrace Stone",
+                "hint": "John 6:10 specifically notes there was plenty of green grass in that hillside place."
+            },
+            {
+                "id": "loaves3-cs2",
+                "x": 8.2,
+                "z": -96,
+                "label": "Seating Ring Tablet",
+                "hint": "Eight letters starting with TH — about five ____ men sat down together."
             }
         ],
         "hasDetourCoins": false,
@@ -2964,30 +3073,50 @@ const FALLBACK_LOAVES_AND_FISHES_LEVELS = Object.freeze([
         "echoGates": [
             {
                 "id": "loaves-3-1",
+                "gateType": "word_bank",
                 "progressFrac": 0.44,
                 "gateStyle": "timber_gate",
-                "prompt": "Where did Jesus invite everyone to sit?",
-                "choices": [
-                    "On the green grass",
-                    "Inside stone halls"
+                "prompt": "Complete John 6:10 from the word bank.",
+                "blankSentence": "Jesus had the people sit down, and there was plenty of _____ in that place.",
+                "wordBank": [
+                    "grass",
+                    "shade",
+                    "stone",
+                    "sand",
+                    "moss",
+                    "timber",
+                    "reeds",
+                    "clover"
                 ],
+                "answerWord": "grass",
                 "correctIndex": 0,
-                "verseRef": "John 6:10",
-                "echoLine": "Everyone rested together on the soft green hillside grass."
+                "decoyEliminateIndices": [
+                    2,
+                    3,
+                    5,
+                    6
+                ],
+                "verseRef": "John 6:10a",
+                "echoLine": "Everyone rested together on the soft green hillside grass.",
+                "clueHint": "A five-letter word for the green meadow covering the springtime hill."
             },
             {
                 "id": "loaves-3-2",
+                "gateType": "letter_cipher",
                 "progressFrac": 0.8,
                 "gateStyle": "timber_gate",
-                "prompt": "Roughly how many people gathered there?",
-                "choices": [
-                    "About fifty people",
-                    "About five thousand men",
-                    "Only twelve friends"
+                "prompt": "Spell the scale of the seated crowd.",
+                "cluePrompt": "Spell the eight-letter number word completing \"about five ____ men sat down.\"",
+                "answerWord": "THOUSAND",
+                "decoyLetters": [
+                    "E",
+                    "I",
+                    "L",
+                    "R"
                 ],
-                "correctIndex": 1,
-                "verseRef": "John 6:10",
-                "echoLine": "Thousands of hungry neighbors found room at the hillside table."
+                "verseRef": "John 6:10b",
+                "echoLine": "Thousands of hungry neighbors found room at the hillside table.",
+                "clueHint": "Ten hundreds — starts with THOU."
             }
         ],
         "skyStart": {
@@ -3010,11 +3139,18 @@ const FALLBACK_LOAVES_AND_FISHES_LEVELS = Object.freeze([
         "zoneBadge": "Serving Plaza",
         "dioramaType": "sharing_lanes_courtyard",
         "scriptureRef": "John 6:11–12a",
-        "goalSummary": "Carry blessed loaves from the central table across 3 radiating serving aisles (East Terrace, South Shade, North Ridge) and open 3 physical Echo Gates.",
+        "challengeTier": "hard_pilot",
+        "lifelinesPerLevel": 2,
+        "wrongGatePenaltySeconds": 10,
+        "wrongGateLockoutMs": 4000,
+        "scrollPeekPenaltySeconds": 10,
+        "hazardSpeedScale": 1.28,
+        "hitInvulnSeconds": 0.85,
+        "goalSummary": "Carry blessed loaves across 3 serving aisles past brisk watch beams and solve a Letter Cipher, 4-Choice Lock, and 8-Word Lock.",
         "lanternCharges": 3,
         "timeLimitSeconds": 260,
-        "parSeconds": 210,
-        "goldTargetScore": 1320,
+        "parSeconds": 195,
+        "goldTargetScore": 1420,
         "trailLengthUnits": 144,
         "hazardsCount": 4,
         "hazardTypes": [
@@ -3085,19 +3221,19 @@ const FALLBACK_LOAVES_AND_FISHES_LEVELS = Object.freeze([
         "objectives": [
             {
                 "id": "east",
-                "label": "Open East Terrace Gate & serve families",
+                "label": "Crack East Terrace Letter Cipher & serve",
                 "targetType": "gate",
                 "gateIndex": 0
             },
             {
                 "id": "south",
-                "label": "Open South Shade Gate & share loaves",
+                "label": "Solve South Shade 4-Choice Lock & share",
                 "targetType": "gate",
                 "gateIndex": 1
             },
             {
                 "id": "north",
-                "label": "Open North Ridge Gate & finish serving",
+                "label": "Unlock North Ridge 8-Word Lock & serve",
                 "targetType": "station",
                 "stationIndex": 2
             },
@@ -3125,6 +3261,27 @@ const FALLBACK_LOAVES_AND_FISHES_LEVELS = Object.freeze([
                 "label": "Golden Wheat Crest",
                 "x": -6.8,
                 "z": -112
+            }
+        ],
+        "storyScroll": {
+            "ref": "John 6:11–12a",
+            "title": "Giving Thanks & Sharing Without Waste",
+            "excerpt": "Jesus then took the loaves, gave thanks to God, and distributed them to those who were seated as much as they wanted. He did the exact same thing with the two small fish until every family had eaten their fill. When they had all had enough to eat, he told his disciples to gather the leftover pieces carefully so that nothing would be wasted."
+        },
+        "clueStones": [
+            {
+                "id": "loaves4-cs1",
+                "x": -8.6,
+                "z": -54,
+                "label": "Blessing Table Plaque",
+                "hint": "Before distributing a single loaf, Jesus gave thanks to God — six letters starting with TH."
+            },
+            {
+                "id": "loaves4-cs2",
+                "x": 8.4,
+                "z": -102,
+                "label": "Steward Care Stone",
+                "hint": "After everyone had plenty, Jesus asked them to gather leftovers so nothing would be wasted."
             }
         ],
         "hasBasketCarry": true,
@@ -3168,44 +3325,68 @@ const FALLBACK_LOAVES_AND_FISHES_LEVELS = Object.freeze([
         "echoGates": [
             {
                 "id": "loaves-4-1",
+                "gateType": "letter_cipher",
                 "progressFrac": 0.26,
                 "gateStyle": "hinged_door",
-                "prompt": "What did Jesus do before sharing bread?",
-                "choices": [
-                    "Hid the basket",
-                    "Gave thanks to God",
-                    "Sent crowds away"
+                "prompt": "Spell what Jesus gave to God.",
+                "cluePrompt": "Spell the six-letter word describing what Jesus gave to God before sharing the loaves.",
+                "answerWord": "THANKS",
+                "decoyLetters": [
+                    "E",
+                    "I",
+                    "L",
+                    "O",
+                    "R"
                 ],
-                "correctIndex": 1,
-                "verseRef": "John 6:11",
-                "echoLine": "Gratitude turns even small gifts into abundant shared blessings."
+                "verseRef": "John 6:11a",
+                "echoLine": "Gratitude turns even small gifts into abundant shared blessings.",
+                "clueHint": "Begins with TH — expressing gratitude before a meal."
             },
             {
                 "id": "loaves-4-2",
+                "gateType": "hard_choice",
                 "progressFrac": 0.54,
                 "gateStyle": "drawbridge",
-                "prompt": "How much did everyone receive to eat?",
+                "prompt": "How much bread and fish did people receive?",
                 "choices": [
                     "As much as they wanted",
-                    "Only tiny crumbs"
+                    "Exactly one slice per family",
+                    "Only a small handful of crumbs",
+                    "Half a loaf for every ten people"
                 ],
                 "correctIndex": 0,
-                "verseRef": "John 6:11",
-                "echoLine": "God’s generosity satisfies every hungry heart around the hillside."
+                "verseRef": "John 6:11b",
+                "echoLine": "God’s generosity satisfies every hungry heart around the hillside.",
+                "clueHint": "John 6:11 says no one went away hungry — everyone ate their fill."
             },
             {
                 "id": "loaves-4-3",
+                "gateType": "word_bank",
                 "progressFrac": 0.8,
                 "gateStyle": "timber_gate",
-                "prompt": "How can we live this miracle today?",
-                "choices": [
-                    "Hoard our talents",
-                    "Share gladly with others",
-                    "Wait until wealthy"
+                "prompt": "Complete John 6:12 from the word bank.",
+                "blankSentence": "Gather the pieces that are left over. Let nothing be _____.",
+                "wordBank": [
+                    "wasted",
+                    "hidden",
+                    "sold",
+                    "forgotten",
+                    "dropped",
+                    "stored",
+                    "divided",
+                    "scattered"
                 ],
-                "correctIndex": 1,
-                "verseRef": "John 6:11–12",
-                "echoLine": "Sharing what we have blesses our whole community today."
+                "answerWord": "wasted",
+                "correctIndex": 0,
+                "decoyEliminateIndices": [
+                    1,
+                    2,
+                    5,
+                    6
+                ],
+                "verseRef": "John 6:12",
+                "echoLine": "Good stewardship honors every blessing and wastes nothing.",
+                "clueHint": "A six-letter word meaning thrown away carelessly."
             }
         ],
         "skyStart": {
@@ -3228,11 +3409,18 @@ const FALLBACK_LOAVES_AND_FISHES_LEVELS = Object.freeze([
         "zoneBadge": "Storehouse",
         "dioramaType": "twelve_baskets_finale",
         "scriptureRef": "John 6:12b–14",
-        "goalSummary": "Cross the golden-hour meadow into the timber-and-stone Storehouse pavilion, gather all 12 leftover baskets across 3 brisk clusters, and open the Final Gate.",
+        "challengeTier": "hard_pilot",
+        "lifelinesPerLevel": 2,
+        "wrongGatePenaltySeconds": 10,
+        "wrongGateLockoutMs": 4000,
+        "scrollPeekPenaltySeconds": 10,
+        "hazardSpeedScale": 1.28,
+        "hitInvulnSeconds": 0.85,
+        "goalSummary": "Cross the golden-hour meadow into the Storehouse pavilion, gather all 12 leftover baskets across 3 clusters, and solve the Finale Letter Cipher.",
         "lanternCharges": 3,
         "timeLimitSeconds": 270,
-        "parSeconds": 220,
-        "goldTargetScore": 1480,
+        "parSeconds": 205,
+        "goldTargetScore": 1580,
         "trailLengthUnits": 152,
         "hazardsCount": 4,
         "hazardTypes": [
@@ -3321,7 +3509,7 @@ const FALLBACK_LOAVES_AND_FISHES_LEVELS = Object.freeze([
             },
             {
                 "id": "finale",
-                "label": "Open Sunset Storehouse Gate & rejoice",
+                "label": "Solve Finale Storehouse Cipher & rejoice",
                 "targetType": "goal"
             }
         ],
@@ -3343,6 +3531,27 @@ const FALLBACK_LOAVES_AND_FISHES_LEVELS = Object.freeze([
                 "label": "Twelve-Basket Emblem",
                 "x": -6.2,
                 "z": -76
+            }
+        ],
+        "storyScroll": {
+            "ref": "John 6:12b–14",
+            "title": "Twelve Baskets of Overflowing Abundance",
+            "excerpt": "So the disciples walked across the sunset meadow and gathered every remaining crust from the five barley loaves left by those who had eaten. To their amazement, they filled twelve whole baskets to the brim—far more than what they had started with! Seeing this miraculous sign of abundance, the people began to say that Jesus was surely the Prophet who was to come into the world."
+        },
+        "clueStones": [
+            {
+                "id": "loaves5-cs1",
+                "x": -8,
+                "z": -50,
+                "label": "Meadow Tally Stone",
+                "hint": "One full basket of leftover barley bread was gathered for each of the twelve tribes."
+            },
+            {
+                "id": "loaves5-cs2",
+                "x": 8.2,
+                "z": -110,
+                "label": "Pavilion Harvest Tablet",
+                "hint": "Six letters starting with TW — the exact count of overflowing baskets in John 6:13."
             }
         ],
         "hasBasketCarry": true,
@@ -3388,17 +3597,22 @@ const FALLBACK_LOAVES_AND_FISHES_LEVELS = Object.freeze([
         "echoGates": [
             {
                 "id": "loaves-5-1",
+                "gateType": "letter_cipher",
                 "progressFrac": 0.9,
                 "gateStyle": "hinged_door",
-                "prompt": "How many full baskets of leftovers remained?",
-                "choices": [
-                    "Five small baskets",
-                    "Twelve full baskets",
-                    "Zero leftovers"
+                "prompt": "Spell how many baskets were filled.",
+                "cluePrompt": "Spell the exact number of baskets filled with leftover pieces of the five barley loaves.",
+                "answerWord": "TWELVE",
+                "decoyLetters": [
+                    "A",
+                    "N",
+                    "O",
+                    "R",
+                    "S"
                 ],
-                "correctIndex": 1,
                 "verseRef": "John 6:12–13",
-                "echoLine": "Twelve overflowing baskets showed nothing shared in love is wasted."
+                "echoLine": "Twelve overflowing baskets showed nothing shared in love is wasted.",
+                "clueHint": "A dozen — six letters starting with TW."
             }
         ],
         "skyStart": {
@@ -3424,11 +3638,18 @@ const FALLBACK_EMMAUS_LEVELS = Object.freeze([
         "zoneBadge": "Outer Gate",
         "dioramaType": "emmaus_gate_departure",
         "scriptureRef": "Luke 24:13–16",
-        "goalSummary": "Explore the walled archway courtyard, traveler packs, benches, and mile markers to gather 3 travel clues/scrolls and open the Valley Road Echo Gate.",
+        "challengeTier": "hard_pilot",
+        "lifelinesPerLevel": 2,
+        "wrongGatePenaltySeconds": 10,
+        "wrongGateLockoutMs": 4000,
+        "scrollPeekPenaltySeconds": 10,
+        "hazardSpeedScale": 1.28,
+        "hitInvulnSeconds": 0.85,
+        "goalSummary": "Explore the walled archway courtyard to gather 3 travel clues, discover hidden Clue Stones, and solve the Valley Road Letter Cipher.",
         "lanternCharges": 3,
         "timeLimitSeconds": 240,
-        "parSeconds": 185,
-        "goldTargetScore": 760,
+        "parSeconds": 165,
+        "goldTargetScore": 860,
         "trailLengthUnits": 112,
         "hazardsCount": 2,
         "hazardTypes": [
@@ -3491,7 +3712,7 @@ const FALLBACK_EMMAUS_LEVELS = Object.freeze([
             },
             {
                 "id": "gate1",
-                "label": "Open Valley Road Echo Gate",
+                "label": "Solve Valley Road Letter Cipher",
                 "targetType": "gate",
                 "gateIndex": 0
             },
@@ -3513,6 +3734,27 @@ const FALLBACK_EMMAUS_LEVELS = Object.freeze([
                 "label": "Wayfarer Bronze Pin",
                 "x": -6.2,
                 "z": -58
+            }
+        ],
+        "storyScroll": {
+            "ref": "Luke 24:13–16",
+            "title": "Seven Miles Toward Emmaus",
+            "excerpt": "That same Easter afternoon, two of the followers were walking out from Jerusalem toward a quiet village called Emmaus, about seven miles away. As they walked, they talked deeply with each other about everything that had happened over the past three days. While they were conversing, the risen Jesus himself came up and walked along beside them, though their eyes were kept from recognizing him."
+        },
+        "clueStones": [
+            {
+                "id": "emmaus1-cs1",
+                "x": -7.8,
+                "z": -28,
+                "label": "Seven-Mile Waystone",
+                "hint": "Luke 24:13 names a peaceful village roughly seven miles outside Jerusalem."
+            },
+            {
+                "id": "emmaus1-cs2",
+                "x": 8,
+                "z": -60,
+                "label": "Archway Signpost",
+                "hint": "Six letters with double M in the middle, beginning with E and ending in US."
             }
         ],
         "hasCompanionTraveler": true,
@@ -3556,16 +3798,22 @@ const FALLBACK_EMMAUS_LEVELS = Object.freeze([
         "echoGates": [
             {
                 "id": "emmaus-1-1",
+                "gateType": "letter_cipher",
                 "progressFrac": 0.72,
                 "gateStyle": "stone_arch",
-                "prompt": "How far was Emmaus from Jerusalem?",
-                "choices": [
-                    "About seven miles away",
-                    "Across the sea"
+                "prompt": "Spell the seven-mile village name.",
+                "cluePrompt": "Spell the six-letter village about seven miles from Jerusalem where the two friends walked.",
+                "answerWord": "EMMAUS",
+                "decoyLetters": [
+                    "I",
+                    "L",
+                    "N",
+                    "O",
+                    "R"
                 ],
-                "correctIndex": 0,
                 "verseRef": "Luke 24:13",
-                "echoLine": "Two friends walked seven miles from Jerusalem, sharing their hopes and questions."
+                "echoLine": "Two friends walked seven miles from Jerusalem, sharing hopes and questions.",
+                "clueHint": "Starts with EMM and ends with US."
             }
         ],
         "skyStart": {
@@ -3588,11 +3836,18 @@ const FALLBACK_EMMAUS_LEVELS = Object.freeze([
         "zoneBadge": "Waystone Road",
         "dioramaType": "emmaus_waystone_path",
         "scriptureRef": "Luke 24:17–24",
-        "goalSummary": "Follow the winding stone-post road with shaded olive alcoves, collect wandering question scrolls, skip decoy rumor tokens, dodge swirling dust gusts, and open 2 Echo Gates.",
+        "challengeTier": "hard_pilot",
+        "lifelinesPerLevel": 2,
+        "wrongGatePenaltySeconds": 10,
+        "wrongGateLockoutMs": 4000,
+        "scrollPeekPenaltySeconds": 10,
+        "hazardSpeedScale": 1.28,
+        "hitInvulnSeconds": 0.85,
+        "goalSummary": "Follow the winding stone-post road, collect question scrolls, skip decoy rumor tokens, and crack a 4-Choice Lock and 8-Word Lock.",
         "lanternCharges": 3,
         "timeLimitSeconds": 245,
-        "parSeconds": 195,
-        "goldTargetScore": 980,
+        "parSeconds": 175,
+        "goldTargetScore": 1080,
         "trailLengthUnits": 126,
         "hazardsCount": 3,
         "hazardTypes": [
@@ -3659,7 +3914,7 @@ const FALLBACK_EMMAUS_LEVELS = Object.freeze([
         "objectives": [
             {
                 "id": "gate1",
-                "label": "Open First Waystone Echo Gate",
+                "label": "Solve First Waystone 4-Choice Lock",
                 "targetType": "gate",
                 "gateIndex": 0
             },
@@ -3670,7 +3925,7 @@ const FALLBACK_EMMAUS_LEVELS = Object.freeze([
             },
             {
                 "id": "gate2",
-                "label": "Open Shaded Olive Echo Gate",
+                "label": "Unlock Shaded Olive 8-Word Lock",
                 "targetType": "gate",
                 "gateIndex": 1
             },
@@ -3698,6 +3953,27 @@ const FALLBACK_EMMAUS_LEVELS = Object.freeze([
                 "label": "Traveler Staff Ring",
                 "x": 6,
                 "z": -90
+            }
+        ],
+        "storyScroll": {
+            "ref": "Luke 24:17–24",
+            "title": "Honest Questions Along the Road",
+            "excerpt": "The quiet companion asked them, \"What are you discussing together as you walk along?\" They stood still, their faces downcast, and one of them named Cleopas asked if he was the only visitor in Jerusalem who had not heard the news. They shared how Jesus of Nazareth had been a powerful prophet, how they had hoped he would redeem Israel, and how women from their group had found the tomb empty that very morning."
+        },
+        "clueStones": [
+            {
+                "id": "emmaus2-cs1",
+                "x": -8.2,
+                "z": -30,
+                "label": "Traveler’s Bench Stone",
+                "hint": "Luke 24:18 gives the name of only one of the two travelers — Cleopas."
+            },
+            {
+                "id": "emmaus2-cs2",
+                "x": 8.2,
+                "z": -66,
+                "label": "Olive Shade Marker",
+                "hint": "Jesus began by gently asking what they were discussing together on the trail."
             }
         ],
         "hasCompanionTraveler": true,
@@ -3741,30 +4017,49 @@ const FALLBACK_EMMAUS_LEVELS = Object.freeze([
         "echoGates": [
             {
                 "id": "emmaus-2-1",
+                "gateType": "hard_choice",
                 "progressFrac": 0.38,
                 "gateStyle": "timber_gate",
-                "prompt": "Who quietly walked alongside the two friends?",
+                "prompt": "Which traveler is named in Luke 24:18?",
                 "choices": [
-                    "The risen Jesus",
-                    "A Roman courier"
+                    "Cleopas",
+                    "Barnabas",
+                    "Nicodemus",
+                    "Zacchaeus"
                 ],
                 "correctIndex": 0,
-                "verseRef": "Luke 24:15–16",
-                "echoLine": "Even before they recognized him, the risen Jesus walked gently beside them."
+                "verseRef": "Luke 24:18",
+                "echoLine": "Even before recognition, the risen Jesus walked gently beside Cleopas.",
+                "clueHint": "A seven-letter name starting with CL."
             },
             {
                 "id": "emmaus-2-2",
+                "gateType": "word_bank",
                 "progressFrac": 0.78,
                 "gateStyle": "stone_arch",
-                "prompt": "What did the stranger invite them to share?",
-                "choices": [
-                    "Only silent haste",
-                    "What they were discussing",
-                    "Rumor coins"
+                "prompt": "Complete Luke 24:17 from the word bank.",
+                "blankSentence": "Jesus asked them, \"What are you _____ together as you walk along?\"",
+                "wordBank": [
+                    "discussing",
+                    "carrying",
+                    "counting",
+                    "singing",
+                    "writing",
+                    "planning",
+                    "hiding",
+                    "searching"
                 ],
-                "correctIndex": 1,
+                "answerWord": "discussing",
+                "correctIndex": 0,
+                "decoyEliminateIndices": [
+                    1,
+                    2,
+                    4,
+                    6
+                ],
                 "verseRef": "Luke 24:17",
-                "echoLine": "Christ welcomes our honest questions and listens patiently along the road."
+                "echoLine": "Christ welcomes our honest questions and listens patiently along the road.",
+                "clueHint": "Talking thoughtfully back and forth about recent events."
             }
         ],
         "skyStart": {
@@ -3787,11 +4082,18 @@ const FALLBACK_EMMAUS_LEVELS = Object.freeze([
         "zoneBadge": "Scroll Garden",
         "dioramaType": "emmaus_scroll_terrace",
         "scriptureRef": "Luke 24:25–27",
-        "goalSummary": "Explore the terraced garden courtyard with 3 lectern shrines (Law, Psalms, Prophets), pull 2 wooden shutter levers to illuminate scroll markers, and open 2 Echo Gates.",
+        "challengeTier": "hard_pilot",
+        "lifelinesPerLevel": 2,
+        "wrongGatePenaltySeconds": 10,
+        "wrongGateLockoutMs": 4000,
+        "scrollPeekPenaltySeconds": 10,
+        "hazardSpeedScale": 1.28,
+        "hitInvulnSeconds": 0.85,
+        "goalSummary": "Explore the 3 lectern shrines (Law, Psalms, Prophets), pull 2 shutter levers, and crack an 8-Word Lock and Letter Cipher.",
         "lanternCharges": 3,
         "timeLimitSeconds": 255,
-        "parSeconds": 205,
-        "goldTargetScore": 1120,
+        "parSeconds": 185,
+        "goldTargetScore": 1220,
         "trailLengthUnits": 138,
         "hazardsCount": 3,
         "hazardTypes": [
@@ -3876,7 +4178,7 @@ const FALLBACK_EMMAUS_LEVELS = Object.freeze([
             },
             {
                 "id": "gate1",
-                "label": "Open Psalms Lectern Echo Gate",
+                "label": "Unlock Psalms Lectern 8-Word Lock",
                 "targetType": "gate",
                 "gateIndex": 0
             },
@@ -3888,7 +4190,7 @@ const FALLBACK_EMMAUS_LEVELS = Object.freeze([
             },
             {
                 "id": "terrace",
-                "label": "Open Prophets’ Terrace Gate onto dusk ridge",
+                "label": "Solve Prophets’ Terrace Cipher onto dusk ridge",
                 "targetType": "goal"
             }
         ],
@@ -3910,6 +4212,27 @@ const FALLBACK_EMMAUS_LEVELS = Object.freeze([
                 "label": "Illuminated Inkwell",
                 "x": 6.4,
                 "z": -104
+            }
+        ],
+        "storyScroll": {
+            "ref": "Luke 24:25–27",
+            "title": "Opening the Law & the Prophets",
+            "excerpt": "Jesus encouraged them to trust all that the prophets had spoken about the Messiah entering his glory through suffering. Beginning with Moses and all the Prophets, he patiently explained every passage of scripture concerning himself. Step by step along the garden terrace, ancient promises began to shine together, warming their discouraged hearts with fresh hope."
+        },
+        "clueStones": [
+            {
+                "id": "emmaus3-cs1",
+                "x": -8.2,
+                "z": -44,
+                "label": "Law Lectern Stone",
+                "hint": "Jesus began his Bible walkthrough with Moses, author of the five books of the Law."
+            },
+            {
+                "id": "emmaus3-cs2",
+                "x": 8.2,
+                "z": -96,
+                "label": "Prophets Scroll Tablet",
+                "hint": "Nine letters starting with SCR — the sacred writings Jesus opened along the road."
             }
         ],
         "hasCompanionTraveler": true,
@@ -3953,30 +4276,50 @@ const FALLBACK_EMMAUS_LEVELS = Object.freeze([
         "echoGates": [
             {
                 "id": "emmaus-3-1",
+                "gateType": "word_bank",
                 "progressFrac": 0.44,
                 "gateStyle": "hinged_door",
-                "prompt": "How did Jesus help them understand the story?",
-                "choices": [
-                    "Opened Moses and the Prophets",
-                    "Skipped the Scriptures"
+                "prompt": "Complete Luke 24:27 from the word bank.",
+                "blankSentence": "Beginning with _____ and all the Prophets, Jesus explained the promises.",
+                "wordBank": [
+                    "Moses",
+                    "David",
+                    "Elijah",
+                    "Samuel",
+                    "Jonah",
+                    "Daniel",
+                    "Gideon",
+                    "Joshua"
                 ],
+                "answerWord": "Moses",
                 "correctIndex": 0,
+                "decoyEliminateIndices": [
+                    3,
+                    4,
+                    6,
+                    7
+                ],
                 "verseRef": "Luke 24:27",
-                "echoLine": "Starting with Moses and all the Prophets, Jesus illuminated every promise."
+                "echoLine": "Starting with Moses and all the Prophets, Jesus illuminated every promise.",
+                "clueHint": "The leader associated with the Books of the Law."
             },
             {
                 "id": "emmaus-3-2",
+                "gateType": "letter_cipher",
                 "progressFrac": 0.8,
                 "gateStyle": "stone_arch",
-                "prompt": "How did their hearts feel as he spoke?",
-                "choices": [
-                    "Cold and closed",
-                    "Burning within them",
-                    "Too rushed to listen"
+                "prompt": "Spell the sacred writings opened.",
+                "cluePrompt": "Spell the nine-letter singular word for the sacred writings Jesus explained on the road.",
+                "answerWord": "SCRIPTURE",
+                "decoyLetters": [
+                    "A",
+                    "L",
+                    "N",
+                    "O"
                 ],
-                "correctIndex": 1,
-                "verseRef": "Luke 24:32",
-                "echoLine": "Listening to God’s Word together rekindles quiet joy and hope."
+                "verseRef": "Luke 24:27, 32",
+                "echoLine": "Listening to Scripture together rekindles quiet joy and fresh hope.",
+                "clueHint": "Starts with SCRIP and ends with URE."
             }
         ],
         "skyStart": {
@@ -3999,11 +4342,18 @@ const FALLBACK_EMMAUS_LEVELS = Object.freeze([
         "zoneBadge": "Dusk Crossroad",
         "dioramaType": "emmaus_dusk_crossroad",
         "scriptureRef": "Luke 24:28–29",
-        "goalSummary": "Navigate the dusk-lit village fork across 3 lantern lanes (Inn Approach, Ridge Detour, Quiet Orchard), evade sweeping watch-lantern beams, and open 3 physical Echo Gates.",
+        "challengeTier": "hard_pilot",
+        "lifelinesPerLevel": 2,
+        "wrongGatePenaltySeconds": 10,
+        "wrongGateLockoutMs": 4000,
+        "scrollPeekPenaltySeconds": 10,
+        "hazardSpeedScale": 1.28,
+        "hitInvulnSeconds": 0.85,
+        "goalSummary": "Navigate 3 dusk lantern lanes past sweeping watch beams and solve a 4-Choice Lock, 8-Word Lock, and Letter Cipher.",
         "lanternCharges": 3,
         "timeLimitSeconds": 260,
-        "parSeconds": 210,
-        "goldTargetScore": 1320,
+        "parSeconds": 195,
+        "goldTargetScore": 1420,
         "trailLengthUnits": 144,
         "hazardsCount": 4,
         "hazardTypes": [
@@ -4074,19 +4424,19 @@ const FALLBACK_EMMAUS_LEVELS = Object.freeze([
         "objectives": [
             {
                 "id": "lane1",
-                "label": "Open Inn Approach Echo Gate at the fork",
+                "label": "Solve Inn Approach 4-Choice Lock",
                 "targetType": "gate",
                 "gateIndex": 0
             },
             {
                 "id": "lane2",
-                "label": "Open Ridge Detour Echo Gate past watch beams",
+                "label": "Unlock Ridge Detour 8-Word Lock",
                 "targetType": "gate",
                 "gateIndex": 1
             },
             {
                 "id": "lane3",
-                "label": "Open Quiet Orchard Echo Gate in hospitality",
+                "label": "Crack Quiet Orchard Letter Cipher",
                 "targetType": "gate",
                 "gateIndex": 2
             },
@@ -4114,6 +4464,27 @@ const FALLBACK_EMMAUS_LEVELS = Object.freeze([
                 "label": "Village Hospitality Key",
                 "x": -6.8,
                 "z": -112
+            }
+        ],
+        "storyScroll": {
+            "ref": "Luke 24:28–29",
+            "title": "Stay With Us, for It Is Nearly Evening",
+            "excerpt": "As they approached the village to which they were going, the quiet stranger acted as if he were going farther along the dusk road. Not wanting the conversation to end, the two disciples urged him strongly, \"Stay with us, for it is nearly evening; the day is almost over.\" Moved by their warm hospitality, he went in to stay with them as lantern light filled the village."
+        },
+        "clueStones": [
+            {
+                "id": "emmaus4-cs1",
+                "x": -8.6,
+                "z": -54,
+                "label": "Crossroad Lantern Stone",
+                "hint": "Their simple, heartfelt invitation began with one four-letter word: \"Stay with us.\""
+            },
+            {
+                "id": "emmaus4-cs2",
+                "x": 8.4,
+                "z": -102,
+                "label": "Orchard Hospitality Plaque",
+                "hint": "Eight letters starting with STR — the unrecognized guest welcomed in at dusk."
             }
         ],
         "hasCompanionTraveler": true,
@@ -4157,44 +4528,67 @@ const FALLBACK_EMMAUS_LEVELS = Object.freeze([
         "echoGates": [
             {
                 "id": "emmaus-4-1",
+                "gateType": "hard_choice",
                 "progressFrac": 0.26,
                 "gateStyle": "timber_gate",
-                "prompt": "What did the friends urge as dusk arrived?",
+                "prompt": "Why did the friends urge him to stay?",
                 "choices": [
-                    "Keep walking alone",
-                    "Stay with us, it is evening",
-                    "Wait until winter"
-                ],
-                "correctIndex": 1,
-                "verseRef": "Luke 24:29",
-                "echoLine": "Warm hospitality invited the risen Lord right into their evening."
-            },
-            {
-                "id": "emmaus-4-2",
-                "progressFrac": 0.54,
-                "gateStyle": "drawbridge",
-                "prompt": "How did Jesus respond to their invitation?",
-                "choices": [
-                    "He went in to stay with them",
-                    "He turned away silently"
+                    "Because it was nearly evening and the day was almost over",
+                    "Because a storm flooded the village bridge",
+                    "Because the city gates locked at noon",
+                    "Because they needed help carrying heavy packs"
                 ],
                 "correctIndex": 0,
                 "verseRef": "Luke 24:29",
-                "echoLine": "Christ gladly enters wherever an open door and warm welcome await."
+                "echoLine": "Warm hospitality invited the risen Lord right into their evening.",
+                "clueHint": "Luke 24:29 mentions the fading daylight as evening drew near."
+            },
+            {
+                "id": "emmaus-4-2",
+                "gateType": "word_bank",
+                "progressFrac": 0.54,
+                "gateStyle": "drawbridge",
+                "prompt": "Complete Luke 24:29 from the word bank.",
+                "blankSentence": "They urged him strongly, \"_____ with us, for it is nearly evening.\"",
+                "wordBank": [
+                    "Stay",
+                    "Walk",
+                    "Wait",
+                    "Ride",
+                    "Speak",
+                    "Teach",
+                    "Hurry",
+                    "Sing"
+                ],
+                "answerWord": "Stay",
+                "correctIndex": 0,
+                "decoyEliminateIndices": [
+                    3,
+                    5,
+                    6,
+                    7
+                ],
+                "verseRef": "Luke 24:29",
+                "echoLine": "Christ gladly enters wherever an open door and warm welcome await.",
+                "clueHint": "Four-letter invitation to remain overnight as a welcomed guest."
             },
             {
                 "id": "emmaus-4-3",
+                "gateType": "letter_cipher",
                 "progressFrac": 0.8,
                 "gateStyle": "hinged_door",
-                "prompt": "What simple habit builds Christian hospitality?",
-                "choices": [
-                    "Rushing past guests",
-                    "Making room at the table",
-                    "Locking every shutter"
+                "prompt": "Spell the unrecognized fellow traveler.",
+                "cluePrompt": "Spell the eight-letter word for the unrecognized guest whom the friends warmly welcomed.",
+                "answerWord": "STRANGER",
+                "decoyLetters": [
+                    "I",
+                    "L",
+                    "O",
+                    "M"
                 ],
-                "correctIndex": 1,
                 "verseRef": "Luke 24:28–29",
-                "echoLine": "Making room for others prepares our hearts to recognize grace."
+                "echoLine": "Welcoming a stranger opens our hearts to recognize grace.",
+                "clueHint": "Starts with STRANG — someone whose face you do not yet know."
             }
         ],
         "skyStart": {
@@ -4217,11 +4611,18 @@ const FALLBACK_EMMAUS_LEVELS = Object.freeze([
         "zoneBadge": "Hearth & Table",
         "dioramaType": "emmaus_hearth_table",
         "scriptureRef": "Luke 24:30–35",
-        "goalSummary": "Walk through the village courtyard into the timber-framed upper dining room, complete 4 sequential bread & cup hospitality stations as golden light blooms, and open the Final Gate.",
+        "challengeTier": "hard_pilot",
+        "lifelinesPerLevel": 2,
+        "wrongGatePenaltySeconds": 10,
+        "wrongGateLockoutMs": 4000,
+        "scrollPeekPenaltySeconds": 10,
+        "hazardSpeedScale": 1.28,
+        "hitInvulnSeconds": 0.85,
+        "goalSummary": "Enter the timber-framed dining room, complete 4 hospitality table stations as golden light blooms, and crack the Finale Recognition Cipher.",
         "lanternCharges": 3,
         "timeLimitSeconds": 270,
-        "parSeconds": 220,
-        "goldTargetScore": 1480,
+        "parSeconds": 205,
+        "goldTargetScore": 1580,
         "trailLengthUnits": 152,
         "hazardsCount": 4,
         "hazardTypes": [
@@ -4316,7 +4717,7 @@ const FALLBACK_EMMAUS_LEVELS = Object.freeze([
             },
             {
                 "id": "finale",
-                "label": "Open Final Recognition Gate & carry joy",
+                "label": "Solve Final Recognition Cipher & carry joy",
                 "targetType": "goal"
             }
         ],
@@ -4338,6 +4739,27 @@ const FALLBACK_EMMAUS_LEVELS = Object.freeze([
                 "label": "Emmaus Table Cloth Pin",
                 "x": -6.2,
                 "z": -76
+            }
+        ],
+        "storyScroll": {
+            "ref": "Luke 24:30–35",
+            "title": "Recognized in the Breaking of the Bread",
+            "excerpt": "When Jesus sat at the table with them, he took bread, gave thanks, broke it, and began to hand it to them. At that very instant their eyes were opened and they recognized him, and he disappeared from their sight. They asked each other, \"Were not our hearts burning within us while he talked with us on the road?\" That very hour they hurried back to Jerusalem and told how they knew Jesus in the breaking of the bread."
+        },
+        "clueStones": [
+            {
+                "id": "emmaus5-cs1",
+                "x": -8,
+                "z": -50,
+                "label": "Hearthstone Carving",
+                "hint": "Their eyes opened at the exact moment Jesus took the loaf, gave thanks, and broke it."
+            },
+            {
+                "id": "emmaus5-cs2",
+                "x": 8.2,
+                "z": -110,
+                "label": "Oak Table Medallion",
+                "hint": "Eight letters starting with BR and ending in ING — known in the ____ of the bread."
             }
         ],
         "hasCompanionTraveler": true,
@@ -4383,16 +4805,22 @@ const FALLBACK_EMMAUS_LEVELS = Object.freeze([
         "echoGates": [
             {
                 "id": "emmaus-5-1",
+                "gateType": "letter_cipher",
                 "progressFrac": 0.9,
                 "gateStyle": "hinged_door",
-                "prompt": "When did the disciples recognize the risen Jesus?",
-                "choices": [
-                    "In the breaking of the bread",
-                    "Only the next week"
+                "prompt": "Spell how they recognized Jesus.",
+                "cluePrompt": "Spell the eight-letter action with bread in which the disciples recognized the risen Jesus.",
+                "answerWord": "BREAKING",
+                "decoyLetters": [
+                    "L",
+                    "M",
+                    "O",
+                    "S",
+                    "T"
                 ],
-                "correctIndex": 0,
                 "verseRef": "Luke 24:30–31, 35",
-                "echoLine": "They knew him breaking bread and hurried back with joyful news."
+                "echoLine": "They knew him in breaking bread and hurried back with joyful news.",
+                "clueHint": "Luke 24:35 — \"how Jesus was recognized by them in the ____ of the bread.\""
             }
         ],
         "skyStart": {
@@ -4418,11 +4846,18 @@ const FALLBACK_SOWER_LEVELS = Object.freeze([
         "zoneBadge": "Field Shed",
         "dioramaType": "sower_field_shed",
         "scriptureRef": "Matt 13:1–3",
-        "goalSummary": "Step inside the walled timber tool shed opening onto a fenced starter plot, gather seed satchel, trowel, and watering jug from shelves, and clear 1 physical Echo Gate.",
+        "challengeTier": "hard_pilot",
+        "lifelinesPerLevel": 2,
+        "wrongGatePenaltySeconds": 10,
+        "wrongGateLockoutMs": 4000,
+        "scrollPeekPenaltySeconds": 10,
+        "hazardSpeedScale": 1.28,
+        "hitInvulnSeconds": 0.85,
+        "goalSummary": "Gather seed satchel, trowel, and watering jug from the timber shed, discover hidden Clue Stones, and unlock the Starter Plot 8-Word Lock.",
         "lanternCharges": 3,
         "timeLimitSeconds": 240,
-        "parSeconds": 185,
-        "goldTargetScore": 760,
+        "parSeconds": 165,
+        "goldTargetScore": 860,
         "trailLengthUnits": 112,
         "hazardsCount": 2,
         "hazardTypes": [
@@ -4485,7 +4920,7 @@ const FALLBACK_SOWER_LEVELS = Object.freeze([
             },
             {
                 "id": "gate1",
-                "label": "Open Starter Plot Echo Gate",
+                "label": "Unlock Starter Plot 8-Word Lock",
                 "targetType": "gate",
                 "gateIndex": 0
             },
@@ -4507,6 +4942,27 @@ const FALLBACK_SOWER_LEVELS = Object.freeze([
                 "label": "Lakeside Reed Twine",
                 "x": -6.2,
                 "z": -58
+            }
+        ],
+        "storyScroll": {
+            "ref": "Matthew 13:1–3",
+            "title": "Teaching Parables Beside the Lake",
+            "excerpt": "That same day Jesus went out of the house and sat beside the lake to rest and teach. Such large crowds gathered around him that he got into a boat and sat in it, while all the people stood along the shore listening closely. Then he told them many things in parables, beginning with a picture every villager knew well: a farmer went out to sow his seed."
+        },
+        "clueStones": [
+            {
+                "id": "sower1-cs1",
+                "x": -7.8,
+                "z": -28,
+                "label": "Shed Doorpost Stone",
+                "hint": "To help the whole shoreline crowd hear clearly over the water, Jesus sat offshore."
+            },
+            {
+                "id": "sower1-cs2",
+                "x": 8,
+                "z": -60,
+                "label": "Shoreline Fence Marker",
+                "hint": "A four-letter floating vessel from Matthew 13:2 that served as Jesus’ teaching seat."
             }
         ],
         "hasDetourCoins": false,
@@ -4549,16 +5005,32 @@ const FALLBACK_SOWER_LEVELS = Object.freeze([
         "echoGates": [
             {
                 "id": "sower-1-1",
+                "gateType": "word_bank",
                 "progressFrac": 0.72,
                 "gateStyle": "timber_gate",
-                "prompt": "Where did Jesus teach the Sower parable?",
-                "choices": [
-                    "From a boat by the lake",
-                    "Inside a royal palace"
+                "prompt": "Complete Matthew 13:2 from the word bank.",
+                "blankSentence": "Because the crowd was so large, Jesus got into a _____ and sat down to teach.",
+                "wordBank": [
+                    "boat",
+                    "cart",
+                    "tower",
+                    "tent",
+                    "wagon",
+                    "courtyard",
+                    "hall",
+                    "barn"
                 ],
+                "answerWord": "boat",
                 "correctIndex": 0,
+                "decoyEliminateIndices": [
+                    2,
+                    3,
+                    5,
+                    7
+                ],
                 "verseRef": "Matt 13:1–3",
-                "echoLine": "Jesus taught from a boat so every shoreline listener could hear."
+                "echoLine": "Jesus taught from a boat so every shoreline listener could hear.",
+                "clueHint": "Floating wooden craft used by fishermen on the lake."
             }
         ],
         "skyStart": {
@@ -4581,11 +5053,18 @@ const FALLBACK_SOWER_LEVELS = Object.freeze([
         "zoneBadge": "Footpath Edges",
         "dioramaType": "sower_footpath_edges",
         "scriptureRef": "Matt 13:4, 19",
-        "goalSummary": "Cross compact farm lanes crisscrossing bare plots, dodge sweeping bird-shadow gusts, skip decoy chaff, protect seed markers, and open 2 Echo Gates.",
+        "challengeTier": "hard_pilot",
+        "lifelinesPerLevel": 2,
+        "wrongGatePenaltySeconds": 10,
+        "wrongGateLockoutMs": 4000,
+        "scrollPeekPenaltySeconds": 10,
+        "hazardSpeedScale": 1.28,
+        "hitInvulnSeconds": 0.85,
+        "goalSummary": "Cross compact farm lanes, skip decoy chaff, protect seed markers past brisk gusts, and solve a 4-Choice Lock and Letter Cipher.",
         "lanternCharges": 3,
         "timeLimitSeconds": 245,
-        "parSeconds": 195,
-        "goldTargetScore": 980,
+        "parSeconds": 175,
+        "goldTargetScore": 1080,
         "trailLengthUnits": 126,
         "hazardsCount": 3,
         "hazardTypes": [
@@ -4652,7 +5131,7 @@ const FALLBACK_SOWER_LEVELS = Object.freeze([
         "objectives": [
             {
                 "id": "gate1",
-                "label": "Open Farm Lane Echo Gate",
+                "label": "Solve Farm Lane 4-Choice Lock",
                 "targetType": "gate",
                 "gateIndex": 0
             },
@@ -4663,7 +5142,7 @@ const FALLBACK_SOWER_LEVELS = Object.freeze([
             },
             {
                 "id": "gate2",
-                "label": "Open Bare Plot Exit Echo Gate",
+                "label": "Crack Bare Plot Letter Cipher",
                 "targetType": "gate",
                 "gateIndex": 1
             },
@@ -4691,6 +5170,27 @@ const FALLBACK_SOWER_LEVELS = Object.freeze([
                 "label": "Linen Seed Ribbon",
                 "x": 6,
                 "z": -90
+            }
+        ],
+        "storyScroll": {
+            "ref": "Matthew 13:4, 19",
+            "title": "Seed Scattered Along the Hard Pathway",
+            "excerpt": "As the farmer scattered his seed widely across the field, some fell along the hard-packed pathway where feet walked every day. Because the ground could not receive it, birds swooped down quickly and devoured it. Jesus later explained that this pictures hearing the message of the kingdom without pausing to understand it, letting distractions snatch away what was sown in the heart."
+        },
+        "clueStones": [
+            {
+                "id": "sower2-cs1",
+                "x": -8.2,
+                "z": -30,
+                "label": "Furrow Edge Stone",
+                "hint": "In Matthew 13:4, passing birds quickly devoured the exposed seeds lying on the hard ground."
+            },
+            {
+                "id": "sower2-cs2",
+                "x": 8.2,
+                "z": -66,
+                "label": "Footpath Milepost",
+                "hint": "Seven letters combining PATH + WAY — the packed walking trail beside the field."
             }
         ],
         "hasDetourCoins": true,
@@ -4733,30 +5233,39 @@ const FALLBACK_SOWER_LEVELS = Object.freeze([
         "echoGates": [
             {
                 "id": "sower-2-1",
+                "gateType": "hard_choice",
                 "progressFrac": 0.38,
                 "gateStyle": "timber_gate",
-                "prompt": "What happened to seed on the hard footpath?",
+                "prompt": "What happened to seed on the hard path?",
                 "choices": [
-                    "Birds swooped down and ate it",
-                    "It grew into giant cedars"
+                    "Birds swooped down and devoured it",
+                    "Rain washed it into a deep pond",
+                    "Travelers gathered it into baskets",
+                    "Spring frost froze it overnight"
                 ],
                 "correctIndex": 0,
                 "verseRef": "Matt 13:4",
-                "echoLine": "A rushed path leaves little room for God’s word to root."
+                "echoLine": "A rushed path leaves little room for God’s word to root.",
+                "clueHint": "Winged visitors came down quickly before the seeds could sink in."
             },
             {
                 "id": "sower-2-2",
+                "gateType": "letter_cipher",
                 "progressFrac": 0.78,
                 "gateStyle": "stone_arch",
-                "prompt": "How do we guard God’s word from snatching?",
-                "choices": [
-                    "Ignore every question",
-                    "Listen and reflect gently",
-                    "Chase noisy distractions"
+                "prompt": "Spell the packed ground by the field.",
+                "cluePrompt": "Spell the seven-letter word for the hard-packed walking trail where the first seeds fell.",
+                "answerWord": "PATHWAY",
+                "decoyLetters": [
+                    "E",
+                    "I",
+                    "L",
+                    "R",
+                    "S"
                 ],
-                "correctIndex": 1,
-                "verseRef": "Matt 13:19",
-                "echoLine": "Pausing to understand Scripture helps the seed take lasting root."
+                "verseRef": "Matt 13:4, 19",
+                "echoLine": "Pausing to understand Scripture helps the seed take lasting root.",
+                "clueHint": "Compound word combining PATH + WAY."
             }
         ],
         "skyStart": {
@@ -4779,11 +5288,18 @@ const FALLBACK_SOWER_LEVELS = Object.freeze([
         "zoneBadge": "Rocky Terrace",
         "dioramaType": "sower_rocky_terrace",
         "scriptureRef": "Matt 13:5–6, 20–21",
-        "goalSummary": "Climb stepped limestone garden plots with shallow beds, pull 2 shade-canopy / water-sluice levers calming heat-glare gusts so sprouts rise, and open 2 Echo Gates.",
+        "challengeTier": "hard_pilot",
+        "lifelinesPerLevel": 2,
+        "wrongGatePenaltySeconds": 10,
+        "wrongGateLockoutMs": 4000,
+        "scrollPeekPenaltySeconds": 10,
+        "hazardSpeedScale": 1.28,
+        "hitInvulnSeconds": 0.85,
+        "goalSummary": "Climb stepped limestone plots, pull 2 shade-canopy & water-sluice levers so sprouts rise, and crack an 8-Word Lock and Letter Cipher.",
         "lanternCharges": 3,
         "timeLimitSeconds": 255,
-        "parSeconds": 205,
-        "goldTargetScore": 1120,
+        "parSeconds": 185,
+        "goldTargetScore": 1220,
         "trailLengthUnits": 138,
         "hazardsCount": 3,
         "hazardTypes": [
@@ -4868,7 +5384,7 @@ const FALLBACK_SOWER_LEVELS = Object.freeze([
             },
             {
                 "id": "gate1",
-                "label": "Open Limestone Terrace Echo Gate",
+                "label": "Unlock Limestone Terrace 8-Word Lock",
                 "targetType": "gate",
                 "gateIndex": 0
             },
@@ -4880,7 +5396,7 @@ const FALLBACK_SOWER_LEVELS = Object.freeze([
             },
             {
                 "id": "terrace",
-                "label": "Open Quarry Crest Gate toward the orchard",
+                "label": "Solve Quarry Crest Cipher toward the orchard",
                 "targetType": "goal"
             }
         ],
@@ -4902,6 +5418,27 @@ const FALLBACK_SOWER_LEVELS = Object.freeze([
                 "label": "Deep Root Token",
                 "x": 6.4,
                 "z": -104
+            }
+        ],
+        "storyScroll": {
+            "ref": "Matthew 13:5–6, 20–21",
+            "title": "Shallow Sprouts on Rocky Places",
+            "excerpt": "Other seed fell on rocky places where there was not much soil beneath the surface. The shoots sprang up quickly because the earth was shallow, yet when the hot sun came up, the young plants were scorched and withered because they had no root. In the same way, joyful excitement needs quiet daily habits so faith grows deep enough to endure hard days."
+        },
+        "clueStones": [
+            {
+                "id": "sower3-cs1",
+                "x": -8.2,
+                "z": -44,
+                "label": "Cistern Terrace Stone",
+                "hint": "Matthew 13:6 explains the scorched plants withered because they had no deep root."
+            },
+            {
+                "id": "sower3-cs2",
+                "x": 8.2,
+                "z": -96,
+                "label": "Quarry Ledge Tablet",
+                "hint": "Five letters ending in Y — describing shallow stone-filled ground in Matthew 13:5."
             }
         ],
         "hasGrowthStages": true,
@@ -4945,30 +5482,51 @@ const FALLBACK_SOWER_LEVELS = Object.freeze([
         "echoGates": [
             {
                 "id": "sower-3-1",
+                "gateType": "word_bank",
                 "progressFrac": 0.44,
                 "gateStyle": "stone_arch",
-                "prompt": "Why did sprouts on rocky ground wither quickly?",
-                "choices": [
-                    "They had no deep roots",
-                    "There was too much rain"
+                "prompt": "Complete Matthew 13:6 from the word bank.",
+                "blankSentence": "The plants were scorched by the sun and withered because they had no _____.",
+                "wordBank": [
+                    "root",
+                    "shade",
+                    "fence",
+                    "dew",
+                    "leaves",
+                    "wind",
+                    "rain",
+                    "shelter"
                 ],
+                "answerWord": "root",
                 "correctIndex": 0,
+                "decoyEliminateIndices": [
+                    2,
+                    5,
+                    6,
+                    7
+                ],
                 "verseRef": "Matt 13:5–6",
-                "echoLine": "Daily habits of prayer and community help our roots grow deep."
+                "echoLine": "Daily habits of prayer and community help our roots grow deep.",
+                "clueHint": "The underground anchor that draws water up into a plant."
             },
             {
                 "id": "sower-3-2",
+                "gateType": "letter_cipher",
                 "progressFrac": 0.8,
                 "gateStyle": "timber_gate",
-                "prompt": "What helps faith stay steady in tough times?",
-                "choices": [
-                    "Shallow rushing",
-                    "Deep roots in trust and care",
-                    "Giving up immediately"
+                "prompt": "Spell the shallow stony ground.",
+                "cluePrompt": "Spell the five-letter adjective describing the shallow stone-filled places in Matthew 13:5.",
+                "answerWord": "ROCKY",
+                "decoyLetters": [
+                    "A",
+                    "E",
+                    "L",
+                    "N",
+                    "T"
                 ],
-                "correctIndex": 1,
-                "verseRef": "Matt 13:20–21",
-                "echoLine": "Deeply rooted hearts stay peaceful even under midday heat."
+                "verseRef": "Matt 13:5, 20–21",
+                "echoLine": "Deeply rooted hearts stay peaceful even under midday heat.",
+                "clueHint": "ROCK + Y — shallow ground filled with limestone."
             }
         ],
         "skyStart": {
@@ -4991,11 +5549,18 @@ const FALLBACK_SOWER_LEVELS = Object.freeze([
         "zoneBadge": "Thorn Patch",
         "dioramaType": "sower_thorn_patch",
         "scriptureRef": "Matt 13:7, 22",
-        "goalSummary": "Explore a walled orchard split into 3 tangled hedge wings, dodge moving bramble gusts, skip distracting shiny worry-coin decoys, and clear 3 physical Echo Gates to prune paths open.",
+        "challengeTier": "hard_pilot",
+        "lifelinesPerLevel": 2,
+        "wrongGatePenaltySeconds": 10,
+        "wrongGateLockoutMs": 4000,
+        "scrollPeekPenaltySeconds": 10,
+        "hazardSpeedScale": 1.28,
+        "hitInvulnSeconds": 0.85,
+        "goalSummary": "Explore 3 tangled hedge wings, skip decoy worry-coins, and solve a 4-Choice Lock, 8-Word Lock, and Letter Cipher to prune paths open.",
         "lanternCharges": 3,
         "timeLimitSeconds": 260,
-        "parSeconds": 210,
-        "goldTargetScore": 1320,
+        "parSeconds": 195,
+        "goldTargetScore": 1420,
         "trailLengthUnits": 144,
         "hazardsCount": 4,
         "hazardTypes": [
@@ -5066,19 +5631,19 @@ const FALLBACK_SOWER_LEVELS = Object.freeze([
         "objectives": [
             {
                 "id": "wing1",
-                "label": "Clear East Hedge Wing Echo Gate",
+                "label": "Solve East Hedge 4-Choice Lock",
                 "targetType": "gate",
                 "gateIndex": 0
             },
             {
                 "id": "wing2",
-                "label": "Skip worry-coin decoys & open West Wing Gate",
+                "label": "Skip worry-coins & unlock West 8-Word Lock",
                 "targetType": "gate",
                 "gateIndex": 1
             },
             {
                 "id": "wing3",
-                "label": "Open North Orchard Echo Gate to prune clear",
+                "label": "Crack North Orchard Letter Cipher",
                 "targetType": "gate",
                 "gateIndex": 2
             },
@@ -5106,6 +5671,27 @@ const FALLBACK_SOWER_LEVELS = Object.freeze([
                 "label": "Calm Garden Emblem",
                 "x": -6.8,
                 "z": -112
+            }
+        ],
+        "storyScroll": {
+            "ref": "Matthew 13:7, 22",
+            "title": "Clearing Space Among the Thorns",
+            "excerpt": "Other seed fell among tangled thorns, which grew up fast and choked the young plants before they could mature. Explaining this picture to his friends, Jesus said the seed among thorns is like someone who hears the word, yet the worries of this life and the deceitfulness of wealth crowd in and make it unfruitful. Pruning away anxious clutter keeps room for peace and steady growth."
+        },
+        "clueStones": [
+            {
+                "id": "sower4-cs1",
+                "x": -8.6,
+                "z": -54,
+                "label": "Orchard Trellis Stone",
+                "hint": "Matthew 13:7 uses a six-letter verb showing how thick brambles choked the sprouts."
+            },
+            {
+                "id": "sower4-cs2",
+                "x": 8.4,
+                "z": -102,
+                "label": "Pruned Gate Plaque",
+                "hint": "Six letters starting with TH — prickly weeds symbolizing worries and chasing wealth."
             }
         ],
         "hasDetourCoins": true,
@@ -5148,44 +5734,68 @@ const FALLBACK_SOWER_LEVELS = Object.freeze([
         "echoGates": [
             {
                 "id": "sower-4-1",
+                "gateType": "hard_choice",
                 "progressFrac": 0.26,
                 "gateStyle": "timber_gate",
-                "prompt": "What choked plants inside the thorn patch?",
+                "prompt": "In Matthew 13:22, what do the thorns picture?",
                 "choices": [
-                    "Gentle morning dew",
-                    "Thorns of worry and riches",
-                    "Friendly neighbors"
-                ],
-                "correctIndex": 1,
-                "verseRef": "Matt 13:7, 22",
-                "echoLine": "Crowded worries and chasing wealth can quietly choke out joy."
-            },
-            {
-                "id": "sower-4-2",
-                "progressFrac": 0.54,
-                "gateStyle": "drawbridge",
-                "prompt": "What helps clear space for God’s word today?",
-                "choices": [
-                    "Pruning noisy distractions",
-                    "Collecting worry coins"
+                    "The worries of this life and the deceitfulness of wealth",
+                    "Long journeys across unfamiliar hills",
+                    "Rainy weather during autumn planting",
+                    "Forgetting to carry garden tools"
                 ],
                 "correctIndex": 0,
                 "verseRef": "Matt 13:22",
-                "echoLine": "Choosing peace and gratitude keeps room for healthy growth."
+                "echoLine": "Crowded worries and chasing wealth can quietly choke out joy.",
+                "clueHint": "Jesus named two everyday distractions: anxious worries and chasing riches."
+            },
+            {
+                "id": "sower-4-2",
+                "gateType": "word_bank",
+                "progressFrac": 0.54,
+                "gateStyle": "drawbridge",
+                "prompt": "Complete Matthew 13:7 from the word bank.",
+                "blankSentence": "Other seed fell among thorns, which grew up and _____ the plants.",
+                "wordBank": [
+                    "choked",
+                    "shaded",
+                    "guarded",
+                    "lifted",
+                    "watered",
+                    "warmed",
+                    "helped",
+                    "guided"
+                ],
+                "answerWord": "choked",
+                "correctIndex": 0,
+                "decoyEliminateIndices": [
+                    2,
+                    3,
+                    5,
+                    7
+                ],
+                "verseRef": "Matt 13:7",
+                "echoLine": "Choosing peace and gratitude keeps room for healthy growth.",
+                "clueHint": "Six letters meaning crowded out air and sunlight."
             },
             {
                 "id": "sower-4-3",
+                "gateType": "letter_cipher",
                 "progressFrac": 0.8,
                 "gateStyle": "hinged_door",
-                "prompt": "What kind of soil lets every seed flourish?",
-                "choices": [
-                    "Packed concrete",
-                    "Open, welcoming good soil",
-                    "Tangled weeds"
+                "prompt": "Spell what crowded out the plants.",
+                "cluePrompt": "Spell the six-letter plural word for the prickly weeds that crowded out the growing grain.",
+                "answerWord": "THORNS",
+                "decoyLetters": [
+                    "A",
+                    "E",
+                    "I",
+                    "L",
+                    "M"
                 ],
-                "correctIndex": 1,
-                "verseRef": "Matt 13:8",
-                "echoLine": "An open, attentive heart welcomes grace to grow abundantly."
+                "verseRef": "Matt 13:7, 22",
+                "echoLine": "An open, attentive heart welcomes grace to grow abundantly.",
+                "clueHint": "Starts with TH and ends with NS."
             }
         ],
         "skyStart": {
@@ -5208,11 +5818,18 @@ const FALLBACK_SOWER_LEVELS = Object.freeze([
         "zoneBadge": "Harvest Barn",
         "dioramaType": "sower_harvest_barn",
         "scriptureRef": "Matt 13:8, 23",
-        "goalSummary": "Walk across the sunlit terraced wheat field into the timber-framed Harvest Barn interior, tend 4 sequential growth stations (soil -> seed -> water -> harvest bundle), and open the Final Gate.",
+        "challengeTier": "hard_pilot",
+        "lifelinesPerLevel": 2,
+        "wrongGatePenaltySeconds": 10,
+        "wrongGateLockoutMs": 4000,
+        "scrollPeekPenaltySeconds": 10,
+        "hazardSpeedScale": 1.28,
+        "hitInvulnSeconds": 0.85,
+        "goalSummary": "Walk through golden wheat into the Harvest Barn, tend 4 sequential growth stations, and solve the Finale Harvest Letter Cipher.",
         "lanternCharges": 3,
         "timeLimitSeconds": 270,
-        "parSeconds": 220,
-        "goldTargetScore": 1480,
+        "parSeconds": 205,
+        "goldTargetScore": 1580,
         "trailLengthUnits": 152,
         "hazardsCount": 4,
         "hazardTypes": [
@@ -5307,7 +5924,7 @@ const FALLBACK_SOWER_LEVELS = Object.freeze([
             },
             {
                 "id": "finale",
-                "label": "Open Harvest Barn Gate & celebrate abundance",
+                "label": "Solve Harvest Barn Cipher & celebrate",
                 "targetType": "goal"
             }
         ],
@@ -5329,6 +5946,27 @@ const FALLBACK_SOWER_LEVELS = Object.freeze([
                 "label": "Hundredfold Harvest Seal",
                 "x": -6.2,
                 "z": -76
+            }
+        ],
+        "storyScroll": {
+            "ref": "Matthew 13:8, 23",
+            "title": "Good Soil & a Hundredfold Harvest",
+            "excerpt": "Still other seed fell on rich, good soil, where it grew tall and produced a joyful harvest—thirty, sixty, or even a hundred times what was sown. Jesus explained that the good soil represents the person who hears the word, understands it, and lets it guide their daily life. With steady patience and open hands, one small seed multiplies into abundant blessing for the whole community."
+        },
+        "clueStones": [
+            {
+                "id": "sower5-cs1",
+                "x": -8,
+                "z": -50,
+                "label": "Wheat Field Milestone",
+                "hint": "Matthew 13:8 lists three harvest multiples: thirty, sixty, and the largest — one hundred."
+            },
+            {
+                "id": "sower5-cs2",
+                "x": 8.2,
+                "z": -110,
+                "label": "Barn Beam Inscription",
+                "hint": "Seven letters starting with HUN — ten times ten."
             }
         ],
         "hasGrowthStages": true,
@@ -5373,16 +6011,22 @@ const FALLBACK_SOWER_LEVELS = Object.freeze([
         "echoGates": [
             {
                 "id": "sower-5-1",
+                "gateType": "letter_cipher",
                 "progressFrac": 0.9,
                 "gateStyle": "hinged_door",
-                "prompt": "What harvest did good soil yield?",
-                "choices": [
-                    "Thirty, sixty, or a hundredfold",
-                    "Only a single stalk"
+                "prompt": "Spell the greatest harvest multiple.",
+                "cluePrompt": "Spell the highest harvest number promised for good soil in Matthew 13:8 (thirty, sixty, or a ____).",
+                "answerWord": "HUNDRED",
+                "decoyLetters": [
+                    "A",
+                    "I",
+                    "L",
+                    "O",
+                    "S"
                 ],
-                "correctIndex": 0,
                 "verseRef": "Matt 13:8, 23",
-                "echoLine": "Open, generous hearts bear a joyful harvest that feeds many."
+                "echoLine": "Open, generous hearts bear a joyful harvest that feeds many.",
+                "clueHint": "Seven letters starting with HUN and ending in RED."
             }
         ],
         "skyStart": {
@@ -5409,11 +6053,18 @@ const FALLBACK_DANIEL_LEVELS = Object.freeze([
         "zoneBadge": "Scroll Courtroom",
         "dioramaType": "daniel_scroll_courtroom",
         "scriptureRef": "Dan 6:1–5",
-        "goalSummary": "Explore the marble-columned administrative hall with scribe desks, ledger shelves, and seal chests to gather 3 fair-stewardship seals, dodge rumor shadows, and clear the Royal Seal Echo Gate.",
+        "challengeTier": "hard_pilot",
+        "lifelinesPerLevel": 2,
+        "wrongGatePenaltySeconds": 10,
+        "wrongGateLockoutMs": 4000,
+        "scrollPeekPenaltySeconds": 10,
+        "hazardSpeedScale": 1.28,
+        "hitInvulnSeconds": 0.85,
+        "goalSummary": "Explore the marble-columned administrative hall to gather 3 fair-stewardship seals, find hidden Clue Stones, and unlock the Royal Courtroom Cipher.",
         "lanternCharges": 3,
         "timeLimitSeconds": 240,
-        "parSeconds": 185,
-        "goldTargetScore": 760,
+        "parSeconds": 165,
+        "goldTargetScore": 860,
         "trailLengthUnits": 112,
         "hazardsCount": 2,
         "hazardTypes": [
@@ -5476,7 +6127,7 @@ const FALLBACK_DANIEL_LEVELS = Object.freeze([
             },
             {
                 "id": "gate1",
-                "label": "Open Royal Courtroom Echo Gate",
+                "label": "Unlock Royal Courtroom Letter Cipher",
                 "targetType": "gate",
                 "gateIndex": 0
             },
@@ -5498,6 +6149,27 @@ const FALLBACK_DANIEL_LEVELS = Object.freeze([
                 "label": "Scribe Inkwell Charm",
                 "x": -6.4,
                 "z": -56
+            }
+        ],
+        "storyScroll": {
+            "ref": "Daniel 6:1–5",
+            "title": "A Trustworthy Servant in Babylon",
+            "excerpt": "In the royal courts of Babylon under King Darius, one hundred twenty governors helped oversee the kingdom, with three chief administrators above them. Daniel so distinguished himself by his extraordinary spirit and honest work that the king planned to set him over the entire realm. Jealous rivals searched his records for corruption or negligence, yet they could find no fault because Daniel was completely trustworthy."
+        },
+        "clueStones": [
+            {
+                "id": "daniel1-cs1",
+                "x": -7.8,
+                "z": -30,
+                "label": "Marble Ledger Stone",
+                "hint": "Daniel served faithfully as a high administrator in the ancient empire centered at Babylon."
+            },
+            {
+                "id": "daniel1-cs2",
+                "x": 8,
+                "z": -62,
+                "label": "Archive Seal Plaque",
+                "hint": "Seven letters starting with BAB — the famous Mesopotamian capital where Daniel lived."
             }
         ],
         "hasPrayerPulse": false,
@@ -5539,16 +6211,22 @@ const FALLBACK_DANIEL_LEVELS = Object.freeze([
         "echoGates": [
             {
                 "id": "daniel-1-1",
+                "gateType": "letter_cipher",
                 "progressFrac": 0.72,
                 "gateStyle": "stone_arch",
-                "prompt": "Why did King Darius trust Daniel?",
-                "choices": [
-                    "He was faithful and honest",
-                    "He made boastful speeches"
+                "prompt": "Spell the great empire capital.",
+                "cluePrompt": "Spell the seven-letter capital city where Daniel served faithfully in the royal court.",
+                "answerWord": "BABYLON",
+                "decoyLetters": [
+                    "E",
+                    "I",
+                    "M",
+                    "R",
+                    "S"
                 ],
-                "correctIndex": 0,
-                "verseRef": "Dan 6:3–4",
-                "echoLine": "Quiet honesty and faithful work shine clearly even under scrutiny."
+                "verseRef": "Dan 6:1–4",
+                "echoLine": "Quiet honesty and faithful work shine clearly even under scrutiny.",
+                "clueHint": "Starts with BAB and ends with LON."
             }
         ],
         "skyStart": {
@@ -5571,11 +6249,18 @@ const FALLBACK_DANIEL_LEVELS = Object.freeze([
         "zoneBadge": "Prayer Chamber",
         "dioramaType": "daniel_window_chamber",
         "scriptureRef": "Dan 6:6–10",
-        "goalSummary": "Walk the walled upstairs chamber with its open arched skyline window, shutters, woven prayer rug, and oil lamps; skip decoy edict banners, pull 2 light-shutter levers, and clear 2 Echo Gates.",
+        "challengeTier": "hard_pilot",
+        "lifelinesPerLevel": 2,
+        "wrongGatePenaltySeconds": 10,
+        "wrongGateLockoutMs": 4000,
+        "scrollPeekPenaltySeconds": 10,
+        "hazardSpeedScale": 1.28,
+        "hitInvulnSeconds": 0.85,
+        "goalSummary": "Walk the upstairs chamber, skip decoy edict banners, pull 2 light-shutter levers, and crack an 8-Word Lock and Letter Cipher.",
         "lanternCharges": 3,
         "timeLimitSeconds": 245,
-        "parSeconds": 195,
-        "goldTargetScore": 980,
+        "parSeconds": 175,
+        "goldTargetScore": 1080,
         "trailLengthUnits": 128,
         "hazardsCount": 3,
         "hazardTypes": [
@@ -5660,7 +6345,7 @@ const FALLBACK_DANIEL_LEVELS = Object.freeze([
             },
             {
                 "id": "gate1",
-                "label": "Open Prayer Rug Echo Gate",
+                "label": "Unlock Prayer Rug 8-Word Lock",
                 "targetType": "gate",
                 "gateIndex": 0
             },
@@ -5672,7 +6357,7 @@ const FALLBACK_DANIEL_LEVELS = Object.freeze([
             },
             {
                 "id": "gate2",
-                "label": "Open Arched Skyline Echo Gate",
+                "label": "Crack Skyline Arch Letter Cipher",
                 "targetType": "gate",
                 "gateIndex": 1
             }
@@ -5695,6 +6380,27 @@ const FALLBACK_DANIEL_LEVELS = Object.freeze([
                 "label": "Skyline Oil Wick",
                 "x": 6,
                 "z": -92
+            }
+        ],
+        "storyScroll": {
+            "ref": "Daniel 6:6–10",
+            "title": "Giving Thanks by the Open Window",
+            "excerpt": "When Daniel learned that the jealous officials had convinced King Darius to sign a thirty-day law forbidding prayer to anyone but the king, he went home to his upstairs room. Its open window looked out toward Jerusalem. Three times every day he got down on his knees and prayed, giving thanks to his God, just as he had always done before."
+        },
+        "clueStones": [
+            {
+                "id": "daniel2-cs1",
+                "x": -8.2,
+                "z": -30,
+                "label": "Prayer Rug Stone",
+                "hint": "Even under pressure, Daniel knelt three times daily giving thanks to God."
+            },
+            {
+                "id": "daniel2-cs2",
+                "x": 8.2,
+                "z": -66,
+                "label": "Skyline Shutter Marker",
+                "hint": "Six letters starting with WIN — the open frame facing toward Jerusalem."
             }
         ],
         "hasPrayerPulse": false,
@@ -5736,30 +6442,51 @@ const FALLBACK_DANIEL_LEVELS = Object.freeze([
         "echoGates": [
             {
                 "id": "daniel-2-1",
+                "gateType": "word_bank",
                 "progressFrac": 0.44,
                 "gateStyle": "hinged_door",
-                "prompt": "How often did Daniel kneel and give thanks?",
-                "choices": [
-                    "Three times every day",
-                    "Only once a year"
+                "prompt": "Complete Daniel 6:10 from the word bank.",
+                "blankSentence": "Three times a day Daniel got down on his knees and prayed, giving _____ to his God.",
+                "wordBank": [
+                    "thanks",
+                    "silver",
+                    "orders",
+                    "scrolls",
+                    "speeches",
+                    "banners",
+                    "gifts",
+                    "reports"
                 ],
+                "answerWord": "thanks",
                 "correctIndex": 0,
+                "decoyEliminateIndices": [
+                    1,
+                    2,
+                    5,
+                    7
+                ],
                 "verseRef": "Dan 6:10",
-                "echoLine": "Daniel kept praying and thanking God three times every day."
+                "echoLine": "Daniel kept praying and thanking God three times every day.",
+                "clueHint": "Six-letter word expressing gratitude to God."
             },
             {
                 "id": "daniel-2-2",
+                "gateType": "letter_cipher",
                 "progressFrac": 0.8,
                 "gateStyle": "stone_arch",
-                "prompt": "What did Daniel do after the decree?",
-                "choices": [
-                    "Hid in panic",
-                    "Prayed calmly with gratitude",
-                    "Argued loudly"
+                "prompt": "Spell what opened toward Jerusalem.",
+                "cluePrompt": "Spell the six-letter opening in Daniel’s upstairs room that faced toward Jerusalem.",
+                "answerWord": "WINDOW",
+                "decoyLetters": [
+                    "A",
+                    "E",
+                    "L",
+                    "R",
+                    "S"
                 ],
-                "correctIndex": 1,
                 "verseRef": "Dan 6:10",
-                "echoLine": "Daily gratitude anchors the heart in calm courage when pressure rises."
+                "echoLine": "Daily gratitude anchors the heart in calm courage when pressure rises.",
+                "clueHint": "Starts with WIN and lets in sunlight and breeze."
             }
         ],
         "skyStart": {
@@ -5782,11 +6509,18 @@ const FALLBACK_DANIEL_LEVELS = Object.freeze([
         "zoneBadge": "Palace Courtyard",
         "dioramaType": "daniel_palace_courtyard",
         "scriptureRef": "Dan 6:11–15",
-        "goalSummary": "Cross the grand colonnaded courtyard with its central fountain, guard alcoves, and rotating watch-lantern beams; use Prayer Pulse golden calm rings to pass prowling shadow patrols and clear 2 Echo Gates.",
+        "challengeTier": "hard_pilot",
+        "lifelinesPerLevel": 2,
+        "wrongGatePenaltySeconds": 10,
+        "wrongGateLockoutMs": 4000,
+        "scrollPeekPenaltySeconds": 10,
+        "hazardSpeedScale": 1.28,
+        "hitInvulnSeconds": 0.85,
+        "goalSummary": "Cross the colonnaded courtyard using Prayer Pulse calm rings past shadow patrols, and crack a 4-Choice Lock and Letter Cipher.",
         "lanternCharges": 3,
         "timeLimitSeconds": 255,
-        "parSeconds": 205,
-        "goldTargetScore": 1080,
+        "parSeconds": 185,
+        "goldTargetScore": 1220,
         "trailLengthUnits": 138,
         "hazardsCount": 4,
         "hazardTypes": [
@@ -5863,7 +6597,7 @@ const FALLBACK_DANIEL_LEVELS = Object.freeze([
             },
             {
                 "id": "gate1",
-                "label": "Open Central Fountain Echo Gate",
+                "label": "Solve Central Fountain 4-Choice Lock",
                 "targetType": "gate",
                 "gateIndex": 0
             },
@@ -5875,7 +6609,7 @@ const FALLBACK_DANIEL_LEVELS = Object.freeze([
             },
             {
                 "id": "gate2",
-                "label": "Open Courtyard Arch Echo Gate",
+                "label": "Crack Courtyard Arch Letter Cipher",
                 "targetType": "gate",
                 "gateIndex": 1
             }
@@ -5898,6 +6632,27 @@ const FALLBACK_DANIEL_LEVELS = Object.freeze([
                 "label": "Courtyard Amber Seal",
                 "x": 6.8,
                 "z": -108
+            }
+        ],
+        "storyScroll": {
+            "ref": "Daniel 6:11–15",
+            "title": "The Unchanging Royal Decree",
+            "excerpt": "The scheming officials hurried to King Darius and reported that Daniel still prayed to his God three times every day. Hearing this, the king was greatly distressed and made up his mind to rescue Daniel, striving until sunset to find a way out. Yet the officials reminded him that according to the law of the Medes and Persians, no royal decree or edict signed by the king could ever be changed."
+        },
+        "clueStones": [
+            {
+                "id": "daniel3-cs1",
+                "x": -8.2,
+                "z": -44,
+                "label": "Colonnade Pillar Stone",
+                "hint": "King Darius treasured Daniel and worked all day until sunset trying to rescue him."
+            },
+            {
+                "id": "daniel3-cs2",
+                "x": 8.2,
+                "z": -94,
+                "label": "Fountain Seal Tablet",
+                "hint": "Six letters ending in double E — the official royal order the king could not repeal."
             }
         ],
         "hasPrayerPulse": true,
@@ -5939,30 +6694,39 @@ const FALLBACK_DANIEL_LEVELS = Object.freeze([
         "echoGates": [
             {
                 "id": "daniel-3-1",
+                "gateType": "hard_choice",
                 "progressFrac": 0.42,
                 "gateStyle": "stone_arch",
-                "prompt": "How did King Darius feel about the trap?",
+                "prompt": "How did King Darius react to the trap?",
                 "choices": [
-                    "Deeply distressed for Daniel",
-                    "Glad to punish him"
+                    "He was greatly distressed and worked until sunset to rescue him",
+                    "He celebrated the edict with a courtyard banquet",
+                    "He ignored the report and departed on a journey",
+                    "He ordered Daniel to leave the kingdom quietly"
                 ],
                 "correctIndex": 0,
                 "verseRef": "Dan 6:14",
-                "echoLine": "King Darius worked until sunset trying to rescue his faithful friend."
+                "echoLine": "King Darius worked until sunset trying to rescue his faithful friend.",
+                "clueHint": "Daniel 6:14 shows the king deeply cared for Daniel and tried all day to save him."
             },
             {
                 "id": "daniel-3-2",
+                "gateType": "letter_cipher",
                 "progressFrac": 0.82,
                 "gateStyle": "hinged_door",
-                "prompt": "What blessing did the king speak to Daniel?",
-                "choices": [
-                    "Flee in secret",
-                    "May your God rescue you",
-                    "Forget your prayers"
+                "prompt": "Spell the unchangeable royal order.",
+                "cluePrompt": "Spell the six-letter official order signed by King Darius that could not be changed.",
+                "answerWord": "DECREE",
+                "decoyLetters": [
+                    "A",
+                    "I",
+                    "L",
+                    "M",
+                    "S"
                 ],
-                "correctIndex": 1,
-                "verseRef": "Dan 6:16",
-                "echoLine": "Even the king recognized Daniel’s steady faithfulness to God."
+                "verseRef": "Dan 6:15",
+                "echoLine": "Even under a harsh decree, Daniel held fast to steady faithfulness.",
+                "clueHint": "Starts with DEC and ends with double E."
             }
         ],
         "skyStart": {
@@ -5985,11 +6749,18 @@ const FALLBACK_DANIEL_LEVELS = Object.freeze([
         "zoneBadge": "Stone-Sealed Den",
         "dioramaType": "daniel_stone_den",
         "scriptureRef": "Dan 6:16–20",
-        "goalSummary": "Walk the circular terraced stone pit lit by torch sconces and arched alcoves; trigger Prayer Pulse to freeze 3 patrolling shadow-lion silhouettes calmly inside golden peace rings, light 3 alcove beacons, and clear 3 Echo Gates.",
+        "challengeTier": "hard_pilot",
+        "lifelinesPerLevel": 2,
+        "wrongGatePenaltySeconds": 10,
+        "wrongGateLockoutMs": 4000,
+        "scrollPeekPenaltySeconds": 10,
+        "hazardSpeedScale": 1.28,
+        "hitInvulnSeconds": 0.85,
+        "goalSummary": "Walk the circular stone pit, use Prayer Pulse to calm shadow-lions inside peace rings, light 3 beacons, and solve 3 Hard-Mode Gates.",
         "lanternCharges": 3,
         "timeLimitSeconds": 260,
-        "parSeconds": 210,
-        "goldTargetScore": 1220,
+        "parSeconds": 195,
+        "goldTargetScore": 1420,
         "trailLengthUnits": 148,
         "hazardsCount": 3,
         "hazardTypes": [
@@ -6070,7 +6841,7 @@ const FALLBACK_DANIEL_LEVELS = Object.freeze([
         "objectives": [
             {
                 "id": "gate1",
-                "label": "Open First Den Terraces Echo Gate",
+                "label": "Solve First Den Terrace 4-Choice Lock",
                 "targetType": "gate",
                 "gateIndex": 0
             },
@@ -6081,13 +6852,13 @@ const FALLBACK_DANIEL_LEVELS = Object.freeze([
             },
             {
                 "id": "gate2",
-                "label": "Open Second Stone Arch Echo Gate",
+                "label": "Unlock Stone Arch 8-Word Lock",
                 "targetType": "gate",
                 "gateIndex": 1
             },
             {
                 "id": "gate3",
-                "label": "Open Night Watch Echo Gate",
+                "label": "Crack Night Watch Letter Cipher",
                 "targetType": "gate",
                 "gateIndex": 2
             }
@@ -6110,6 +6881,27 @@ const FALLBACK_DANIEL_LEVELS = Object.freeze([
                 "label": "Night Watch Lantern",
                 "x": 6.6,
                 "z": -108
+            }
+        ],
+        "storyScroll": {
+            "ref": "Daniel 6:16–20",
+            "title": "Peace Inside the Stone-Sealed Den",
+            "excerpt": "Before Daniel entered the den, King Darius blessed him, saying, \"May your God, whom you serve continually, rescue you!\" A heavy stone was placed over the mouth of the den, and the king sealed it with his own signet ring. That night the king returned to his palace without eating, with no entertainment, and unable to sleep, while Daniel rested peacefully in quiet prayer beneath God’s watchful care."
+        },
+        "clueStones": [
+            {
+                "id": "daniel4-cs1",
+                "x": -8.6,
+                "z": -54,
+                "label": "Signet Seal Stone",
+                "hint": "Daniel 6:17 notes the king pressed his royal signet ring into the wax sealing the stone."
+            },
+            {
+                "id": "daniel4-cs2",
+                "x": 8.4,
+                "z": -100,
+                "label": "Night Watch Tablet",
+                "hint": "Six letters starting with PR — Daniel’s daily conversation with God that steadied his heart."
             }
         ],
         "hasPrayerPulse": true,
@@ -6151,43 +6943,68 @@ const FALLBACK_DANIEL_LEVELS = Object.freeze([
         "echoGates": [
             {
                 "id": "daniel-4-1",
+                "gateType": "hard_choice",
                 "progressFrac": 0.24,
                 "gateStyle": "stone_arch",
-                "prompt": "How did God protect Daniel overnight?",
+                "prompt": "How did King Darius spend that night?",
                 "choices": [
-                    "Sent an angel to bring peace",
-                    "Told him to fight"
+                    "Without eating, with no entertainment, and unable to sleep",
+                    "Writing new decrees in the marble courtroom",
+                    "Feasting with musicians in the royal garden",
+                    "Standing watch beside the outer city wall"
                 ],
                 "correctIndex": 0,
-                "verseRef": "Dan 6:22",
-                "echoLine": "God sent his messenger to keep Daniel safe all night."
+                "verseRef": "Dan 6:18",
+                "echoLine": "The king fasted awake all night and hurried to the den at dawn.",
+                "clueHint": "Daniel 6:18 says he refused food and music and could not sleep."
             },
             {
                 "id": "daniel-4-2",
+                "gateType": "word_bank",
                 "progressFrac": 0.56,
                 "gateStyle": "stone_arch",
-                "prompt": "How did the king spend that night?",
-                "choices": [
-                    "Feasting with music",
-                    "Fasting and awake in concern",
-                    "Traveling away"
+                "prompt": "Complete Daniel 6:17 from the word bank.",
+                "blankSentence": "A stone was placed over the den, and the king sealed it with his signet _____.",
+                "wordBank": [
+                    "ring",
+                    "crown",
+                    "staff",
+                    "lantern",
+                    "cloak",
+                    "sword",
+                    "scroll",
+                    "key"
                 ],
-                "correctIndex": 1,
-                "verseRef": "Dan 6:18",
-                "echoLine": "The king stayed awake and hurried to the den at dawn."
+                "answerWord": "ring",
+                "correctIndex": 0,
+                "decoyEliminateIndices": [
+                    1,
+                    3,
+                    4,
+                    5
+                ],
+                "verseRef": "Dan 6:17",
+                "echoLine": "No human seal could shut out God’s peaceful presence overnight.",
+                "clueHint": "A four-letter royal band worn on a finger to stamp official seals."
             },
             {
                 "id": "daniel-4-3",
+                "gateType": "letter_cipher",
                 "progressFrac": 0.86,
                 "gateStyle": "hinged_door",
-                "prompt": "What kept Daniel calm in the dark pit?",
-                "choices": [
-                    "Trusting God’s steady presence",
-                    "Heavy iron armor"
+                "prompt": "Spell Daniel’s steady daily habit.",
+                "cluePrompt": "Spell the six-letter daily habit of talking with God that anchored Daniel’s heart in peace.",
+                "answerWord": "PRAYER",
+                "decoyLetters": [
+                    "I",
+                    "L",
+                    "N",
+                    "O",
+                    "S"
                 ],
-                "correctIndex": 0,
-                "verseRef": "Dan 6:23",
-                "echoLine": "Trusting God’s steady presence replaces fear with deep, quiet peace."
+                "verseRef": "Dan 6:10, 20",
+                "echoLine": "Trusting God in steady prayer replaces fear with deep, quiet peace.",
+                "clueHint": "Starts with PRAY and ends with ER."
             }
         ],
         "skyStart": {
@@ -6210,11 +7027,18 @@ const FALLBACK_DANIEL_LEVELS = Object.freeze([
         "zoneBadge": "Dawn Ascent",
         "dioramaType": "daniel_dawn_ascent",
         "scriptureRef": "Dan 6:21–24, 26–27",
-        "goalSummary": "Step from the midnight den floor up to the entrance seal stone and morning veranda; raise 3 sunrise light braziers, sustain Prayer Pulse through the final shadow wave, and physically roll the entrance stone aside into dawn light.",
+        "challengeTier": "hard_pilot",
+        "lifelinesPerLevel": 2,
+        "wrongGatePenaltySeconds": 10,
+        "wrongGateLockoutMs": 4000,
+        "scrollPeekPenaltySeconds": 10,
+        "hazardSpeedScale": 1.28,
+        "hitInvulnSeconds": 0.85,
+        "goalSummary": "Raise 3 sunrise braziers, sustain Prayer Pulse through shadow waves, solve an 8-Word Lock, and crack the Rolling Seal Stone Cipher.",
         "lanternCharges": 3,
         "timeLimitSeconds": 270,
-        "parSeconds": 220,
-        "goldTargetScore": 1380,
+        "parSeconds": 205,
+        "goldTargetScore": 1580,
         "trailLengthUnits": 146,
         "hazardsCount": 3,
         "hazardTypes": [
@@ -6295,7 +7119,7 @@ const FALLBACK_DANIEL_LEVELS = Object.freeze([
         "objectives": [
             {
                 "id": "gate1",
-                "label": "Open First Ascent Step Echo Gate",
+                "label": "Unlock First Ascent 8-Word Lock",
                 "targetType": "gate",
                 "gateIndex": 0
             },
@@ -6306,7 +7130,7 @@ const FALLBACK_DANIEL_LEVELS = Object.freeze([
             },
             {
                 "id": "gate2",
-                "label": "Roll back the Entrance Seal Stone Echo Gate",
+                "label": "Solve Rolling Seal Stone Letter Cipher",
                 "targetType": "gate",
                 "gateIndex": 1
             },
@@ -6334,6 +7158,27 @@ const FALLBACK_DANIEL_LEVELS = Object.freeze([
                 "label": "Veranda Peace Crest",
                 "x": 6.2,
                 "z": -86
+            }
+        ],
+        "storyScroll": {
+            "ref": "Daniel 6:21–24, 26–27",
+            "title": "Lifted Unharmed at First Light",
+            "excerpt": "At the first light of dawn, King Darius hurried to the den and called out anxiously. Daniel answered calmly that God had sent his angel to shut the lions’ mouths so they had not hurt him. Overjoyed, the king ordered Daniel lifted out, and no wound was found on him because he had trusted in his God. Darius then wrote to all nations praising the living God who is forever faithful and rescues those who trust him."
+        },
+        "clueStones": [
+            {
+                "id": "daniel5-cs1",
+                "x": -8,
+                "z": -50,
+                "label": "Dawn Stair Stone",
+                "hint": "Daniel 6:23 says no wound was found on Daniel because he had trusted in his God."
+            },
+            {
+                "id": "daniel5-cs2",
+                "x": 8.2,
+                "z": -106,
+                "label": "Seal Stone Inscription",
+                "hint": "Eight letters starting with FAITH — steadfast, loyal, and true through every trial."
             }
         ],
         "hasPrayerPulse": true,
@@ -6376,30 +7221,51 @@ const FALLBACK_DANIEL_LEVELS = Object.freeze([
         "echoGates": [
             {
                 "id": "daniel-5-1",
+                "gateType": "word_bank",
                 "progressFrac": 0.44,
                 "gateStyle": "stone_arch",
-                "prompt": "How was Daniel found at sunrise?",
-                "choices": [
-                    "Completely safe and unharmed",
-                    "Exhausted and forgotten"
+                "prompt": "Complete Daniel 6:23 from the word bank.",
+                "blankSentence": "No wound was found on Daniel, because he had _____ in his God.",
+                "wordBank": [
+                    "trusted",
+                    "hidden",
+                    "argued",
+                    "waited",
+                    "marched",
+                    "studied",
+                    "fasted",
+                    "knelt"
                 ],
+                "answerWord": "trusted",
                 "correctIndex": 0,
+                "decoyEliminateIndices": [
+                    1,
+                    2,
+                    4,
+                    5
+                ],
                 "verseRef": "Dan 6:23",
-                "echoLine": "Not one scratch touched Daniel because he trusted his God."
+                "echoLine": "Not one scratch touched Daniel because he trusted his God.",
+                "clueHint": "Past tense of trust — placing full confidence in God."
             },
             {
                 "id": "daniel-5-2",
+                "gateType": "letter_cipher",
                 "progressFrac": 0.88,
                 "gateStyle": "rolling_stone",
-                "prompt": "What did King Darius proclaim across the land?",
-                "choices": [
-                    "Only fear rules",
-                    "God rescues and endures forever",
-                    "Close all windows"
+                "prompt": "Spell God’s enduring character.",
+                "cluePrompt": "Spell the eight-letter word describing both Daniel’s devotion and God’s steadfast rescue.",
+                "answerWord": "FAITHFUL",
+                "decoyLetters": [
+                    "E",
+                    "M",
+                    "N",
+                    "O",
+                    "R"
                 ],
-                "correctIndex": 1,
                 "verseRef": "Dan 6:26–27",
-                "echoLine": "The stone rolled back and all heard of God’s faithfulness."
+                "echoLine": "The stone rolled back and all heard of God’s faithful rescue.",
+                "clueHint": "FAITH + FUL — loyal and unwavering."
             }
         ],
         "skyStart": {
@@ -6411,7 +7277,7 @@ const FALLBACK_DANIEL_LEVELS = Object.freeze([
         "skyEnd": {
             "top": "#0284C7",
             "mid": "#F59E0B",
-            "bottom": "#FEF3C7",
+            "bottom": "#FEF9C3",
             "fogColor": "#8B6834"
         }
     }
@@ -6425,11 +7291,18 @@ const FALLBACK_DAVID_LEVELS = Object.freeze([
         "zoneBadge": "Shepherd's Pasture",
         "dioramaType": "david_pasture_camp",
         "scriptureRef": "1 Sam 17:12–20",
-        "goalSummary": "Explore the walled wooden supply fence, sheep shed, and loaded provision cart to gather bread, roasted grain, and cheese bundles, then clear the Pasture Gate.",
+        "challengeTier": "hard_pilot",
+        "lifelinesPerLevel": 2,
+        "wrongGatePenaltySeconds": 10,
+        "wrongGateLockoutMs": 4000,
+        "scrollPeekPenaltySeconds": 10,
+        "hazardSpeedScale": 1.28,
+        "hitInvulnSeconds": 0.85,
+        "goalSummary": "Explore the pasture fence and provision cart to gather bread, roasted grain, and cheese, find Clue Stones, and solve the 8-Word Pasture Lock.",
         "lanternCharges": 3,
         "timeLimitSeconds": 240,
-        "parSeconds": 185,
-        "goldTargetScore": 760,
+        "parSeconds": 165,
+        "goldTargetScore": 860,
         "trailLengthUnits": 112,
         "hazardsCount": 2,
         "hazardTypes": [
@@ -6492,7 +7365,7 @@ const FALLBACK_DAVID_LEVELS = Object.freeze([
             },
             {
                 "id": "gate1",
-                "label": "Open Pasture Fence Echo Gate",
+                "label": "Unlock Pasture Fence 8-Word Lock",
                 "targetType": "gate",
                 "gateIndex": 0
             },
@@ -6514,6 +7387,27 @@ const FALLBACK_DAVID_LEVELS = Object.freeze([
                 "label": "Wool Fleece Ribbon",
                 "x": -6.2,
                 "z": -56
+            }
+        ],
+        "storyScroll": {
+            "ref": "1 Samuel 17:12–20",
+            "title": "A Faithful Errand from the Pasture",
+            "excerpt": "Young David was the youngest of Jesse’s eight sons, tending his father’s sheep back home in the hills of Judah while his three oldest brothers served in King Saul’s camp. One morning Jesse asked David to carry roasted grain, ten loaves of bread, and ten cheeses to his brothers at the camp and check on how they were doing. Early the next day David left the flock with a shepherd, loaded up the provisions, and set out faithfully."
+        },
+        "clueStones": [
+            {
+                "id": "david1-cs1",
+                "x": -7.8,
+                "z": -30,
+                "label": "Pasture Cart Marker",
+                "hint": "David’s three oldest family members were stationed at the hillside camp in the Valley of Elah."
+            },
+            {
+                "id": "david1-cs2",
+                "x": 8,
+                "z": -62,
+                "label": "Sheepfold Fence Stone",
+                "hint": "Eight letters starting with BR — Jesse’s older sons whom David visited with food."
             }
         ],
         "hasVirtueStones": false,
@@ -6555,16 +7449,32 @@ const FALLBACK_DAVID_LEVELS = Object.freeze([
         "echoGates": [
             {
                 "id": "david-1-1",
+                "gateType": "word_bank",
                 "progressFrac": 0.72,
                 "gateStyle": "timber_gate",
-                "prompt": "What everyday errand brought David to the camp?",
-                "choices": [
-                    "Bringing food to his brothers",
-                    "Searching for gold crowns"
+                "prompt": "Complete 1 Samuel 17:17 from the word bank.",
+                "blankSentence": "Jesse asked David to carry roasted grain, bread, and cheeses to his _____ at the camp.",
+                "wordBank": [
+                    "brothers",
+                    "shepherds",
+                    "merchants",
+                    "neighbors",
+                    "guards",
+                    "teachers",
+                    "builders",
+                    "messengers"
                 ],
+                "answerWord": "brothers",
                 "correctIndex": 0,
+                "decoyEliminateIndices": [
+                    2,
+                    5,
+                    6,
+                    7
+                ],
                 "verseRef": "1 Sam 17:17–20",
-                "echoLine": "David began his journey simply by carrying food faithfully for his family."
+                "echoLine": "David began his journey simply by carrying food faithfully for his family.",
+                "clueHint": "Eliab, Abinadab, and Shammah — David’s older siblings."
             }
         ],
         "skyStart": {
@@ -6587,11 +7497,18 @@ const FALLBACK_DAVID_LEVELS = Object.freeze([
         "zoneBadge": "Armor Tent",
         "dioramaType": "david_armor_tent",
         "scriptureRef": "1 Sam 17:21–39",
-        "goalSummary": "Navigate hillside canvas tents, bronze gear racks, and oversized heavy bronze armor mannequins that gently slow your stride if brushed; set aside heavy armor, pick up shepherd sling and staff, and clear 2 Echo Gates.",
+        "challengeTier": "hard_pilot",
+        "lifelinesPerLevel": 2,
+        "wrongGatePenaltySeconds": 10,
+        "wrongGateLockoutMs": 4000,
+        "scrollPeekPenaltySeconds": 10,
+        "hazardSpeedScale": 1.28,
+        "hitInvulnSeconds": 0.85,
+        "goalSummary": "Step light past heavy bronze armor racks, gather your shepherd staff and sling, and solve a 4-Choice Lock and Letter Cipher.",
         "lanternCharges": 3,
         "timeLimitSeconds": 245,
-        "parSeconds": 195,
-        "goldTargetScore": 980,
+        "parSeconds": 175,
+        "goldTargetScore": 1080,
         "trailLengthUnits": 126,
         "hazardsCount": 3,
         "hazardTypes": [
@@ -6658,7 +7575,7 @@ const FALLBACK_DAVID_LEVELS = Object.freeze([
             },
             {
                 "id": "gate1",
-                "label": "Open Ridge Tent Echo Gate",
+                "label": "Solve Ridge Tent 4-Choice Lock",
                 "targetType": "gate",
                 "gateIndex": 0
             },
@@ -6670,7 +7587,7 @@ const FALLBACK_DAVID_LEVELS = Object.freeze([
             },
             {
                 "id": "gate2",
-                "label": "Open Valley Trailhead Echo Gate",
+                "label": "Crack Valley Trailhead Letter Cipher",
                 "targetType": "gate",
                 "gateIndex": 1
             }
@@ -6693,6 +7610,27 @@ const FALLBACK_DAVID_LEVELS = Object.freeze([
                 "label": "Woven Cord Charm",
                 "x": 6.2,
                 "z": -90
+            }
+        ],
+        "storyScroll": {
+            "ref": "1 Samuel 17:38–40a",
+            "title": "Setting Aside Heavy Bronze Armor",
+            "excerpt": "When David volunteered to face the intimidating challenger, King Saul dressed him in his own heavy coat of bronze armor and placed a bronze helmet on his head. David strapped on the gear and tried walking around, yet he could not move freely because he was not used to it. Taking off the heavy bronze, he picked up his familiar shepherd staff and woven sling instead."
+        },
+        "clueStones": [
+            {
+                "id": "david2-cs1",
+                "x": -8.2,
+                "z": -30,
+                "label": "Armor Rack Stone",
+                "hint": "In 1 Samuel 17:39, David took off Saul’s armor simply because he was not used to wearing it."
+            },
+            {
+                "id": "david2-cs2",
+                "x": 8.2,
+                "z": -66,
+                "label": "Shepherd Tent Plaque",
+                "hint": "Five letters starting with SL — the woven shepherd cord David carried in his hand."
             }
         ],
         "hasVirtueStones": false,
@@ -6735,30 +7673,39 @@ const FALLBACK_DAVID_LEVELS = Object.freeze([
         "echoGates": [
             {
                 "id": "david-2-1",
+                "gateType": "hard_choice",
                 "progressFrac": 0.4,
                 "gateStyle": "timber_gate",
-                "prompt": "Why did David set aside heavy armor?",
+                "prompt": "Why did David take off Saul’s armor?",
                 "choices": [
-                    "He was not used to it",
-                    "It was too bright"
+                    "He could not walk well because he was not used to it",
+                    "The bronze clasps had rusted shut in the rain",
+                    "Saul asked him to give it to his oldest brother",
+                    "The helmet blocked his view of the sunrise"
                 ],
                 "correctIndex": 0,
                 "verseRef": "1 Sam 17:38–39",
-                "echoLine": "Courage grows when we serve faithfully as who God made us."
+                "echoLine": "Courage grows when we serve faithfully as who God made us.",
+                "clueHint": "1 Samuel 17:39 explains the armor was unfamiliar and weighed down his stride."
             },
             {
                 "id": "david-2-2",
+                "gateType": "letter_cipher",
                 "progressFrac": 0.8,
                 "gateStyle": "stone_arch",
-                "prompt": "What did David choose instead of heavy bronze?",
-                "choices": [
-                    "A chariot team",
-                    "His shepherd staff and sling",
-                    "A taller helmet"
+                "prompt": "Spell David’s woven shepherd tool.",
+                "cluePrompt": "Spell the five-letter woven shepherd tool David carried alongside his staff instead of heavy armor.",
+                "answerWord": "SLING",
+                "decoyLetters": [
+                    "A",
+                    "E",
+                    "O",
+                    "R",
+                    "T"
                 ],
-                "correctIndex": 1,
                 "verseRef": "1 Sam 17:40",
-                "echoLine": "God equips humble hearts with familiar everyday gifts for extraordinary service."
+                "echoLine": "God equips humble hearts with familiar everyday gifts for service.",
+                "clueHint": "Starts with SL and rhymes with RING."
             }
         ],
         "skyStart": {
@@ -6781,11 +7728,18 @@ const FALLBACK_DAVID_LEVELS = Object.freeze([
         "zoneBadge": "Valley Brook",
         "dioramaType": "david_valley_brook",
         "scriptureRef": "1 Sam 17:40",
-        "goalSummary": "Follow the winding stone brook with stepping stones, reeds, bank alcoves, and shadow-gust currents; gather 5 smooth Virtue Stones (Trust, Calm, Truth, Brave, Humble), pull 2 stepping-stone levers, and clear 2 Echo Gates.",
+        "challengeTier": "hard_pilot",
+        "lifelinesPerLevel": 2,
+        "wrongGatePenaltySeconds": 10,
+        "wrongGateLockoutMs": 4000,
+        "scrollPeekPenaltySeconds": 10,
+        "hazardSpeedScale": 1.28,
+        "hitInvulnSeconds": 0.85,
+        "goalSummary": "Gather all 5 smooth Virtue Stones (Trust, Calm, Truth, Brave, Humble), pull 2 stepping-stone levers, and crack an 8-Word Lock and Letter Cipher.",
         "lanternCharges": 3,
         "timeLimitSeconds": 255,
-        "parSeconds": 205,
-        "goldTargetScore": 1120,
+        "parSeconds": 185,
+        "goldTargetScore": 1220,
         "trailLengthUnits": 138,
         "hazardsCount": 3,
         "hazardTypes": [
@@ -6893,13 +7847,13 @@ const FALLBACK_DAVID_LEVELS = Object.freeze([
             },
             {
                 "id": "gate1",
-                "label": "Open Reed Bank Echo Gate",
+                "label": "Unlock Reed Bank 8-Word Lock",
                 "targetType": "gate",
                 "gateIndex": 0
             },
             {
                 "id": "gate2",
-                "label": "Open Brook Crossing Echo Gate",
+                "label": "Crack Brook Crossing Letter Cipher",
                 "targetType": "gate",
                 "gateIndex": 1
             }
@@ -6922,6 +7876,27 @@ const FALLBACK_DAVID_LEVELS = Object.freeze([
                 "label": "Clear Brook Shell",
                 "x": 6.4,
                 "z": -102
+            }
+        ],
+        "storyScroll": {
+            "ref": "1 Samuel 17:40",
+            "title": "Five Smooth Stones from the Brook",
+            "excerpt": "Walking calmly down into the valley floor, David knelt beside the clear running brook and looked carefully through the shallow water. He chose five smooth stones from the stream, tucked them neatly into the pouch of his shepherd’s bag, and held his sling ready in his hand. Remembering how the Lord had protected him while guarding sheep, he stepped steadily forward."
+        },
+        "clueStones": [
+            {
+                "id": "david3-cs1",
+                "x": -8.2,
+                "z": -38,
+                "label": "Stream Bank Stone",
+                "hint": "1 Samuel 17:40 tells how David selected five water-polished stones for his pouch."
+            },
+            {
+                "id": "david3-cs2",
+                "x": 8.2,
+                "z": -78,
+                "label": "Stepping-Stone Marker",
+                "hint": "Five letters with double O in the middle — another word for a clear shallow stream."
             }
         ],
         "hasVirtueStones": true,
@@ -6963,30 +7938,51 @@ const FALLBACK_DAVID_LEVELS = Object.freeze([
         "echoGates": [
             {
                 "id": "david-3-1",
+                "gateType": "word_bank",
                 "progressFrac": 0.5,
                 "gateStyle": "drawbridge",
-                "prompt": "How many smooth stones did David pick?",
-                "choices": [
-                    "Five smooth stones",
-                    "Fifty heavy boulders"
+                "prompt": "Complete 1 Samuel 17:40 from the word bank.",
+                "blankSentence": "David chose five smooth _____ from the stream and tucked them into his pouch.",
+                "wordBank": [
+                    "stones",
+                    "reeds",
+                    "sticks",
+                    "shells",
+                    "arrows",
+                    "coins",
+                    "seeds",
+                    "planks"
                 ],
+                "answerWord": "stones",
                 "correctIndex": 0,
+                "decoyEliminateIndices": [
+                    1,
+                    3,
+                    5,
+                    7
+                ],
                 "verseRef": "1 Sam 17:40",
-                "echoLine": "David chose five smooth stones from the stream for his pouch."
+                "echoLine": "David chose five smooth stones from the stream for his pouch.",
+                "clueHint": "Six-letter plural word for water-smoothed pebbles."
             },
             {
                 "id": "david-3-2",
+                "gateType": "letter_cipher",
                 "progressFrac": 0.84,
                 "gateStyle": "stone_arch",
-                "prompt": "What turns small gifts into steady courage?",
-                "choices": [
-                    "Loud boasting",
-                    "Calm trust in God",
-                    "Hiding away"
+                "prompt": "Spell the clear valley stream.",
+                "cluePrompt": "Spell the five-letter word for the clear valley stream where David gathered five smooth stones.",
+                "answerWord": "BROOK",
+                "decoyLetters": [
+                    "A",
+                    "E",
+                    "L",
+                    "N",
+                    "S"
                 ],
-                "correctIndex": 1,
                 "verseRef": "1 Sam 17:37, 40",
-                "echoLine": "Remembering how God helped us before fills small steps with steady trust."
+                "echoLine": "Remembering God’s faithfulness fills small steps with steady trust.",
+                "clueHint": "Starts with BR and contains double O."
             }
         ],
         "skyStart": {
@@ -7009,11 +8005,18 @@ const FALLBACK_DAVID_LEVELS = Object.freeze([
         "zoneBadge": "Echo Ridge",
         "dioramaType": "david_echo_ridge",
         "scriptureRef": "1 Sam 17:41–47",
-        "goalSummary": "Cross the terraced ravine amphitheater between opposing cliffs while sheltering behind boulders from sweeping intimidation shadow waves from a distant towering silhouette, and unlock 3 physical Echo Gates.",
+        "challengeTier": "hard_pilot",
+        "lifelinesPerLevel": 2,
+        "wrongGatePenaltySeconds": 10,
+        "wrongGateLockoutMs": 4000,
+        "scrollPeekPenaltySeconds": 10,
+        "hazardSpeedScale": 1.28,
+        "hitInvulnSeconds": 0.85,
+        "goalSummary": "Shelter behind boulders past brisk fear-shadow waves and solve a 4-Choice Lock, 8-Word Lock, and Letter Cipher.",
         "lanternCharges": 3,
         "timeLimitSeconds": 260,
-        "parSeconds": 210,
-        "goldTargetScore": 1220,
+        "parSeconds": 195,
+        "goldTargetScore": 1420,
         "trailLengthUnits": 148,
         "hazardsCount": 4,
         "hazardTypes": [
@@ -7084,7 +8087,7 @@ const FALLBACK_DAVID_LEVELS = Object.freeze([
         "objectives": [
             {
                 "id": "gate1",
-                "label": "Shelter behind boulders & open West Ridge Echo Gate",
+                "label": "Solve West Ridge 4-Choice Lock",
                 "targetType": "gate",
                 "gateIndex": 0
             },
@@ -7096,13 +8099,13 @@ const FALLBACK_DAVID_LEVELS = Object.freeze([
             },
             {
                 "id": "gate2",
-                "label": "Open Ravine Amphitheater Echo Gate",
+                "label": "Unlock Ravine Amphitheater 8-Word Lock",
                 "targetType": "gate",
                 "gateIndex": 1
             },
             {
                 "id": "gate3",
-                "label": "Open Valley Clearing Echo Gate",
+                "label": "Crack Valley Clearing Letter Cipher",
                 "targetType": "gate",
                 "gateIndex": 2
             }
@@ -7125,6 +8128,27 @@ const FALLBACK_DAVID_LEVELS = Object.freeze([
                 "label": "Sunlit Ravine Pin",
                 "x": 6.6,
                 "z": -92
+            }
+        ],
+        "storyScroll": {
+            "ref": "1 Samuel 17:41–47",
+            "title": "Calm Courage in the Name of the Lord",
+            "excerpt": "When the towering Philistine shouted loud insults across the ravine, David did not panic or trade harsh boasts. With calm courage, he replied, \"You come against me with sword and spear and javelin, but I come against you in the name of the Lord Almighty.\" David declared that everyone gathered in the valley would see that it is not by sword or spear that the Lord saves, for the battle belongs to God."
+        },
+        "clueStones": [
+            {
+                "id": "david4-cs1",
+                "x": -8.6,
+                "z": -50,
+                "label": "Shelter Boulder Stone",
+                "hint": "1 Samuel 17:47 states it is not by sword or spear that the Lord saves his people."
+            },
+            {
+                "id": "david4-cs2",
+                "x": 8.4,
+                "z": -100,
+                "label": "Ravine Overlook Plaque",
+                "hint": "Seven letters starting with COUR — steady bravery rooted in trusting God."
             }
         ],
         "hasVirtueStones": false,
@@ -7166,43 +8190,68 @@ const FALLBACK_DAVID_LEVELS = Object.freeze([
         "echoGates": [
             {
                 "id": "david-4-1",
+                "gateType": "hard_choice",
                 "progressFrac": 0.24,
                 "gateStyle": "stone_arch",
-                "prompt": "In whose name did David step forward?",
+                "prompt": "How did David answer the loud intimidation?",
                 "choices": [
-                    "In the name of the Lord",
-                    "In his own boastful name"
+                    "I come against you in the name of the Lord Almighty",
+                    "I trained for years with royal bronze shields",
+                    "Wait until my older brothers arrive on the ridge",
+                    "Let us settle this dispute after sunset"
                 ],
                 "correctIndex": 0,
                 "verseRef": "1 Sam 17:45",
-                "echoLine": "David answered loud intimidation with calm confidence in God’s name."
+                "echoLine": "David answered loud intimidation with calm confidence in God’s name.",
+                "clueHint": "1 Samuel 17:45 — he stepped forward in the name of the Lord."
             },
             {
                 "id": "david-4-2",
+                "gateType": "word_bank",
                 "progressFrac": 0.56,
                 "gateStyle": "stone_arch",
-                "prompt": "What does God use to rescue his people?",
-                "choices": [
-                    "Only towering height",
-                    "Faithful hearts, not heavy gear",
-                    "Loud threats"
+                "prompt": "Complete 1 Samuel 17:47 from the word bank.",
+                "blankSentence": "All those gathered here will know that it is not by sword or spear that the Lord _____.",
+                "wordBank": [
+                    "saves",
+                    "travels",
+                    "builds",
+                    "watches",
+                    "waits",
+                    "speaks",
+                    "marches",
+                    "writes"
                 ],
-                "correctIndex": 1,
+                "answerWord": "saves",
+                "correctIndex": 0,
+                "decoyEliminateIndices": [
+                    1,
+                    2,
+                    6,
+                    7
+                ],
                 "verseRef": "1 Sam 17:47",
-                "echoLine": "The whole assembly learned that the Lord saves through faithful, humble hearts."
+                "echoLine": "The assembly learned that the Lord saves through faithful, humble hearts.",
+                "clueHint": "Five-letter verb meaning rescues and delivers."
             },
             {
                 "id": "david-4-3",
+                "gateType": "letter_cipher",
                 "progressFrac": 0.86,
                 "gateStyle": "hinged_door",
-                "prompt": "How should we face intimidating shadows?",
-                "choices": [
-                    "With calm trust and steady steps",
-                    "By returning harsh insults"
+                "prompt": "Spell the steady bravery David showed.",
+                "cluePrompt": "Spell the seven-letter virtue of steady bravery grounded in trusting God.",
+                "answerWord": "COURAGE",
+                "decoyLetters": [
+                    "I",
+                    "L",
+                    "N",
+                    "S",
+                    "T"
                 ],
-                "correctIndex": 0,
                 "verseRef": "1 Sam 17:45–47",
-                "echoLine": "Calm trust outlasts noisy fear and brings peace to the whole community."
+                "echoLine": "Calm courage outlasts noisy fear and brings peace to the community.",
+                "clueHint": "Starts with COUR and ends with AGE."
             }
         ],
         "skyStart": {
@@ -7224,12 +8273,19 @@ const FALLBACK_DAVID_LEVELS = Object.freeze([
         "locationName": "Elah Sunrise Clearing",
         "zoneBadge": "Elah Clearing",
         "dioramaType": "david_valley_victory",
-        "scriptureRef": "1 Sam 17:48–54",
-        "goalSummary": "Step across the broad valley arena ringed with ridge tents shifting from dusk to sunrise; gather all 5 Virtue Stones, trigger 3 calm Courage Pulse rings to shatter the towering fear-shadow barrier in a golden light wave, and clear the final Echo Gate.",
+        "scriptureRef": "1 Sam 17:48–51",
+        "challengeTier": "hard_pilot",
+        "lifelinesPerLevel": 2,
+        "wrongGatePenaltySeconds": 10,
+        "wrongGateLockoutMs": 4000,
+        "scrollPeekPenaltySeconds": 10,
+        "hazardSpeedScale": 1.28,
+        "hitInvulnSeconds": 0.85,
+        "goalSummary": "Gather all 5 Virtue Stones, trigger 3 Courage Pulse rings to shatter the fear-shadow barrier, and solve an 8-Word Lock and Finale Letter Cipher.",
         "lanternCharges": 3,
         "timeLimitSeconds": 270,
-        "parSeconds": 220,
-        "goldTargetScore": 1400,
+        "parSeconds": 205,
+        "goldTargetScore": 1580,
         "trailLengthUnits": 146,
         "hazardsCount": 3,
         "hazardTypes": [
@@ -7333,7 +8389,7 @@ const FALLBACK_DAVID_LEVELS = Object.freeze([
             },
             {
                 "id": "gate1",
-                "label": "Open Valley Approach Echo Gate",
+                "label": "Unlock Valley Approach 8-Word Lock",
                 "targetType": "gate",
                 "gateIndex": 0
             },
@@ -7344,7 +8400,7 @@ const FALLBACK_DAVID_LEVELS = Object.freeze([
             },
             {
                 "id": "gate2",
-                "label": "Open Elah Sunrise Celebration Echo Gate",
+                "label": "Solve Elah Sunrise Finale Letter Cipher",
                 "targetType": "gate",
                 "gateIndex": 1
             }
@@ -7367,6 +8423,27 @@ const FALLBACK_DAVID_LEVELS = Object.freeze([
                 "label": "Sunrise Peace Banner",
                 "x": 6.2,
                 "z": -84
+            }
+        ],
+        "storyScroll": {
+            "ref": "1 Samuel 17:48–51",
+            "title": "Humble Trust & Victory in the Valley of Elah",
+            "excerpt": "When the towering challenger moved closer, David ran quickly toward the line with steady trust in God rather than heavy armor. Reaching into his shepherd’s bag, he took out a single smooth stone and slung it cleanly—bringing an immediate end to days of paralyzing fear. Relief and joy swept across the Valley of Elah as God granted an unmistakable victory through one humble, faithful heart."
+        },
+        "clueStones": [
+            {
+                "id": "david5-cs1",
+                "x": -8,
+                "z": -50,
+                "label": "Elah Approach Stone",
+                "hint": "David stepped forward without sword or heavy armor, relying on five-letter steady trust in God."
+            },
+            {
+                "id": "david5-cs2",
+                "x": 8.2,
+                "z": -106,
+                "label": "Sunrise Banner Plaque",
+                "hint": "Seven letters starting with VIC — joyful triumph won through humble faith."
             }
         ],
         "hasVirtueStones": true,
@@ -7408,30 +8485,51 @@ const FALLBACK_DAVID_LEVELS = Object.freeze([
         "echoGates": [
             {
                 "id": "david-5-1",
+                "gateType": "word_bank",
                 "progressFrac": 0.44,
                 "gateStyle": "stone_arch",
-                "prompt": "How did David move toward the challenge?",
-                "choices": [
-                    "Quickly with steady trust",
-                    "Retreating behind tents"
+                "prompt": "Complete the lesson of 1 Samuel 17:48–50.",
+                "blankSentence": "David ran forward to meet the challenge with steady _____ in God.",
+                "wordBank": [
+                    "trust",
+                    "armor",
+                    "pride",
+                    "haste",
+                    "anger",
+                    "gold",
+                    "noise",
+                    "doubt"
                 ],
+                "answerWord": "trust",
                 "correctIndex": 0,
-                "verseRef": "1 Sam 17:48",
-                "echoLine": "Trusting God, David stepped forward calmly while fear gave way to hope."
+                "decoyEliminateIndices": [
+                    1,
+                    2,
+                    5,
+                    7
+                ],
+                "verseRef": "1 Sam 17:48–50",
+                "echoLine": "Trusting God, David stepped forward calmly while fear gave way to hope.",
+                "clueHint": "Five-letter virtue — also the very first of David’s five smooth stones."
             },
             {
                 "id": "david-5-2",
+                "gateType": "letter_cipher",
                 "progressFrac": 0.88,
                 "gateStyle": "hinged_door",
-                "prompt": "What brought joy to the whole valley?",
-                "choices": [
-                    "Pride and rivalry",
-                    "Humble courage and God’s faithful rescue",
-                    "Heavier shields"
+                "prompt": "Spell what humble faith brought the valley.",
+                "cluePrompt": "Spell the seven-letter word for the joyful triumph God granted in the Valley of Elah.",
+                "answerWord": "VICTORY",
+                "decoyLetters": [
+                    "A",
+                    "E",
+                    "L",
+                    "N",
+                    "S"
                 ],
-                "correctIndex": 1,
-                "verseRef": "1 Sam 17:50–52",
-                "echoLine": "Humble courage grounded in God lifts fear and unites the entire community."
+                "verseRef": "1 Sam 17:50–51",
+                "echoLine": "Humble courage grounded in God lifts fear and unites the community.",
+                "clueHint": "Starts with VIC and ends with ORY."
             }
         ],
         "skyStart": {
@@ -7591,6 +8689,13 @@ const FALLBACK_STORIES = Object.freeze({
         archived: false,
         mode: 'five_level',
         levelCount: 5,
+        challengeTier: 'hard_pilot',
+        lifelinesPerLevel: 2,
+        wrongGatePenaltySeconds: 10,
+        wrongGateLockoutMs: 4000,
+        scrollPeekPenaltySeconds: 10,
+        hazardSpeedScale: 1.28,
+        hitInvulnSeconds: 0.85,
         levels: FALLBACK_LOAVES_AND_FISHES_LEVELS,
         template: 'gather_multiply',
         parSeconds: 195,
@@ -7646,6 +8751,13 @@ const FALLBACK_STORIES = Object.freeze({
         archived: false,
         mode: 'five_level',
         levelCount: 5,
+        challengeTier: 'hard_pilot',
+        lifelinesPerLevel: 2,
+        wrongGatePenaltySeconds: 10,
+        wrongGateLockoutMs: 4000,
+        scrollPeekPenaltySeconds: 10,
+        hazardSpeedScale: 1.28,
+        hitInvulnSeconds: 0.85,
         levels: FALLBACK_EMMAUS_LEVELS,
         template: 'escort_mercy',
         parSeconds: 195,
@@ -7678,6 +8790,13 @@ const FALLBACK_STORIES = Object.freeze({
         archived: false,
         mode: 'five_level',
         levelCount: 5,
+        challengeTier: 'hard_pilot',
+        lifelinesPerLevel: 2,
+        wrongGatePenaltySeconds: 10,
+        wrongGateLockoutMs: 4000,
+        scrollPeekPenaltySeconds: 10,
+        hazardSpeedScale: 1.28,
+        hitInvulnSeconds: 0.85,
         levels: FALLBACK_SOWER_LEVELS,
         template: 'gather_multiply',
         parSeconds: 195,
@@ -7710,6 +8829,13 @@ const FALLBACK_STORIES = Object.freeze({
         archived: false,
         mode: 'five_level',
         levelCount: 5,
+        challengeTier: 'hard_pilot',
+        lifelinesPerLevel: 2,
+        wrongGatePenaltySeconds: 10,
+        wrongGateLockoutMs: 4000,
+        scrollPeekPenaltySeconds: 10,
+        hazardSpeedScale: 1.28,
+        hitInvulnSeconds: 0.85,
         levels: FALLBACK_DANIEL_LEVELS,
         template: 'search_shepherd',
         parSeconds: 205,
@@ -7756,6 +8882,13 @@ const FALLBACK_STORIES = Object.freeze({
         archived: false,
         mode: 'five_level',
         levelCount: 5,
+        challengeTier: 'hard_pilot',
+        lifelinesPerLevel: 2,
+        wrongGatePenaltySeconds: 10,
+        wrongGateLockoutMs: 4000,
+        scrollPeekPenaltySeconds: 10,
+        hazardSpeedScale: 1.28,
+        hitInvulnSeconds: 0.85,
         levels: FALLBACK_DAVID_LEVELS,
         template: 'search_shepherd',
         parSeconds: 205,
@@ -10981,7 +12114,14 @@ const KoinoniaStoryRescueEngine = {
         const p = world.playerGroup.position;
 
         if (world.isFiveLevel) {
-            if (this.isHardPilotLevel() && !this.runState.gateModalOpen && Array.isArray(world.echoGates)) {
+            const hasNearbyActiveLion = (this.runState.hasPrayerPulse || world.prayerPulseRing)
+                && Array.isArray(world.hazards)
+                && world.hazards.some((h) => (
+                    (h.type === 'shadow_lion' || h.type === 'shadow_wave')
+                    && !(h.freezeTimer > 0)
+                    && Math.hypot(p.x - h.group.position.x, p.z - h.z) <= 14.0
+                ));
+            if (this.isHardPilotLevel() && !this.runState.gateModalOpen && !hasNearbyActiveLion && Array.isArray(world.echoGates)) {
                 for (let i = 0; i < world.echoGates.length; i += 1) {
                     const g = world.echoGates[i];
                     if (!g.cleared && Math.abs(p.x - g.x) <= g.halfWidth + 2.5 && Math.abs(p.z - g.z) <= 5.5) {

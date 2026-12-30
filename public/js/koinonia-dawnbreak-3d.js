@@ -29,9 +29,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=227';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=227';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading, getManilaTimeOfDayPalette, createLiveRoomSync } from './koinonia-main-map-rig.js?v=227';
+import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=228';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=228';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading, getManilaTimeOfDayPalette, createLiveRoomSync } from './koinonia-main-map-rig.js?v=228';
 import {
     createProceduralPBRTextureSet,
     applyHighContrastCitadelLighting,
@@ -63,7 +63,7 @@ import {
     createFriendlyIslandDogs,
     createStorybookSurfaceMaps,
     applyStorybookIslandAtmosphereAndTrim
-} from './koinonia-visual-pbr.js?v=227';
+} from './koinonia-visual-pbr.js?v=228';
 
 function _getPbrApi() {
     const winPbr = (typeof window !== 'undefined' && window.KoinoniaVisualPBR) ? window.KoinoniaVisualPBR : null;

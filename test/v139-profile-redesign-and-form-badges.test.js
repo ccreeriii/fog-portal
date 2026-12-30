@@ -601,7 +601,7 @@ test('v139 (3): Minimalist Profile CSS, Collapsible Quick-Login Pass, XSS Contra
 
         // 5. Service worker v149 cache-busting
         const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
-        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v227'"), 'sw.js must bump CACHE_NAME to fog-portal-v227');
+        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v228'"), 'sw.js must bump CACHE_NAME to fog-portal-v228');
         assert.ok(sw.includes('/css/fog-profile.css?v=157'), 'sw.js must precache /css/fog-profile.css?v=157');
         assert.ok(sw.includes('/js/fog-profile-forms.js?v=158'), 'sw.js must precache /js/fog-profile-forms.js?v=158');
         assert.ok(sw.includes('/js/app.js?v=13.42'), 'sw.js must precache /js/app.js?v=13.42');

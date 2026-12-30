@@ -84,6 +84,6 @@ test('v206 - Obby/Summit/Campaigns Follow+Orbit Camera, Universal Light-Mode HUD
         assert.ok(ehSrc.includes('eh-db-details-fold'));
         assert.ok(stSrc.includes("step: 'courses'") && stSrc.includes('data-kst-back-courses="1"') && stSrc.includes('data-kst-toggle-board="1"'));
         assert.ok(cpSrc.includes('eh-db-details-fold'));
-        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v227'"));
+        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v228'"));
     });
 });

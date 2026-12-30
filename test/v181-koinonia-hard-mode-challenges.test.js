@@ -230,11 +230,11 @@ test('v181 Hard-Mode Pilot — 1. Catalog Hard-Mode Locks, Plain Story Scrolls, 
         assert.deepEqual([...gateTypesSeen].sort(), ['hard_choice', 'letter_cipher', 'word_bank']);
     }
 
-    // Other 5 stories untouched & journey-to-bethlehem still archived
+    // Full 7-story Hard-Mode rollout (v228): all other 5 stories also carry hard_pilot & journey-to-bethlehem stays archived
     for (const slug of otherSlugs) {
         const s = getStoryBySlug(slug);
         assert.ok(s && s.playable === true && s.archived === false);
-        assert.equal(s.challengeTier, undefined);
+        assert.equal(s.challengeTier, 'hard_pilot');
     }
     const beth = getStoryBySlug('journey-to-bethlehem');
     assert.ok(beth && beth.archived === true && beth.playable === false);
@@ -345,7 +345,7 @@ test('v181 Hard-Mode Pilot — 2. Backend API Scholar Bonus, Clamping, Validatio
         assert.ok(sam.levels[0].storyScroll && sam.levels[0].clueStones.length === 2);
         assert.equal(sheep.challengeTier, 'hard_pilot');
         assert.ok(sheep.levels[4].storyScroll && sheep.levels[4].clueStones.length === 2);
-        assert.equal(loaves.challengeTier, null);
+        assert.equal(loaves.challengeTier, 'hard_pilot');
 
         // 2b. Archived journey-to-bethlehem strictly returns 403 STORY_ARCHIVED
         const archRes = await dispatchRequest(app, '/api/koinonia/stories/journey-to-bethlehem/levels/1/complete', {
@@ -424,8 +424,8 @@ test('v181 Hard-Mode Pilot — 2. Backend API Scholar Bonus, Clamping, Validatio
         assert.equal(aliasPeekRes.json.scoreBreakdown.scholarBonus, 0);
         assert.equal(aliasPeekRes.json.scoreBreakdown.clueStoneBonus, 70);
 
-        // 2g. Non-hard story (loaves-and-fishes) awards 0 scholarBonus and 0 clueStoneBonus even if client sends clueStonesFound: 2
-        const nonHardRes = await dispatchRequest(app, '/api/koinonia/stories/loaves-and-fishes/levels/1/complete', {
+        // 2g. Upgraded story (loaves-and-fishes, v228 full Hard-Mode rollout) awards Scholar Bonus (+150) and Clue Stone Bonus (+70)
+        const loavesHardRes = await dispatchRequest(app, '/api/koinonia/stories/loaves-and-fishes/levels/1/complete', {
             method: 'POST',
             headers: { ...danielHdr, 'x-idempotency-key': 'v181-loaves-lv1-0001' },
             body: {
@@ -436,9 +436,9 @@ test('v181 Hard-Mode Pilot — 2. Backend API Scholar Bonus, Clamping, Validatio
                 clueStonesFound: 2
             }
         });
-        assert.equal(nonHardRes.status, 200);
-        assert.equal(nonHardRes.json.scoreBreakdown.scholarBonus, 0);
-        assert.equal(nonHardRes.json.scoreBreakdown.clueStoneBonus, 0);
+        assert.equal(loavesHardRes.status, 200);
+        assert.equal(loavesHardRes.json.scoreBreakdown.scholarBonus, 150);
+        assert.equal(loavesHardRes.json.scoreBreakdown.clueStoneBonus, 70);
 
         // 2h. Matthew 6 Incognito player clears Good Samaritan Lv 1 faster -> excluded from public standings!
         const incogRes = await dispatchRequest(app, '/api/koinonia/stories/good-samaritan/levels/1/complete', {
@@ -998,33 +998,33 @@ test('v181 Hard-Mode Pilot — 3. Node VM Runtime: Letter Cipher, Word Bank, Har
     assert.ok(EmberHavenEngine.sheetEl.innerHTML.includes('🧠 Hard Challenge'), '#ehRescueModeModal must show Hard Challenge badge on Good Samaritan spotlight');
     EmberHavenEngine.renderStoryTreasuryModal();
     const badgeMatches = EmberHavenEngine.sheetEl.innerHTML.match(/data-eh-hard-challenge-badge="1"/g) || [];
-    assert.equal(badgeMatches.length, 2, '#ehStoryTreasuryModal must show Hard Challenge badge on exactly 2 stories (Good Samaritan & Lost Sheep)');
+    assert.equal(badgeMatches.length, 7, '#ehStoryTreasuryModal must show Hard Challenge badge on all 7 playable stories');
 });
 
 // =========================================================================
-// 4. SW fog-portal-v227, SWR PRESERVATION & /faq/ v181 PARITY
+// 4. SW fog-portal-v228, SWR PRESERVATION & /faq/ v181 PARITY
 // =========================================================================
-test('v181 Hard-Mode Pilot — 4. SW fog-portal-v227, SWR Preservation, index.html & FAQ v181 Parity', () => {
+test('v181 Hard-Mode Pilot — 4. SW fog-portal-v228, SWR Preservation, index.html & FAQ v181 Parity', () => {
     const swSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
-    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v227';"));
+    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v228';"));
     assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v201';"));
-    assert.ok(swSrc.includes('/js/koinonia-story-rescue.js?v=227'));
-    assert.ok(swSrc.includes('/css/ember-haven-3d.css?v=227'));
+    assert.ok(swSrc.includes('/js/koinonia-story-rescue.js?v=228'));
+    assert.ok(swSrc.includes('/css/ember-haven-3d.css?v=228'));
     assert.ok(swSrc.includes('staleWhileRevalidateStatic'), 'SW must preserve staleWhileRevalidateStatic');
 
     const indexHtml = fs.readFileSync(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
     assert.ok(indexHtml.includes('fog_sw_reloaded_v199'));
-    assert.ok(indexHtml.includes('/js/koinonia-story-rescue.js?v=227'));
-    assert.ok(indexHtml.includes('/css/ember-haven-3d.css?v=227'));
+    assert.ok(indexHtml.includes('/js/koinonia-story-rescue.js?v=228'));
+    assert.ok(indexHtml.includes('/css/ember-haven-3d.css?v=228'));
 
-    assert.equal(FAQ_ASSET_VERSION, '227');
+    assert.equal(FAQ_ASSET_VERSION, '228');
     const faqHtml = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'index.html'), 'utf8');
     assert.equal(faqHtml, renderFaqPageHtml({ authenticated: false, role: 'guest' }));
-    assert.ok(faqHtml.includes('v227 / Current Portal Features'));
+    assert.ok(faqHtml.includes('v228 / Current Portal Features'));
     assert.ok(faqHtml.includes('Hard-Mode Story Challenge Pilot'));
     assert.ok(faqHtml.includes('Letter-Tile Scripture Ciphers'));
     assert.ok(faqHtml.includes('Scholar Bonus (+150 pts)'));
 
     const faqShim = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'faq.js'), 'utf8');
-    assert.ok(faqShim.includes('/js/fog-faq.js?v=227'));
+    assert.ok(faqShim.includes('/js/fog-faq.js?v=228'));
 });

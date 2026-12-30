@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=227';
+} from './ember-haven-chapters.js?v=228';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -63,38 +63,38 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=227';
+} from './koinonia-world-map.js?v=228';
 import {
     loadTorchLabsLandmark
-} from './koinonia-glb-loader.js?v=227';
+} from './koinonia-glb-loader.js?v=228';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=227';
+} from './koinonia-postcard.js?v=228';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=227';
+} from './koinonia-sports.js?v=228';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=227';
+} from './koinonia-story-rescue.js?v=228';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=227';
+} from './koinonia-obby-core.js?v=228';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=227';
+} from './koinonia-alpha-session1.js?v=228';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=227';
+} from './koinonia-alpha-session2.js?v=228';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=227';
+} from './koinonia-scenic-horizon.js?v=228';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=227';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=227';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=227';
-import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=227';
+} from './koinonia-alpha-hub.js?v=228';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=228';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=228';
+import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=228';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -828,6 +828,8 @@ const EmberHavenEngine = {
                 comingInWave2: false,
                 mode: 'five_level',
                 levelCount: 5,
+                challengeTier: 'hard_pilot',
+                lifelinesPerLevel: 2,
                 levels: [
                     { levelNum: 1, title: 'Galilean Shore & Fishing Pier', zoneBadge: 'Fishing Pier', dioramaType: 'lakeside_shore_gathering' },
                     { levelNum: 2, title: 'Terrace Supply Camp', zoneBadge: 'Supply Camp', dioramaType: 'hillside_market_supplies' },
@@ -859,6 +861,8 @@ const EmberHavenEngine = {
                 comingInWave2: false,
                 mode: 'five_level',
                 levelCount: 5,
+                challengeTier: 'hard_pilot',
+                lifelinesPerLevel: 2,
                 levels: [
                     { levelNum: 1, title: 'Jerusalem Outer Gate', zoneBadge: 'Outer Gate', dioramaType: 'emmaus_gate_departure' },
                     { levelNum: 2, title: 'Dusty Waystone Road', zoneBadge: 'Waystone Road', dioramaType: 'emmaus_waystone_path' },
@@ -890,6 +894,8 @@ const EmberHavenEngine = {
                 comingInWave2: false,
                 mode: 'five_level',
                 levelCount: 5,
+                challengeTier: 'hard_pilot',
+                lifelinesPerLevel: 2,
                 levels: [
                     { levelNum: 1, title: 'The Lakeside Field Shed', zoneBadge: 'Field Shed', dioramaType: 'sower_field_shed' },
                     { levelNum: 2, title: 'Hard-Packed Footpath', zoneBadge: 'Footpath Edges', dioramaType: 'sower_footpath_edges' },
@@ -921,6 +927,8 @@ const EmberHavenEngine = {
                 comingInWave2: false,
                 mode: 'five_level',
                 levelCount: 5,
+                challengeTier: 'hard_pilot',
+                lifelinesPerLevel: 2,
                 levels: [
                     { levelNum: 1, title: 'Royal Scroll Courtroom', zoneBadge: 'Scroll Courtroom', dioramaType: 'daniel_scroll_courtroom' },
                     { levelNum: 2, title: 'Upper Window Prayer Chamber', zoneBadge: 'Prayer Chamber', dioramaType: 'daniel_window_chamber' },
@@ -952,6 +960,8 @@ const EmberHavenEngine = {
                 comingInWave2: false,
                 mode: 'five_level',
                 levelCount: 5,
+                challengeTier: 'hard_pilot',
+                lifelinesPerLevel: 2,
                 levels: [
                     { levelNum: 1, title: "Shepherd's Pasture & Provision Cart", zoneBadge: "Shepherd's Pasture", dioramaType: 'david_pasture_camp' },
                     { levelNum: 2, title: 'Ridge Camp & Armor Tent', zoneBadge: 'Armor Tent', dioramaType: 'david_armor_tent' },
@@ -10557,7 +10567,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=227');
+                const mod = await import('./koinonia-sports-fest.js?v=228');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -10806,7 +10816,7 @@ const EmberHavenEngine = {
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=227');
+                const mod = await import('./koinonia-builders-bay.js?v=228');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -11381,7 +11391,7 @@ const EmberHavenEngine = {
             : null;
         if (!dbApi) {
             try {
-                const mod = await import('./koinonia-dawnbreak-3d.js?v=227');
+                const mod = await import('./koinonia-dawnbreak-3d.js?v=228');
                 dbApi = (mod && (mod.default || mod.KoinoniaDawnbreak3D))
                     || (typeof window !== 'undefined' ? window.KoinoniaDawnbreak3D : null);
             } catch (_err) {
@@ -11427,7 +11437,7 @@ const EmberHavenEngine = {
             : null;
         if (!campApi) {
             try {
-                const mod = await import('./koinonia-campaigns.js?v=227');
+                const mod = await import('./koinonia-campaigns.js?v=228');
                 campApi = (mod && (mod.default || mod.KoinoniaCampaigns))
                     || (typeof window !== 'undefined' ? window.KoinoniaCampaigns : null);
             } catch (_err) {
