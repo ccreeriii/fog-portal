@@ -16,8 +16,8 @@
      100% delegated data-kst-* listeners, strict escapeHtml(), zero WebGL leaks.
    ========================================================================== */
 
-import { KoinoniaObbyEngine, formatSpeedrunMs } from './koinonia-obby-core.js?v=225';
-import { createMainMapCameraRig, resolveActivePlayerAvatarConfig, resolveActivePlayerDisplayName } from './koinonia-main-map-rig.js?v=225';
+import { KoinoniaObbyEngine, formatSpeedrunMs } from './koinonia-obby-core.js?v=226';
+import { createMainMapCameraRig, resolveActivePlayerAvatarConfig, resolveActivePlayerDisplayName } from './koinonia-main-map-rig.js?v=226';
 
 const OVERLAY_ID = 'koinoniaSummitTrialsOverlay';
 
@@ -665,10 +665,25 @@ export const KoinoniaSummitTrials = {
             displayName: activeDisplayName,
             muted: this.opts && typeof this.opts.muted === 'boolean' ? this.opts.muted : undefined,
             skipBriefing: true,
+            openLobbyFirst: Boolean(this.opts && this.opts.openLobbyFirst),
+            showPingBadge: Boolean(this.opts && this.opts.showPingBadge),
+            onReturnSummit: () => {
+                if (this.overlayEl && this.isOpenFlag) {
+                    this.overlayEl.hidden = false;
+                    this.state.view = 'hub';
+                    this.render();
+                }
+            },
             onComplete: async (runSummary) => {
                 const rawMs = Math.max(8000, Math.round(Number(runSummary && runSummary.elapsedMs) || 8500));
                 const falls = Math.max(0, Math.floor(Number(runSummary && runSummary.fallsCount) || 0));
                 const serverResult = await this.submitRun(courseSlug, tierKey, rawMs, falls);
+                if (runSummary && runSummary.liveRace) {
+                    if (this.opts && typeof this.opts.onRunCompleted === 'function' && serverResult) {
+                        this.opts.onRunCompleted(serverResult);
+                    }
+                    return serverResult;
+                }
                 KoinoniaObbyEngine.dispose();
                 if (this.overlayEl) this.overlayEl.hidden = false;
                 this.state.lastResult = serverResult || {

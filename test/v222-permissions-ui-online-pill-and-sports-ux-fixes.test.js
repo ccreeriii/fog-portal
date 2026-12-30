@@ -42,10 +42,10 @@ test('v222 — 2. Sports Pre-Game Mode/Lobby Pauses Match Before Start, Thumb-Zo
     assert.match(css, /safe-area-inset-bottom/);
 });
 
-test('v222 — 3. Service Worker fog-portal-v225, FAQ & ESM Precache Parity', () => {
+test('v222 — 3. Service Worker fog-portal-v226, FAQ & ESM Precache Parity', () => {
     const sw = fs.readFileSync('public/sw.js', 'utf8');
-    assert.match(sw, /const CACHE_NAME = 'fog-portal-v225';/);
-    assert.equal(FAQ_ASSET_VERSION, '225');
+    assert.match(sw, /const CACHE_NAME = 'fog-portal-v226';/);
+    assert.equal(FAQ_ASSET_VERSION, '226');
     assert.equal(sw.includes('?v=221'), false, 'Zero stale ?v=221 in sw.js');
     const eh = fs.readFileSync('public/js/ember-haven-3d.js', 'utf8');
     assert.equal(eh.includes('?v=221'), false, 'Zero stale ?v=221 in ember-haven-3d.js');

@@ -3969,6 +3969,14 @@ function mountKoinoniaRoutes(app, deps = {}) {
         return `Dawnbreak · Day ${dayNum} (${modeLabel})`;
     }
 
+    function formatSummitWsLocation(courseSlug) {
+        const slug = String(courseSlug || 'sky-ridge-run').trim().toLowerCase();
+        const title = slug === 'harbor-crane-gauntlet'
+            ? 'Harbor Wave Regatta'
+            : (slug === 'starlight-spire-climb' ? 'Starlight Courtyard' : 'Sky Ridge Run');
+        return `Summit Trials · ${title} (Live Race)`;
+    }
+
     app.get('/api/koinonia/moderation/online-roster', requireAuth, async (req, res) => {
         setPrivateNoStoreHeaders(res);
         try {
@@ -4100,6 +4108,23 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 });
             }
 
+            // 6. Live WebSocket Summit Trials 2–4P Race Rooms
+            const summitWsRoster = (app.locals && app.locals.koinoniaSummitWs && typeof app.locals.koinoniaSummitWs.getActiveSummitRosterEntries === 'function')
+                ? app.locals.koinoniaSummitWs.getActiveSummitRosterEntries()
+                : [];
+            for (let i = 0; i < summitWsRoster.length; i += 1) {
+                const smEntry = summitWsRoster[i];
+                if (!smEntry || !smEntry.actorKey) continue;
+                upsertRosterEntry(smEntry.actorKey, {
+                    actorType: smEntry.actorType,
+                    youthId: smEntry.youthId,
+                    displayName: smEntry.displayName,
+                    location: formatSummitWsLocation(smEntry.courseSlug),
+                    locRank: 3,
+                    updatedAt: smEntry.updatedAt
+                });
+            }
+
             const memberMeta = new Map();
             const testerSet = new Set();
             const incogSet = new Set();
@@ -4169,6 +4194,9 @@ function mountKoinoniaRoutes(app, deps = {}) {
                     : 0,
                 activeDawnbreakRooms: (app.locals && app.locals.koinoniaDawnbreakWs && typeof app.locals.koinoniaDawnbreakWs.getActiveRoomCount === 'function')
                     ? app.locals.koinoniaDawnbreakWs.getActiveRoomCount()
+                    : 0,
+                activeSummitRooms: (app.locals && app.locals.koinoniaSummitWs && typeof app.locals.koinoniaSummitWs.getActiveRoomCount === 'function')
+                    ? app.locals.koinoniaSummitWs.getActiveRoomCount()
                     : 0,
                 countsByHub,
                 players,

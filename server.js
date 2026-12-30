@@ -24955,4 +24955,38 @@ if (fs.existsSync(koinoniaDawnbreakWsPath)) {
     });
 }
 
+// Koinonia v226 — Lightweight In-Memory WebSocket Summit Trials 2–4P Live Race Engine (/ws/koinonia/summit)
+let koinoniaSummitWs = null;
+const koinoniaSummitWsPath = path.join(__dirname, 'lib', 'koinonia-summit-ws.js');
+if (fs.existsSync(koinoniaSummitWsPath)) {
+    const { createKoinoniaSummitWsServer } = require(koinoniaSummitWsPath);
+    const { resolveKoinoniaActor } = require('./lib/koinonia-guest');
+    const {
+        loadFeatureFlagsFromDb,
+        loadKoinoniaAccessModeFromDb,
+        loadUserAccessScopesFromDb,
+        hasFeaturePreviewPermission,
+        canAccessFeature,
+        canEnterKoinonia
+    } = require('./lib/koinonia-features');
+    koinoniaSummitWs = createKoinoniaSummitWsServer({
+        httpServer,
+        db,
+        resolveKoinoniaActor,
+        loadOptionalAuthorizationContext,
+        loadFeatureFlagsFromDb,
+        loadKoinoniaAccessModeFromDb,
+        loadUserAccessScopesFromDb,
+        hasFeaturePreviewPermission,
+        canAccessFeature,
+        canEnterKoinonia
+    });
+    app.locals.koinoniaSummitWs = koinoniaSummitWs;
+    httpServer.on('close', () => {
+        if (koinoniaSummitWs && typeof koinoniaSummitWs.close === 'function') {
+            void koinoniaSummitWs.close();
+        }
+    });
+}
+
 startServerAfterRuntimeSchemaReady();

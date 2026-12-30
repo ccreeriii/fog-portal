@@ -21,8 +21,8 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=225';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, getManilaTimeOfDayPalette, buildMainMapScenicBase, createLiveRoomSync } from './koinonia-main-map-rig.js?v=225';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=226';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, getManilaTimeOfDayPalette, buildMainMapScenicBase, createLiveRoomSync } from './koinonia-main-map-rig.js?v=226';
 
 function safeSampleOceanWaveHeight(x = 0, z = 0, elapsed = 0, opts = null) {
     if (typeof window !== 'undefined' && window.KoinoniaScenicHorizon && typeof window.KoinoniaScenicHorizon.sampleOceanWaveHeight === 'function') {
@@ -68,6 +68,44 @@ const TRUTH_WRONG_CRUMBLE_SEC = 0.4;
 const PLAYER_RADIUS = 0.42;
 const PLAYER_HEIGHT = 1.65;
 const SWEEPER_INVULN_SEC = 0.75;
+
+// v226 — Summit Trials 2–4P Live Race Constants (zero extra ESM imports!)
+const SUMMIT_RACE_WS_PATH = '/ws/koinonia/summit';
+const SUMMIT_RACE_COLORS = Object.freeze({
+    gold: { hex: 0xF59E0B, css: '#F59E0B', label: 'Gold' },
+    coral: { hex: 0xFB7185, css: '#FB7185', label: 'Coral' },
+    cyan: { hex: 0x06B6D4, css: '#06B6D4', label: 'Cyan' },
+    emerald: { hex: 0x10B981, css: '#10B981', label: 'Emerald' }
+});
+const SUMMIT_RACE_COLOR_ORDER = Object.freeze(['gold', 'coral', 'cyan', 'emerald']);
+const SUMMIT_RACE_PRESET_CHEERS = Object.freeze([
+    'Good race!',
+    'Photo finish!',
+    'So close!',
+    'Nice jump!',
+    'Wait up!',
+    "Let's go!",
+    '🏆',
+    '🔥',
+    '👏'
+]);
+const SUMMIT_RACE_PRESET_CHEER_SET = Object.freeze(new Set(SUMMIT_RACE_PRESET_CHEERS));
+const SUMMIT_TIER_TO_WS = Object.freeze({
+    casual: 'bronze',
+    bronze: 'bronze',
+    skilled: 'silver',
+    silver: 'silver',
+    master: 'gold',
+    gold: 'gold'
+});
+
+function formatRaceOrdinal(rank) {
+    const n = Math.max(1, Math.floor(Number(rank) || 1));
+    if (n === 1) return '🥇 1st';
+    if (n === 2) return '🥈 2nd';
+    if (n === 3) return '🥉 3rd';
+    return `${n}th`;
+}
 
 function escapeHtml(value) {
     return String(value == null ? '' : value)
@@ -230,6 +268,7 @@ export const KoinoniaObbyEngine = {
     // World & physics state
     world: null,
     runState: null,
+    raceState: null,
     cameraZoomScale: 1.0,
     input: {
         keys: new Set(),
@@ -282,6 +321,9 @@ export const KoinoniaObbyEngine = {
         this.runState = {
             phase: 'briefing', // 'briefing' | 'playing' | 'summary'
             pausedByGuide: false,
+            pausedByLobby: Boolean(opts.openLobbyFirst),
+            countdownFrozen: false,
+            liveRaceActive: false,
             actNum: resumeAct,
             elapsedMs: checkpoint ? Math.max(0, Number(checkpoint.elapsedMs) || 0) : 0,
             fallsCount: checkpoint ? Math.max(0, Number(checkpoint.fallsCount) || 0) : 0,
@@ -311,6 +353,7 @@ export const KoinoniaObbyEngine = {
             submittingFinish: false
         };
 
+        this.raceState = this._createDefaultRaceState(opts);
         this.mountOverlay();
         if (!this.initRenderer()) {
             this.dispose();
@@ -322,8 +365,14 @@ export const KoinoniaObbyEngine = {
         this.isOpenFlag = true;
         this.renderHudStatic();
         this.updateHudDynamic();
+        const shouldOpenLobby = Boolean(this.opts.openLobbyFirst);
         const shouldSkipBriefing = Boolean(this.opts.skipBriefing || courseDef.skipBriefing);
-        if (shouldSkipBriefing) {
+        if (shouldOpenLobby) {
+            this.runState.phase = 'playing';
+            this.runState.pausedByLobby = true;
+            this.raceState.status = 'lobby';
+            this.renderSummitRaceLobbyModal();
+        } else if (shouldSkipBriefing) {
             this.beginPlaying({ fresh: false });
         } else {
             this.renderBriefingModal();
@@ -1865,7 +1914,24 @@ export const KoinoniaObbyEngine = {
             }
         }
 
-        if (rs.phase !== 'playing' || rs.pausedByGuide) {
+        if (rs.phase !== 'playing' || rs.pausedByGuide || rs.pausedByLobby) {
+            return;
+        }
+
+        if (rs.countdownFrozen) {
+            if (this.horizonHandle && typeof this.horizonHandle.update === 'function') {
+                this.horizonHandle.update(this.world ? this.world.simTime : 0, Boolean(this._rtSkyIsNight));
+            }
+            if (this.storybookHandle && typeof this.storybookHandle.update === 'function') {
+                const simT = this.world ? this.world.simTime : 0;
+                if (Number(this.storybookHandle.version) >= 225) {
+                    this.storybookHandle.update(dt, simT);
+                } else {
+                    this.storybookHandle.update(simT, dt);
+                }
+            }
+            this.syncRemoteRacers(dt);
+            this.applyFollowCamera(dt, false);
             return;
         }
 
@@ -2324,12 +2390,16 @@ export const KoinoniaObbyEngine = {
                 }
                 this.updateHudDynamic();
                 this.showToast(`🚩 Checkpoint Saved (${cp.def.label || `${rs.checkpointsReached}/${rs.totalCheckpoints}`})`, 1.8);
-                this.openStepPrompt({
-                    id: 'cp-' + (cp.def && cp.def.id ? cp.def.id : i),
-                    icon: '🚩',
-                    title: (cp.def && cp.def.label) ? cp.def.label : `Checkpoint ${rs.checkpointsReached}`,
-                    stepLabel: `${rs.checkpointsReached}/${rs.totalCheckpoints}`
-                });
+                if (this.raceState && this.raceState.active && this.raceState.status === 'racing') {
+                    this.sendRaceCheckpointHit();
+                } else {
+                    this.openStepPrompt({
+                        id: 'cp-' + (cp.def && cp.def.id ? cp.def.id : i),
+                        icon: '🚩',
+                        title: (cp.def && cp.def.label) ? cp.def.label : `Checkpoint ${rs.checkpointsReached}`,
+                        stepLabel: `${rs.checkpointsReached}/${rs.totalCheckpoints}`
+                    });
+                }
             }
         }
 
@@ -2349,12 +2419,16 @@ export const KoinoniaObbyEngine = {
                     if (this.audio) this.audio.playChime();
                     this.showToast(`⛵ Buoy Gate ${rs.buoyGatesPassed}/${w.buoyGates.length} Cleared!`, 1.8);
                     this.updateHudDynamic();
-                    this.openStepPrompt({
-                        id: 'buoy-' + (bg.id || i),
-                        icon: '⛵',
-                        title: bg.label || `Buoy Gate ${rs.buoyGatesPassed}`,
-                        stepLabel: `${rs.buoyGatesPassed}/${w.buoyGates.length}`
-                    });
+                    if (this.raceState && this.raceState.active && this.raceState.status === 'racing') {
+                        this.sendRaceCheckpointHit();
+                    } else {
+                        this.openStepPrompt({
+                            id: 'buoy-' + (bg.id || i),
+                            icon: '⛵',
+                            title: bg.label || `Buoy Gate ${rs.buoyGatesPassed}`,
+                            stepLabel: `${rs.buoyGatesPassed}/${w.buoyGates.length}`
+                        });
+                    }
                 }
             }
         }
@@ -2397,12 +2471,16 @@ export const KoinoniaObbyEngine = {
                 sw.globe.rotation.y += dt * (sw.lit ? 3.2 : 1.2);
                 if (!sw.lit && Math.hypot(pos.x - sw.x, pos.z - sw.z) <= sw.radius && Math.abs(pos.y - sw.y) < 2.4) {
                     this.activateLanternSwitch(sw);
-                    this.openStepPrompt({
-                        id: 'lantern-' + (sw.id || i),
-                        icon: '🏮',
-                        title: sw.label || 'Sky Lantern Lit',
-                        stepLabel: `${rs.lanternsLit}/${w.lanternSwitches.length}`
-                    });
+                    if (this.raceState && this.raceState.active && this.raceState.status === 'racing') {
+                        this.sendRaceCheckpointHit();
+                    } else {
+                        this.openStepPrompt({
+                            id: 'lantern-' + (sw.id || i),
+                            icon: '🏮',
+                            title: sw.label || 'Sky Lantern Lit',
+                            stepLabel: `${rs.lanternsLit}/${w.lanternSwitches.length}`
+                        });
+                    }
                 }
             }
         }
@@ -2457,6 +2535,10 @@ export const KoinoniaObbyEngine = {
         if (this.liveRoomSync) {
             this.liveRoomSync.syncPeerMeshes(dt);
             this.liveRoomSync.updateBeacons(this.world ? this.world.simTime : 0);
+        }
+        this.syncRemoteRacers(dt);
+        if (this.raceState && this.raceState.active && this.raceState.status === 'racing') {
+            this.maybeSendRacePos();
         }
         this.applyFollowCamera(dt, false);
 
@@ -2581,6 +2663,38 @@ export const KoinoniaObbyEngine = {
         if (this.audio) this.audio.playWin();
 
         const finalElapsedMs = Math.round(rs.elapsedMs);
+        if (this.raceState && this.raceState.active) {
+            const safeMs = Math.max(8000, finalElapsedMs);
+            this._sendSummitWs({
+                type: 'racer_finished',
+                elapsedMs: safeMs,
+                falls: rs.fallsCount,
+                zeroFall: rs.fallsCount === 0
+            });
+            this.raceState.localFinished = true;
+            this.raceState.localFinishMs = safeMs;
+            this.raceState.localFalls = rs.fallsCount;
+            this.renderRacePodiumModal();
+            const completeHandler = this.opts && (typeof this.opts.onComplete === 'function'
+                ? this.opts.onComplete
+                : (typeof this.opts.onFinish === 'function' ? this.opts.onFinish : null));
+            if (completeHandler) {
+                try {
+                    await completeHandler({
+                        sessionNumber: this.course.sessionNumber,
+                        mode: this.course.mode,
+                        actsCleared: this.course.acts.length,
+                        elapsedMs: safeMs,
+                        fallsCount: rs.fallsCount,
+                        spriteFound: Boolean(rs.spriteFound),
+                        chosenQuestionKey: rs.chosenQuestionKey || null,
+                        liveRace: true
+                    });
+                } catch (_e) {}
+            }
+            if (this.runState) this.runState.submittingFinish = false;
+            return;
+        }
         const localMedal = computeLocalMedal(finalElapsedMs, this.course);
         const fallbackSummary = {
             elapsedMs: finalElapsedMs,
@@ -2703,6 +2817,14 @@ export const KoinoniaObbyEngine = {
             ? (rs.fallsCount === 0 ? '👑 Zero-Bump' : `Bumps: ${rs.fallsCount}`)
             : (rs.fallsCount === 0 ? '👑 Zero-Fall' : `Falls: ${rs.fallsCount}`);
 
+        const showPingChip = Boolean(this.raceState && this.raceState.showPingBadge);
+        const pingChipHtml = showPingChip
+            ? '<span class="kob-ping-chip" data-kob-ping-chip="1" hidden>-- ms</span>'
+            : '';
+        const cheerButtonsHtml = SUMMIT_RACE_PRESET_CHEERS.map((ch) => (
+            `<button type="button" class="kob-race-cheer-chip" data-kob-action="race-send-cheer" data-kob-cheer="${escapeHtml(ch)}">${escapeHtml(ch)}</button>`
+        )).join('');
+
         this.hudEl.innerHTML = `
             <div class="kob-topbar">
                 <div class="kob-topbar__left">
@@ -2713,12 +2835,20 @@ export const KoinoniaObbyEngine = {
                     <span class="kob-pill kob-pill--sprite" data-kob-hud-sprite="1">${spriteInitialText}</span>
                 </div>
                 <div class="kob-topbar__right">
+                    ${pingChipHtml}
                     ${saveBtnHtml}
                     <button type="button" class="kob-icon-btn" data-kob-action="open-guide" aria-label="Goal &amp; How to Play" title="Goal &amp; How to Play">❓</button>
                     <button type="button" class="kob-icon-btn" data-kob-action="toggle-audio" aria-label="Toggle Sound">${audioIcon}</button>
                     <button type="button" class="kob-icon-btn kob-icon-btn--close" data-kob-action="close" aria-label="Close">✕</button>
                 </div>
             </div>
+            <div class="kob-race-strip" data-kob-race-strip="1" hidden>
+                <span class="kob-race-rank" data-kob-race-rank="1">🏁 Live Race</span>
+                <button type="button" class="kob-race-cheers-btn" data-kob-action="race-toggle-cheers" aria-label="Preset Cheers">📣 Cheers</button>
+            </div>
+            <div class="kob-race-cheer-tray" data-kob-race-cheer-tray="1" hidden>${cheerButtonsHtml}</div>
+            <div class="kob-race-reconnect" data-kob-race-reconnect="1" hidden>Reconnecting…</div>
+            <div class="kob-race-countdown" data-kob-race-countdown="1" hidden></div>
             <div class="kbb-zoom-dock kob-zoom-dock kob-zoom-controls" aria-label="Camera &amp; Map Controls">
                 <button type="button" class="kbb-zoom-btn" data-kob-action="zoom-out" aria-label="Zoom Out" title="Zoom Out">−</button>
                 <button type="button" class="kbb-zoom-btn" data-kob-action="zoom-in" aria-label="Zoom In" title="Zoom In">+</button>
@@ -3071,6 +3201,20 @@ export const KoinoniaObbyEngine = {
         if (this.liveRoomSync && typeof this.liveRoomSync.drawPeersOnMiniMap === 'function') {
             this.liveRoomSync.drawPeersOnMiniMap(ctx, toX, toY);
         }
+        // Live Summit Race opponents (color-coded dots)
+        if (this.raceState && this.raceState.remoteRacers && this.raceState.remoteRacers.size > 0) {
+            const raceColors = { gold: '#F59E0B', coral: '#FB7185', cyan: '#06B6D4', emerald: '#10B981' };
+            for (const r of this.raceState.remoteRacers.values()) {
+                if (!r || !Number.isFinite(r.currentX) || !Number.isFinite(r.currentZ)) continue;
+                ctx.beginPath();
+                ctx.arc(toX(r.currentX), toY(r.currentZ), 4.6, 0, Math.PI * 2);
+                ctx.fillStyle = raceColors[r.color] || '#38BDF8';
+                ctx.fill();
+                ctx.strokeStyle = '#FFFFFF';
+                ctx.lineWidth = 1.4;
+                ctx.stroke();
+            }
+        }
         // Live player heading arrow
         const px = toX(pos.x);
         const py = toY(pos.z);
@@ -3420,6 +3564,44 @@ export const KoinoniaObbyEngine = {
                 const cb = this.opts && typeof this.opts.onSwitchMode === 'function' ? this.opts.onSwitchMode : null;
                 this.close();
                 if (cb) cb(nextMode);
+            } else if (action === 'race-play-solo') {
+                this.startSoloFromLobby();
+            } else if (action === 'race-host') {
+                this.hostSummitRace();
+            } else if (action === 'race-quick-match') {
+                this.quickMatchSummitRace();
+            } else if (action === 'race-join-code') {
+                const inp = (this.modalEl && typeof this.modalEl.querySelector === 'function')
+                    ? this.modalEl.querySelector('[data-kob-race-code="1"]')
+                    : null;
+                const code = inp ? String(inp.value || '').trim().toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4) : '';
+                this.joinSummitRaceByCode(code);
+            } else if (action === 'race-toggle-ready') {
+                this.toggleSummitRaceReady();
+            } else if (action === 'race-start') {
+                this.startSummitRaceCountdown();
+            } else if (action === 'race-leave') {
+                this.leaveSummitRaceRoom();
+            } else if (action === 'race-back-summit') {
+                const onRet = this.opts && typeof this.opts.onReturnSummit === 'function' ? this.opts.onReturnSummit : null;
+                this.close();
+                if (onRet) onRet();
+            } else if (action === 'race-toggle-cheers') {
+                if (this.raceState) {
+                    this.raceState.cheersOpen = !this.raceState.cheersOpen;
+                    const tray = this.hudEl && this.hudEl.querySelector('[data-kob-race-cheer-tray="1"]');
+                    if (tray) tray.hidden = !this.raceState.cheersOpen;
+                }
+            } else if (action === 'race-send-cheer') {
+                const ch = btn.getAttribute('data-kob-cheer') || '';
+                this.sendSummitPresetCheer(ch);
+                if (this.raceState) {
+                    this.raceState.cheersOpen = false;
+                    const tray = this.hudEl && this.hudEl.querySelector('[data-kob-race-cheer-tray="1"]');
+                    if (tray) tray.hidden = true;
+                }
+            } else if (action === 'race-rematch') {
+                this.requestSummitRematch();
             }
         };
 
@@ -3501,7 +3683,7 @@ export const KoinoniaObbyEngine = {
                 this.close();
                 return;
             }
-            if (this.runState && this.runState.pausedByGuide) return;
+            if (this.runState && (this.runState.pausedByGuide || this.runState.pausedByLobby || this.runState.countdownFrozen)) return;
             this.input.keys.add(code);
             if (code === 'Space' || code === ' ') {
                 if (typeof e.preventDefault === 'function') e.preventDefault();
@@ -3684,6 +3866,7 @@ export const KoinoniaObbyEngine = {
             window.cancelAnimationFrame(this.rafId);
         }
         this.rafId = null;
+        this.cleanupSummitRaceResources();
         this.unbindEvents();
         this.input.keys.clear();
         this.input.joyPointerId = null;
@@ -3711,6 +3894,826 @@ export const KoinoniaObbyEngine = {
         this.course = null;
         this.opts = null;
         this.runState = null;
+        this.raceState = null;
+    },
+
+    // =========================================================================
+    // v226 — Summit Trials 2–4P Live Race Lobby, WebSocket Client, 3D Opponents
+    //        & Finish Podium (inline helpers — zero extra ESM imports!)
+    // =========================================================================
+    _createDefaultRaceState(opts = {}) {
+        return {
+            openLobbyFirst: Boolean(opts.openLobbyFirst),
+            showPingBadge: Boolean(opts.showPingBadge),
+            active: false,
+            status: opts.openLobbyFirst ? 'lobby' : 'solo',
+            ws: null,
+            connected: false,
+            reconnecting: false,
+            reconnectTimer: null,
+            reconnectAttempts: 0,
+            pingTimer: null,
+            countdownTimer: null,
+            countdownTargetTs: 0,
+            pingMs: null,
+            lastPosSendAt: 0,
+            code: null,
+            selfActorKey: null,
+            selfColor: 'gold',
+            selfSlot: 0,
+            room: null,
+            standings: [],
+            podium: null,
+            cheersOpen: false,
+            localFinished: false,
+            localFinishMs: 0,
+            localFalls: 0,
+            remoteRacers: new Map(),
+            lastSentCheckpoint: -1,
+            errorMsg: '',
+            pendingAction: null
+        };
+    },
+
+    _getSummitCourseSlug() {
+        return String((this.course && (this.course.courseSlug || this.course.slug)) || 'sky-ridge-run');
+    },
+
+    _getSummitWsTier() {
+        const raw = String((this.course && this.course.tier) || 'casual').toLowerCase();
+        return SUMMIT_TIER_TO_WS[raw] || 'bronze';
+    },
+
+    _computeLocalRaceProgress() {
+        const rs = this.runState;
+        const w = this.world;
+        if (!rs || !w) return { checkpointIndex: 0, progress: 0 };
+        const isSail = w.summitFormat === 'sail-regatta';
+        const isCourtyard = w.summitFormat === 'courtyard-explorer';
+        const cpIndex = isSail
+            ? (Number(rs.buoyGatesPassed) || 0)
+            : (isCourtyard ? (Number(rs.lanternsLit) || 0) : (Number(rs.checkpointsReached) || 0));
+        const cpTotal = isSail
+            ? Math.max(1, Number(rs.totalBuoyGates) || 6)
+            : (isCourtyard ? Math.max(1, Number(rs.totalLanterns) || 3) : Math.max(1, Number(rs.totalCheckpoints) || 5));
+        let prog = clamp(cpIndex / (cpTotal + 1), 0, 0.96);
+        if (w.goalTable && w.startSpawnPos) {
+            const p = this._resolvePlayerPos();
+            const totalDist = Math.max(1, Math.hypot(w.goalTable.x - w.startSpawnPos.x, w.goalTable.z - w.startSpawnPos.z));
+            const remDist = Math.hypot(w.goalTable.x - p.x, w.goalTable.z - p.z);
+            const distRatio = clamp(1 - (remDist / totalDist), 0, 0.99);
+            prog = clamp(Math.max(prog, prog * 0.65 + distRatio * 0.35), 0, 0.99);
+        }
+        return { checkpointIndex: cpIndex, progress: Math.round(prog * 1000) / 1000 };
+    },
+
+    _sendSummitWs(payload) {
+        const st = this.raceState;
+        if (!st || !st.ws || st.ws.readyState !== 1) return false;
+        try {
+            st.ws.send(JSON.stringify(payload));
+            return true;
+        } catch (_err) {
+            return false;
+        }
+    },
+
+    updatePingMs(ms) {
+        if (!this.raceState) return;
+        const val = Math.max(0, Math.round(Number(ms) || 0));
+        this.raceState.pingMs = val;
+        if (!this.raceState.showPingBadge || !this.hudEl) return;
+        const chip = this.hudEl.querySelector('[data-kob-ping-chip="1"]');
+        if (!chip) return;
+        chip.hidden = false;
+        chip.textContent = `${val} ms`;
+        const tone = val < 100 ? 'kob-ping-chip--good' : (val < 200 ? 'kob-ping-chip--warn' : 'kob-ping-chip--bad');
+        chip.className = `kob-ping-chip ${tone}`;
+    },
+
+    sendSummitPresetCheer(cheer) {
+        const clean = typeof cheer === 'string' ? cheer.trim() : '';
+        if (!SUMMIT_RACE_PRESET_CHEER_SET.has(clean)) return false;
+        this._sendSummitWs({ type: 'preset_cheer', cheer: clean });
+        const selfName = (this.opts && this.opts.displayName) || 'You';
+        this.showToast(`📣 ${selfName}: ${clean}`, 2.0);
+        return true;
+    },
+
+    upsertRemoteRacer(peer) {
+        if (!peer || !peer.actorKey || !this.raceState) return null;
+        if (this.raceState.selfActorKey && peer.actorKey === this.raceState.selfActorKey) return null;
+        const st = this.raceState;
+        const ak = String(peer.actorKey);
+        const colKey = SUMMIT_RACE_COLORS[peer.color] ? peer.color : SUMMIT_RACE_COLOR_ORDER[(st.remoteRacers.size + 1) % 4];
+        const colMeta = SUMMIT_RACE_COLORS[colKey];
+        const spawn = (this.world && this.world.startSpawnPos) || { x: 0, y: 0.52, z: 0 };
+        const px = Number.isFinite(Number(peer.x)) ? Number(peer.x) : spawn.x + ((Number(peer.slot) || 1) - 1.5) * 1.1;
+        const py = Number.isFinite(Number(peer.y)) ? Number(peer.y) : spawn.y;
+        const pz = Number.isFinite(Number(peer.z)) ? Number(peer.z) : spawn.z + 0.5;
+        const pyaw = Number.isFinite(Number(peer.yaw)) ? Number(peer.yaw) : Math.PI;
+
+        let rec = st.remoteRacers.get(ak);
+        if (!rec) {
+            let group = null;
+            let avatarHandle = null;
+            let ringMesh = null;
+            if (this.scene && THREE) {
+                group = new THREE.Group();
+                const _createAv = typeof createActivePlayerAvatar === 'function'
+                    ? createActivePlayerAvatar
+                    : (typeof window !== 'undefined' && window.KoinoniaMainMapRig && window.KoinoniaMainMapRig.createActivePlayerAvatar);
+                if (typeof _createAv === 'function') {
+                    try {
+                        avatarHandle = _createAv(THREE, {
+                            avatarConfig: peer.avatar || null,
+                            displayName: String(peer.displayName || 'Racer').slice(0, 8),
+                            castShadow: false,
+                            receiveShadow: false,
+                            showNameTag: true
+                        });
+                        if (avatarHandle && avatarHandle.group) group.add(avatarHandle.group);
+                    } catch (_e) {
+                        avatarHandle = null;
+                    }
+                }
+                if (!avatarHandle || !avatarHandle.group) {
+                    const body = new THREE.Mesh(
+                        new THREE.CylinderGeometry(0.28, 0.34, 1.1, 10),
+                        new THREE.MeshStandardMaterial({ color: colMeta.hex, roughness: 0.55 })
+                    );
+                    body.position.set(0, 0.58, 0);
+                    group.add(body);
+                }
+                ringMesh = new THREE.Mesh(
+                    new THREE.TorusGeometry(0.62, 0.08, 8, 22),
+                    new THREE.MeshStandardMaterial({
+                        color: colMeta.hex,
+                        emissive: colMeta.hex,
+                        emissiveIntensity: 0.85,
+                        roughness: 0.3
+                    })
+                );
+                ringMesh.rotation.x = Math.PI * 0.5;
+                ringMesh.position.set(0, 0.08, 0);
+                group.add(ringMesh);
+                group.position.set(px, py, pz);
+                group.rotation.y = pyaw;
+                this.scene.add(group);
+            }
+            rec = {
+                actorKey: ak,
+                displayName: String(peer.displayName || 'Racer').slice(0, 8),
+                color: colKey,
+                slot: Number(peer.slot) || 0,
+                avatar: peer.avatar || null,
+                group,
+                avatarHandle,
+                ringMesh,
+                currentX: px,
+                currentY: py,
+                currentZ: pz,
+                currentYaw: pyaw,
+                targetX: px,
+                targetY: py,
+                targetZ: pz,
+                targetYaw: pyaw,
+                checkpointIndex: Number(peer.checkpointIndex) || 0,
+                progress: Number(peer.progress) || 0
+            };
+            st.remoteRacers.set(ak, rec);
+        } else {
+            rec.displayName = String(peer.displayName || rec.displayName).slice(0, 8);
+            rec.color = colKey;
+            if (Number.isFinite(Number(peer.x))) rec.targetX = Number(peer.x);
+            if (Number.isFinite(Number(peer.y))) rec.targetY = Number(peer.y);
+            if (Number.isFinite(Number(peer.z))) rec.targetZ = Number(peer.z);
+            if (Number.isFinite(Number(peer.yaw))) rec.targetYaw = Number(peer.yaw);
+            if (Number.isFinite(Number(peer.checkpointIndex))) rec.checkpointIndex = Number(peer.checkpointIndex);
+            if (Number.isFinite(Number(peer.progress))) rec.progress = Number(peer.progress);
+        }
+        return rec;
+    },
+
+    removeRemoteRacer(actorKey) {
+        if (!this.raceState || !actorKey) return;
+        const rec = this.raceState.remoteRacers.get(String(actorKey));
+        if (!rec) return;
+        this.raceState.remoteRacers.delete(String(actorKey));
+        if (rec.avatarHandle && typeof rec.avatarHandle.dispose === 'function') {
+            try { rec.avatarHandle.dispose(); } catch (_e) {}
+        }
+        if (rec.group) {
+            if (typeof rec.group.traverse === 'function') {
+                rec.group.traverse((obj) => {
+                    if (obj.geometry && typeof obj.geometry.dispose === 'function') {
+                        try { obj.geometry.dispose(); } catch (_e) {}
+                    }
+                    if (obj.material) {
+                        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+                        for (let i = 0; i < mats.length; i += 1) {
+                            const m = mats[i];
+                            if (m && typeof m.dispose === 'function') {
+                                if (m.map && typeof m.map.dispose === 'function') {
+                                    try { m.map.dispose(); } catch (_e) {}
+                                }
+                                try { m.dispose(); } catch (_e) {}
+                            }
+                        }
+                    }
+                });
+            }
+            if (this.scene && typeof this.scene.remove === 'function') {
+                try { this.scene.remove(rec.group); } catch (_e) {}
+            }
+        }
+    },
+
+    syncRemoteRacers(dt) {
+        if (!this.raceState || !this.raceState.remoteRacers || this.raceState.remoteRacers.size === 0) return;
+        const alpha = 1 - Math.exp(-12 * Math.max(0.001, Math.min(0.1, Number(dt) || 0.016)));
+        const simT = this.world ? this.world.simTime : 0;
+        for (const rec of this.raceState.remoteRacers.values()) {
+            rec.currentX += (rec.targetX - rec.currentX) * alpha;
+            rec.currentY += (rec.targetY - rec.currentY) * alpha;
+            rec.currentZ += (rec.targetZ - rec.currentZ) * alpha;
+            let dYaw = rec.targetYaw - rec.currentYaw;
+            while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+            while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+            rec.currentYaw += dYaw * alpha;
+            if (rec.group) {
+                rec.group.position.set(rec.currentX, rec.currentY, rec.currentZ);
+                rec.group.rotation.y = rec.currentYaw;
+            }
+            if (rec.ringMesh && rec.ringMesh.scale) {
+                const pulse = 1 + Math.sin(simT * 4.5 + rec.slot) * 0.06;
+                rec.ringMesh.scale.set(pulse, pulse, 1);
+            }
+        }
+    },
+
+    maybeSendRacePos() {
+        const st = this.raceState;
+        if (!st || !st.active || st.status !== 'racing' || !this.world) return;
+        const now = Date.now();
+        if ((now - (st.lastPosSendAt || 0)) < 100) return;
+        st.lastPosSendAt = now;
+        const pos = this._resolvePlayerPos();
+        const prog = this._computeLocalRaceProgress();
+        const speedXZ = Math.hypot(this.world.vel.x, this.world.vel.z);
+        const pose = this.world.dashTimer > 0
+            ? 'dash'
+            : (!this.world.grounded ? 'jumping' : (speedXZ > 0.4 ? 'walking' : 'idle'));
+        this._sendSummitWs({
+            type: 'racer_pos',
+            x: pos.x,
+            y: pos.y,
+            z: pos.z,
+            yaw: Number(this.world.facingYaw) || Math.PI,
+            pose,
+            checkpointIndex: prog.checkpointIndex,
+            progress: prog.progress
+        });
+    },
+
+    sendRaceCheckpointHit() {
+        const st = this.raceState;
+        if (!st || !st.active || st.status !== 'racing') return;
+        const prog = this._computeLocalRaceProgress();
+        if (prog.checkpointIndex <= st.lastSentCheckpoint) return;
+        st.lastSentCheckpoint = prog.checkpointIndex;
+        this._sendSummitWs({
+            type: 'checkpoint_hit',
+            checkpointIndex: prog.checkpointIndex,
+            progress: prog.progress
+        });
+    },
+
+    startSoloFromLobby() {
+        this.cleanupSummitRaceResources({ keepShowPing: true });
+        if (this.raceState) {
+            this.raceState.status = 'solo';
+            this.raceState.active = false;
+        }
+        if (this.runState) {
+            this.runState.pausedByLobby = false;
+            this.runState.countdownFrozen = false;
+            this.runState.liveRaceActive = false;
+            this.runState.phase = 'playing';
+        }
+        if (this.modalEl) {
+            this.modalEl.innerHTML = '';
+            this.modalEl.hidden = true;
+        }
+        this.refreshRaceHudDom();
+        this.lastFrameMs = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    },
+
+    hostSummitRace() {
+        const payload = { type: 'create_room', courseSlug: this._getSummitCourseSlug(), tier: this._getSummitWsTier() };
+        this.connectSummitRaceWs(payload);
+    },
+
+    quickMatchSummitRace() {
+        const payload = { type: 'quick_match', courseSlug: this._getSummitCourseSlug(), tier: this._getSummitWsTier() };
+        this.connectSummitRaceWs(payload);
+    },
+
+    joinSummitRaceByCode(code) {
+        const clean = String(code || '').trim().toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+        if (clean.length !== 4) {
+            if (this.raceState) this.raceState.errorMsg = 'Enter a 4-letter race room code.';
+            this.renderSummitRaceLobbyModal();
+            return;
+        }
+        this.connectSummitRaceWs({ type: 'join_room', code: clean });
+    },
+
+    toggleSummitRaceReady() {
+        const st = this.raceState;
+        if (!st || !st.room) return;
+        const me = (st.room.players || []).find((p) => p.actorKey === st.selfActorKey);
+        const nextReady = me ? !me.ready : true;
+        this._sendSummitWs({ type: 'set_ready', ready: nextReady });
+    },
+
+    startSummitRaceCountdown() {
+        this._sendSummitWs({ type: 'start_race' });
+    },
+
+    leaveSummitRaceRoom() {
+        this._sendSummitWs({ type: 'leave_room' });
+        if (this.raceState) {
+            this.raceState.code = null;
+            this.raceState.room = null;
+            this.raceState.active = false;
+            this.raceState.status = 'lobby';
+            this.raceState.standings = [];
+            this.raceState.podium = null;
+            this.raceState.errorMsg = '';
+            for (const ak of Array.from(this.raceState.remoteRacers.keys())) {
+                this.removeRemoteRacer(ak);
+            }
+        }
+        if (this.runState) {
+            this.runState.pausedByLobby = true;
+            this.runState.countdownFrozen = false;
+            this.runState.liveRaceActive = false;
+        }
+        this.refreshRaceHudDom();
+        this.renderSummitRaceLobbyModal();
+    },
+
+    requestSummitRematch() {
+        this._sendSummitWs({ type: 'rematch' });
+    },
+
+    connectSummitRaceWs(initialAction) {
+        const st = this.raceState;
+        if (!st) return;
+        st.errorMsg = '';
+        st.pendingAction = initialAction || null;
+        if (st.ws && st.ws.readyState === 1) {
+            if (initialAction) this._sendSummitWs(initialAction);
+            return;
+        }
+        const WsCtor = (typeof WebSocket !== 'undefined') ? WebSocket : (typeof window !== 'undefined' ? window.WebSocket : null);
+        if (!WsCtor || typeof window === 'undefined' || !window.location) {
+            st.errorMsg = 'Live Race requires an active browser connection.';
+            this.renderSummitRaceLobbyModal();
+            return;
+        }
+        if (st.ws) {
+            try { st.ws.close(); } catch (_e) {}
+            st.ws = null;
+        }
+        const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const wsUrl = `${proto}//${window.location.host}${SUMMIT_RACE_WS_PATH}`;
+        let ws;
+        try {
+            ws = new WsCtor(wsUrl);
+        } catch (_err) {
+            st.errorMsg = 'Unable to connect to Summit Live Race server.';
+            this.renderSummitRaceLobbyModal();
+            return;
+        }
+        st.ws = ws;
+        ws.onopen = () => {
+            if (this.disposed || st.ws !== ws) return;
+            st.connected = true;
+            st.reconnecting = false;
+            st.reconnectAttempts = 0;
+            this.refreshRaceHudDom();
+            if (st.pingTimer && typeof clearInterval === 'function') clearInterval(st.pingTimer);
+            if (typeof setInterval === 'function') {
+                st.pingTimer = setInterval(() => {
+                    if (st.ws && st.ws.readyState === 1) {
+                        this._sendSummitWs({ type: 'ping', clientTs: Date.now() });
+                    }
+                }, 5000);
+            }
+            this._sendSummitWs({ type: 'ping', clientTs: Date.now() });
+            if (st.pendingAction) {
+                const act = st.pendingAction;
+                st.pendingAction = null;
+                this._sendSummitWs(act);
+            }
+        };
+        ws.onmessage = (ev) => {
+            if (this.disposed || st.ws !== ws) return;
+            let msg = null;
+            try { msg = JSON.parse(String(ev.data || '')); } catch (_e) { return; }
+            if (msg && typeof msg === 'object') this._handleSummitWsMessage(msg);
+        };
+        ws.onclose = () => {
+            if (this.disposed || st.ws !== ws) return;
+            st.connected = false;
+            if (st.pingTimer && typeof clearInterval === 'function') {
+                clearInterval(st.pingTimer);
+                st.pingTimer = null;
+            }
+            if (st.active && st.code && st.reconnectAttempts < 4 && typeof setTimeout === 'function') {
+                st.reconnecting = true;
+                st.reconnectAttempts += 1;
+                this.refreshRaceHudDom();
+                const rejoinCode = st.code;
+                st.reconnectTimer = setTimeout(() => {
+                    st.reconnectTimer = null;
+                    if (!this.disposed && st.active) {
+                        this.connectSummitRaceWs({ type: 'join_room', code: rejoinCode });
+                    }
+                }, 1400 * st.reconnectAttempts);
+            } else {
+                st.reconnecting = false;
+                this.refreshRaceHudDom();
+            }
+        };
+        ws.onerror = () => {};
+    },
+
+    _syncRoomPeers(room) {
+        if (!room || !Array.isArray(room.players) || !this.raceState) return;
+        const activeKeys = new Set();
+        for (let i = 0; i < room.players.length; i += 1) {
+            const p = room.players[i];
+            if (!p || !p.actorKey || p.actorKey === this.raceState.selfActorKey) continue;
+            activeKeys.add(p.actorKey);
+            this.upsertRemoteRacer(p);
+        }
+        for (const ak of Array.from(this.raceState.remoteRacers.keys())) {
+            if (!activeKeys.has(ak)) this.removeRemoteRacer(ak);
+        }
+    },
+
+    _startCountdownOverlay(countdownMs) {
+        const st = this.raceState;
+        if (!st) return;
+        if (st.countdownTimer && typeof clearInterval === 'function') {
+            clearInterval(st.countdownTimer);
+            st.countdownTimer = null;
+        }
+        const endTs = Date.now() + Math.max(500, Number(countdownMs) || 3000);
+        st.countdownTargetTs = endTs;
+        const updateLabel = () => {
+            const el = this.hudEl && this.hudEl.querySelector('[data-kob-race-countdown="1"]');
+            if (!el) return;
+            const remSec = Math.ceil((endTs - Date.now()) / 1000);
+            if (remSec > 0) {
+                el.textContent = String(remSec);
+                el.hidden = false;
+            }
+        };
+        updateLabel();
+        if (typeof setInterval === 'function') {
+            st.countdownTimer = setInterval(updateLabel, 120);
+        }
+    },
+
+    _handleSummitWsMessage(msg) {
+        const st = this.raceState;
+        if (!st) return;
+        const type = String(msg.type || '');
+        if (type === 'pong') {
+            const sent = Number(msg.clientTs);
+            if (Number.isFinite(sent)) this.updatePingMs(Math.max(1, Date.now() - sent));
+            return;
+        }
+        if (type === 'welcome') {
+            st.selfActorKey = msg.actorKey || st.selfActorKey;
+            return;
+        }
+        if (type === 'error') {
+            st.errorMsg = msg.error || 'Race error.';
+            this.showToast(`⚠️ ${st.errorMsg}`, 2.4);
+            if (st.status === 'lobby' || st.status === 'waiting') this.renderSummitRaceLobbyModal();
+            return;
+        }
+        if (type === 'room_joined') {
+            st.active = true;
+            st.code = msg.code;
+            st.selfActorKey = msg.selfActorKey || st.selfActorKey;
+            st.selfColor = msg.selfColor || 'gold';
+            st.selfSlot = Number(msg.selfSlot) || 0;
+            st.room = msg.room || null;
+            st.status = (msg.room && msg.room.status) || 'waiting';
+            st.standings = (msg.room && msg.room.standings) || [];
+            st.errorMsg = '';
+            this._syncRoomPeers(st.room);
+            this.refreshRaceHudDom();
+            if (st.status === 'waiting') this.renderSummitRaceLobbyModal();
+            return;
+        }
+        if (type === 'room_state') {
+            st.room = msg.room || st.room;
+            if (st.room) {
+                st.status = st.room.status || st.status;
+                st.standings = st.room.standings || st.standings;
+                this._syncRoomPeers(st.room);
+            }
+            this.refreshRaceHudDom();
+            if (st.status === 'waiting') this.renderSummitRaceLobbyModal();
+            return;
+        }
+        if (type === 'race_countdown') {
+            st.active = true;
+            st.status = 'countdown';
+            st.room = msg.room || st.room;
+            st.podium = null;
+            st.localFinished = false;
+            st.lastSentCheckpoint = -1;
+            if (this.runState) {
+                this.runState.phase = 'playing';
+                this.runState.pausedByLobby = false;
+                this.runState.countdownFrozen = true;
+                this.runState.liveRaceActive = true;
+                this.runState.elapsedMs = 0;
+                this.runState.fallsCount = 0;
+                this.runState.checkpointsReached = 0;
+                this.runState.buoyGatesPassed = 0;
+                this.runState.lanternsLit = 0;
+            }
+            this.loadAct(1);
+            this._syncRoomPeers(st.room);
+            if (this.modalEl) {
+                this.modalEl.innerHTML = '';
+                this.modalEl.hidden = true;
+            }
+            this._startCountdownOverlay(msg.countdownMs || 3000);
+            this.refreshRaceHudDom();
+            this.updateHudDynamic();
+            return;
+        }
+        if (type === 'race_go') {
+            if (st.countdownTimer && typeof clearInterval === 'function') {
+                clearInterval(st.countdownTimer);
+                st.countdownTimer = null;
+            }
+            st.status = 'racing';
+            st.room = msg.room || st.room;
+            if (this.runState) {
+                this.runState.countdownFrozen = false;
+                this.runState.pausedByLobby = false;
+                this.runState.elapsedMs = 0;
+            }
+            const cdEl = this.hudEl && this.hudEl.querySelector('[data-kob-race-countdown="1"]');
+            if (cdEl) {
+                cdEl.textContent = 'GO!';
+                cdEl.hidden = false;
+                if (typeof setTimeout === 'function') {
+                    setTimeout(() => { if (cdEl) cdEl.hidden = true; }, 750);
+                }
+            }
+            if (this.audio) this.audio.playWin();
+            this.refreshRaceHudDom();
+            return;
+        }
+        if (type === 'racer_pos') {
+            this.upsertRemoteRacer(msg);
+            return;
+        }
+        if (type === 'standings_update' || type === 'checkpoint_hit' || type === 'racer_finished') {
+            if (Array.isArray(msg.standings)) st.standings = msg.standings;
+            this.refreshRaceHudDom();
+            if (type === 'racer_finished' && msg.displayName && msg.actorKey !== st.selfActorKey) {
+                this.showToast(`🏁 ${msg.displayName} crossed the finish line!`, 2.0);
+            }
+            if (st.localFinished && this.runState && this.runState.phase === 'summary') {
+                this.renderRacePodiumModal();
+            }
+            return;
+        }
+        if (type === 'race_finished') {
+            st.status = 'finished';
+            st.podium = Array.isArray(msg.podium) ? msg.podium : (msg.standings || []);
+            st.standings = st.podium;
+            st.room = msg.room || st.room;
+            if (this.runState) {
+                this.runState.phase = 'summary';
+                this.runState.countdownFrozen = false;
+            }
+            this.refreshRaceHudDom();
+            this.renderRacePodiumModal();
+            return;
+        }
+        if (type === 'rematch_ready') {
+            st.status = 'waiting';
+            st.podium = null;
+            st.localFinished = false;
+            st.room = msg.room || st.room;
+            st.standings = (st.room && st.room.standings) || [];
+            if (this.runState) {
+                this.runState.phase = 'playing';
+                this.runState.pausedByLobby = true;
+                this.runState.countdownFrozen = false;
+            }
+            this.refreshRaceHudDom();
+            this.renderSummitRaceLobbyModal();
+            return;
+        }
+        if (type === 'preset_cheer') {
+            const who = msg.displayName || 'Racer';
+            const ch = msg.cheer || '';
+            if (who && ch) this.showToast(`📣 ${who}: ${ch}`, 2.2);
+        }
+    },
+
+    refreshRaceHudDom() {
+        if (!this.hudEl || !this.raceState) return;
+        const st = this.raceState;
+        const strip = this.hudEl.querySelector('[data-kob-race-strip="1"]');
+        const rankEl = this.hudEl.querySelector('[data-kob-race-rank="1"]');
+        const recEl = this.hudEl.querySelector('[data-kob-race-reconnect="1"]');
+        const showStrip = Boolean(st.active && (st.status === 'racing' || st.status === 'countdown'));
+        if (strip) strip.hidden = !showStrip;
+        if (recEl) recEl.hidden = !st.reconnecting;
+        if (rankEl && showStrip) {
+            const list = Array.isArray(st.standings) ? st.standings : [];
+            const myRow = list.find((r) => r.actorKey === st.selfActorKey);
+            const total = Math.max(1, list.length || (st.room ? st.room.playerCount : 1));
+            const rankStr = myRow ? formatRaceOrdinal(myRow.rank) : '🏁 1st';
+            const cpDone = this.runState ? (Number(this.runState.checkpointsReached) || 0) : 0;
+            const cpTot = this.runState ? (Number(this.runState.totalCheckpoints) || 5) : 5;
+            rankEl.textContent = `${rankStr} / ${total} · CP ${cpDone}/${cpTot}`;
+        }
+    },
+
+    renderSummitRaceLobbyModal() {
+        if (!this.modalEl || !this.course || !this.raceState) return;
+        const st = this.raceState;
+        const inRoom = Boolean(st.room && st.code && st.status === 'waiting');
+        this.modalEl.hidden = false;
+
+        if (inRoom) {
+            const players = Array.isArray(st.room.players) ? st.room.players : [];
+            const isHost = st.room.hostActorKey === st.selfActorKey;
+            const me = players.find((p) => p.actorKey === st.selfActorKey);
+            const myReady = Boolean(me && me.ready);
+            const rosterHtml = players.map((p) => {
+                const col = SUMMIT_RACE_COLORS[p.color] || SUMMIT_RACE_COLORS.gold;
+                return `
+                    <div class="kob-race-player">
+                        <span><span class="kob-race-dot" style="background:${col.css}"></span> <strong>${escapeHtml(p.displayName)}</strong>${p.isHost ? ' 👑' : ''}</span>
+                        <span class="kob-race-status">${p.ready ? '✅ Ready' : '⏳ Waiting'}</span>
+                    </div>
+                `;
+            }).join('');
+
+            this.modalEl.innerHTML = `
+                <div class="kob-race-lobby-card" role="document" data-kob-race-lobby="1">
+                    <div class="kob-race-lobby-head">
+                        <div>
+                            <div class="kob-card__eyebrow">🏁 SUMMIT LIVE RACE ROOM</div>
+                            <h3>${escapeHtml(this.course.icon || '⛰️')} ${escapeHtml(this.course.title)}</h3>
+                        </div>
+                        <button type="button" class="kst-close" data-kob-action="race-back-summit" aria-label="Back to Summit Trials">✕</button>
+                    </div>
+                    ${st.errorMsg ? `<div class="kst-error">${escapeHtml(st.errorMsg)}</div>` : ''}
+                    <div class="kob-race-code-banner">
+                        <span>Room Code: <strong>${escapeHtml(st.code)}</strong></span>
+                        <span>${players.length}/4 Racers</span>
+                    </div>
+                    <div class="kob-race-roster">${rosterHtml}</div>
+                    <div class="kob-race-lobby-actions">
+                        <button type="button" class="kst-btn kst-btn--secondary" data-kob-action="race-toggle-ready">${myReady ? '✅ Ready (Tap to Cancel)' : '✋ Ready Up'}</button>
+                        ${isHost
+                            ? '<button type="button" class="kst-btn kst-btn--primary" data-kob-action="race-start">▶ Start Race</button>'
+                            : '<span class="kob-race-wait-hint">Waiting for host to start countdown…</span>'}
+                    </div>
+                    <div class="kob-race-lobby-foot">
+                        <button type="button" class="kst-btn kst-btn--ghost" data-kob-action="race-leave">← Leave Room</button>
+                        <button type="button" class="kst-btn kst-btn--ghost" data-kob-action="race-back-summit">← Back to Summit Trials</button>
+                    </div>
+                </div>
+            `;
+            return;
+        }
+
+        this.modalEl.innerHTML = `
+            <div class="kob-race-lobby-card" role="document" data-kob-race-lobby="1">
+                <div class="kob-race-lobby-head">
+                    <div>
+                        <div class="kob-card__eyebrow">⛰️ SUMMIT TRIALS · CHOOSE MODE</div>
+                        <h3>${escapeHtml(this.course.icon || '⛰️')} ${escapeHtml(this.course.title)}</h3>
+                    </div>
+                    <button type="button" class="kst-close" data-kob-action="race-back-summit" aria-label="Back to Summit Trials">✕</button>
+                </div>
+                ${st.errorMsg ? `<div class="kst-error">${escapeHtml(st.errorMsg)}</div>` : ''}
+                <button type="button" class="kst-btn kst-btn--primary kob-race-solo-btn" data-kob-action="race-play-solo">▶ Play Solo Time-Attack</button>
+                <div class="kob-race-divider">🏁 LIVE 2–4P RACE</div>
+                <div class="kob-race-lobby-actions">
+                    <button type="button" class="kst-btn kst-btn--secondary" data-kob-action="race-host">🏠 Host Race</button>
+                    <button type="button" class="kst-btn kst-btn--secondary" data-kob-action="race-quick-match">⚡ Quick Match</button>
+                </div>
+                <div class="kob-race-join-row">
+                    <input type="text" class="kob-race-code-input" data-kob-race-code="1" maxlength="4" placeholder="CODE" autocomplete="off" aria-label="4-Letter Race Room Code" />
+                    <button type="button" class="kst-btn kst-btn--ghost" data-kob-action="race-join-code">Join 4-Letter Code</button>
+                </div>
+                <div class="kob-race-lobby-foot">
+                    <button type="button" class="kst-btn kst-btn--ghost" data-kob-action="race-back-summit">← Back to Summit Trials</button>
+                </div>
+            </div>
+        `;
+    },
+
+    renderRacePodiumModal() {
+        if (!this.modalEl || !this.course || !this.raceState) return;
+        const st = this.raceState;
+        const list = (Array.isArray(st.podium) && st.podium.length > 0) ? st.podium : (st.standings || []);
+        const isFinal = st.status === 'finished';
+        const rowsHtml = list.map((row) => {
+            const col = SUMMIT_RACE_COLORS[row.color] || SUMMIT_RACE_COLORS.gold;
+            const timeLabel = row.finished && row.finishMs
+                ? formatSpeedrunMs(row.finishMs)
+                : (row.dnf ? 'DNF' : 'Racing…');
+            const crownBadge = row.zeroFall ? ' 👑 Zero-Fall' : '';
+            return `
+                <div class="kob-podium-row ${row.actorKey === st.selfActorKey ? 'is-self' : ''}">
+                    <span class="kob-podium-place">${escapeHtml(formatRaceOrdinal(row.rank))}</span>
+                    <span class="kob-podium-name"><span class="kob-race-dot" style="background:${col.css}"></span> ${escapeHtml(row.displayName)}${crownBadge}</span>
+                    <span class="kob-podium-meta">${Number(row.falls || 0)}f · <strong>${escapeHtml(timeLabel)}</strong></span>
+                </div>
+            `;
+        }).join('');
+        const cheerRowHtml = SUMMIT_RACE_PRESET_CHEERS.slice(0, 6).map((ch) => (
+            `<button type="button" class="kob-race-cheer-pill" data-kob-action="race-send-cheer" data-kob-cheer="${escapeHtml(ch)}">${escapeHtml(ch)}</button>`
+        )).join('');
+
+        this.modalEl.hidden = false;
+        this.modalEl.innerHTML = `
+            <div class="kob-race-lobby-card kob-podium-card" role="document" data-kob-race-podium="1">
+                <div class="kob-race-lobby-head">
+                    <div>
+                        <div class="kob-card__eyebrow">🏁 ${isFinal ? 'FINISH PODIUM' : 'CROSSED FINISH · WAITING FOR RACERS'}</div>
+                        <h3>${escapeHtml(this.course.icon || '⛰️')} ${escapeHtml(this.course.title)}</h3>
+                    </div>
+                    <button type="button" class="kst-close" data-kob-action="race-back-summit" aria-label="Back to Summit Trials">✕</button>
+                </div>
+                <div class="kob-podium-list">${rowsHtml || '<div class="kst-empty">Computing final standings…</div>'}</div>
+                <div class="kob-podium-cheers">${cheerRowHtml}</div>
+                <div class="kob-race-lobby-actions">
+                    <button type="button" class="kst-btn kst-btn--primary" data-kob-action="race-rematch">🔁 Rematch</button>
+                    <button type="button" class="kst-btn kst-btn--ghost" data-kob-action="race-back-summit">← Back to Summit Trials</button>
+                </div>
+            </div>
+        `;
+    },
+
+    cleanupSummitRaceResources({ keepShowPing = false } = {}) {
+        const st = this.raceState;
+        if (!st) return;
+        if (st.pingTimer && typeof clearInterval === 'function') {
+            clearInterval(st.pingTimer);
+            st.pingTimer = null;
+        }
+        if (st.countdownTimer && typeof clearInterval === 'function') {
+            clearInterval(st.countdownTimer);
+            st.countdownTimer = null;
+        }
+        if (st.reconnectTimer && typeof clearTimeout === 'function') {
+            clearTimeout(st.reconnectTimer);
+            st.reconnectTimer = null;
+        }
+        if (st.ws) {
+            const oldWs = st.ws;
+            st.ws = null;
+            oldWs.onopen = null;
+            oldWs.onmessage = null;
+            oldWs.onclose = null;
+            oldWs.onerror = null;
+            try { oldWs.close(); } catch (_e) {}
+        }
+        st.connected = false;
+        st.reconnecting = false;
+        st.active = false;
+        st.code = null;
+        st.room = null;
+        st.standings = [];
+        st.podium = null;
+        if (!keepShowPing) st.showPingBadge = false;
+        for (const ak of Array.from(st.remoteRacers.keys())) {
+            this.removeRemoteRacer(ak);
+        }
+        st.remoteRacers.clear();
     }
 };
 

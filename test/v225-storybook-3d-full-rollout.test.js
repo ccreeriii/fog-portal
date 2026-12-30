@@ -23,7 +23,7 @@
  *      all 5 biomes mount storybookPolishHandle + storybookMaps cleanly in standard & eco modes,
  *      preserve Day 7 clear camera LOS & Day 1–30 reachability/colliders, and dispose cleanly
  * 3. Release Parity & Non-Negotiable Guardrails:
- *    - fog-portal-v225 SW precache parity, FAQ_ASSET_VERSION === '225', Synced · v225 byte-sync
+ *    - fog-portal-v226 SW precache parity, FAQ_ASSET_VERSION === '226', Synced · v226 byte-sync
  *    - Zero stale ?v=224 across SW, HTML entrypoints, and public/js/*.js ESM modules
  *    - Zero preserveDrawingBuffer: true in public/js/*.js
  *    - v189 CSS guardrail intact in ember-haven-3d.css
@@ -817,9 +817,9 @@ test('v225 — 2. Main Island, All 3 Summit Trials Courses & Dawnbreak 5 Biomes 
 });
 
 // =========================================================================
-// 3. PARITY & HYGIENE: fog-portal-v225, FAQ 225, NO preserveDrawingBuffer, 31 TABLES
+// 3. PARITY & HYGIENE: fog-portal-v226, FAQ 225, NO preserveDrawingBuffer, 31 TABLES
 // =========================================================================
-test('v225 — 3. SW fog-portal-v225 parity, FAQ 225 sync, zero stale ?v=224, zero preserveDrawingBuffer: true, v189 CSS & exact 31 tables', async () => {
+test('v225 — 3. SW fog-portal-v226 parity, FAQ 225 sync, zero stale ?v=224, zero preserveDrawingBuffer: true, v189 CSS & exact 31 tables', async () => {
     const sw = fs.readFileSync(path.join(ROOT, 'public', 'sw.js'), 'utf8');
     const indexHtml = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
     const playHtml = fs.readFileSync(path.join(ROOT, 'public', 'play.html'), 'utf8');
@@ -828,13 +828,13 @@ test('v225 — 3. SW fog-portal-v225 parity, FAQ 225 sync, zero stale ?v=224, ze
     const faqJs = fs.readFileSync(path.join(ROOT, 'public', 'faq', 'faq.js'), 'utf8');
     const ehCss = fs.readFileSync(path.join(ROOT, 'public', 'css', 'ember-haven-3d.css'), 'utf8');
 
-    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v225';"), 'SW must use fog-portal-v225');
+    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v226';"), 'SW must use fog-portal-v226');
     assert.equal(sw.includes('?v=224'), false, 'SW must contain zero stale ?v=224 entries');
-    assert.ok(sw.includes('/js/koinonia-visual-pbr.js?v=225'));
-    assert.ok(sw.includes('/js/koinonia-world-map.js?v=225'));
-    assert.ok(sw.includes('/js/koinonia-obby-core.js?v=225'));
-    assert.ok(sw.includes('/js/koinonia-summit-trials.js?v=225'));
-    assert.ok(sw.includes('/js/koinonia-dawnbreak-3d.js?v=225'));
+    assert.ok(sw.includes('/js/koinonia-visual-pbr.js?v=226'));
+    assert.ok(sw.includes('/js/koinonia-world-map.js?v=226'));
+    assert.ok(sw.includes('/js/koinonia-obby-core.js?v=226'));
+    assert.ok(sw.includes('/js/koinonia-summit-trials.js?v=226'));
+    assert.ok(sw.includes('/js/koinonia-dawnbreak-3d.js?v=226'));
 
     assert.equal(indexHtml.includes('?v=224'), false, 'index.html must contain zero stale ?v=224 refs');
     assert.equal(playHtml.includes('?v=224'), false, 'play.html must contain zero stale ?v=224 refs');
@@ -849,9 +849,9 @@ test('v225 — 3. SW fog-portal-v225 parity, FAQ 225 sync, zero stale ?v=224, ze
         assert.equal(/preserveDrawingBuffer\s*:\s*true/.test(codeOnly), false, `public/js/${f} must NOT set preserveDrawingBuffer: true`);
     }
 
-    assert.equal(FAQ_ASSET_VERSION, '225');
-    assert.ok(faqJs.includes('?v=225'));
-    assert.ok(faqHtml.includes('Synced · v225'));
+    assert.equal(FAQ_ASSET_VERSION, '226');
+    assert.ok(faqJs.includes('?v=226'));
+    assert.ok(faqHtml.includes('Synced · v226'));
     assert.equal(faqHtml, renderFaqPageHtml({ authenticated: false }), 'public/faq/index.html must stay byte-synced with renderFaqPageHtml()');
 
     // v189 CSS guardrail intact

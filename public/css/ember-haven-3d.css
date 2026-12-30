@@ -12508,3 +12508,232 @@ body.eh-body-locked {
     top: calc(max(12px, env(safe-area-inset-top, 12px)) + 56px);
     bottom: auto;
 }
+
+/* v226 — Summit Trials 2–4P Live Race Lobby, Countdown, HUD Strip, Cheers, Ping Chip & Finish Podium */
+.kob-ping-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    background: rgba(15, 23, 42, 0.9);
+    border: 1.5px solid #4ADE80;
+    color: #86EFAC;
+}
+.kob-ping-chip--good { border-color: #4ADE80; color: #86EFAC; }
+.kob-ping-chip--warn { border-color: #FBBF24; color: #FDE68A; }
+.kob-ping-chip--bad { border-color: #F87171; color: #FECACA; }
+.kob-ping-chip[hidden] { display: none !important; }
+.kob-race-strip {
+    position: fixed;
+    top: calc(max(10px, env(safe-area-inset-top, 10px)) + 48px);
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 36;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.92);
+    border: 1.5px solid rgba(251, 191, 36, 0.72);
+    color: #FEF3C7;
+    font-size: 12.5px;
+    font-weight: 800;
+    pointer-events: auto;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.36);
+}
+.kob-race-strip[hidden] { display: none !important; }
+.kob-race-cheers-btn {
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    background: rgba(255, 255, 255, 0.14);
+    color: #FFFFFF;
+    font-size: 11.5px;
+    font-weight: 800;
+    cursor: pointer;
+}
+.kob-race-cheer-tray {
+    position: fixed;
+    right: max(12px, env(safe-area-inset-right, 12px));
+    top: calc(max(12px, env(safe-area-inset-top, 12px)) + 92px);
+    z-index: 42;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    max-width: 260px;
+    padding: 8px;
+    border-radius: 14px;
+    background: rgba(15, 23, 42, 0.94);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    pointer-events: auto;
+}
+.kob-race-cheer-tray[hidden] { display: none !important; }
+.kob-race-cheer-chip {
+    padding: 5px 9px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    background: rgba(255, 255, 255, 0.14);
+    color: #FFFFFF;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.kob-race-reconnect {
+    position: fixed;
+    top: calc(max(10px, env(safe-area-inset-top, 10px)) + 86px);
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 45;
+    padding: 5px 14px;
+    border-radius: 999px;
+    background: rgba(180, 83, 9, 0.95);
+    color: #FFFBEB;
+    font-size: 12px;
+    font-weight: 800;
+    pointer-events: none;
+}
+.kob-race-reconnect[hidden] { display: none !important; }
+.kob-race-countdown {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 46;
+    font-size: 4.4rem;
+    font-weight: 900;
+    color: #FEF08A;
+    text-shadow: 0 6px 24px rgba(15, 23, 42, 0.72), 0 0 18px rgba(234, 88, 12, 0.75);
+    pointer-events: none;
+}
+.kob-race-countdown[hidden] { display: none !important; }
+.kob-race-lobby-card {
+    width: min(420px, 100%);
+    max-height: 88dvh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+    padding: 18px;
+    border-radius: 20px;
+    background: #FFFFFF;
+    color: #1C1917;
+    box-shadow: 0 22px 52px rgba(15, 23, 42, 0.42);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.kob-race-lobby-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+}
+.kob-race-lobby-head h3 {
+    margin: 2px 0 0;
+    font-size: 1.08rem;
+    color: #0F172A;
+}
+.kob-race-solo-btn {
+    width: 100%;
+}
+.kob-race-divider {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    color: #64748B;
+    padding-top: 6px;
+    border-top: 1px solid #E2E8F0;
+}
+.kob-race-lobby-actions,
+.kob-race-lobby-foot {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.kob-race-lobby-actions > button {
+    flex: 1 1 130px;
+}
+.kob-race-join-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+.kob-race-code-input {
+    width: 104px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1.5px solid #CBD5E1;
+    font-size: 14px;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    text-align: center;
+    color: #0F172A;
+    background: #FFFFFF;
+}
+.kob-race-code-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: #FFF7ED;
+    border: 1px solid #FDBA74;
+    font-size: 14px;
+}
+.kob-race-roster,
+.kob-podium-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.kob-race-player,
+.kob-podium-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    font-size: 13px;
+}
+.kob-podium-row.is-self {
+    background: #FFF7ED;
+    border-color: #FDBA74;
+}
+.kob-race-dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 999px;
+    vertical-align: middle;
+}
+.kob-race-wait-hint {
+    font-size: 12px;
+    font-weight: 700;
+    color: #64748B;
+    align-self: center;
+}
+.kob-podium-cheers {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.kob-race-cheer-pill {
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid #CBD5E1;
+    background: #F8FAFC;
+    color: #0F172A;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+}
