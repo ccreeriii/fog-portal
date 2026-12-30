@@ -16,8 +16,8 @@
      100% delegated data-kst-* listeners, strict escapeHtml(), zero WebGL leaks.
    ========================================================================== */
 
-import { KoinoniaObbyEngine, formatSpeedrunMs } from './koinonia-obby-core.js?v=224';
-import { createMainMapCameraRig, resolveActivePlayerAvatarConfig, resolveActivePlayerDisplayName } from './koinonia-main-map-rig.js?v=224';
+import { KoinoniaObbyEngine, formatSpeedrunMs } from './koinonia-obby-core.js?v=225';
+import { createMainMapCameraRig, resolveActivePlayerAvatarConfig, resolveActivePlayerDisplayName } from './koinonia-main-map-rig.js?v=225';
 
 const OVERLAY_ID = 'koinoniaSummitTrialsOverlay';
 
@@ -42,6 +42,7 @@ export const SUMMIT_TRIALS_COURSES = Object.freeze([
     {
         slug: 'harbor-crane-gauntlet',
         summitFormat: 'sail-regatta',
+        visualTheme: 'storybook-regatta',
         title: 'Harbor Wave Regatta',
         icon: '⛵',
         shortTag: 'Playable Sailboat · 6 Buoy Gates & Live Ocean',
@@ -58,6 +59,7 @@ export const SUMMIT_TRIALS_COURSES = Object.freeze([
     {
         slug: 'starlight-spire-climb',
         summitFormat: 'courtyard-explorer',
+        visualTheme: 'storybook-courtyard',
         title: 'Starlight Courtyard',
         icon: '🏮',
         shortTag: 'Open-Map Plaza · Light 3 Sky Lanterns Any Order',
@@ -791,13 +793,14 @@ export const KoinoniaSummitTrials = {
         const courseCardsHtml = SUMMIT_TRIALS_COURSES.map((c) => {
             const selected = c.slug === this.state.selectedCourse;
             const isFeatured = c.slug === this.state.featuredCourseSlug;
-            const isStorybook = c.visualTheme === 'storybook-prototype';
+            const isStorybookPreview = c.visualTheme === 'storybook-prototype';
+            const isStorybookFull = c.visualTheme === 'storybook-regatta' || c.visualTheme === 'storybook-courtyard';
             return `
                 <button type="button" class="kst-course-card ${selected ? 'is-selected' : ''}" data-kst-course="${escapeHtml(c.slug)}">
                     <div class="kst-course-card__top">
                         <span>${escapeHtml(c.icon)} <strong>${escapeHtml(c.title)}</strong></span>
                         <span class="kst-course-card__badges">
-                            ${isStorybook ? '<span class="kst-storybook-badge">✨ Storybook 3D Preview</span>' : ''}
+                            ${isStorybookPreview ? '<span class="kst-storybook-badge">✨ Storybook 3D Preview</span>' : (isStorybookFull ? '<span class="kst-storybook-badge">✨ Storybook 3D</span>' : '')}
                             ${isFeatured ? '<span class="kst-featured-tag">Today’s Featured</span>' : ''}
                         </span>
                     </div>

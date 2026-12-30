@@ -24,7 +24,7 @@
  *    - Leaves harbor-crane-gauntlet (Course #2) & starlight-spire-climb (Course #3) untouched
  *      (storybookHandle === null)
  * 3. Release parity & non-negotiable guardrails:
- *    - fog-portal-v224 SW precache parity, FAQ_ASSET_VERSION = '223', Synced · v224 FAQ parity
+ *    - fog-portal-v225 SW precache parity, FAQ_ASSET_VERSION = '223', Synced · v225 FAQ parity
  *    - Zero stale ?v=218 references across SW, HTML entrypoints, and ESM modules
  *    - v189 CSS guardrail intact in ember-haven-3d.css
  *    - Exact 31 koinonia_* SQLite tables under PRAGMA foreign_keys = ON
@@ -613,14 +613,14 @@ test('v219 — 2. Sky Ridge Run mounts storybookHandle with zero extra obby impo
 
     const { KoinoniaObbyEngine, buildSummitObbyCourseDef, SUMMIT_TRIALS_COURSES, SUMMIT_TIERS, KoinoniaSummitTrials, rendererLog } = loadObbySummitInVm({ attachVisualPBR: true });
 
-    // Course metadata check: ONLY sky-ridge-run has visualTheme === 'storybook-prototype'
+    // Course metadata check: sky-ridge-run keeps storybook-prototype; Courses #2-#3 rolled out in v225
     const skyCourse = SUMMIT_TRIALS_COURSES.find((c) => c.slug === 'sky-ridge-run');
     const harborCourse = SUMMIT_TRIALS_COURSES.find((c) => c.slug === 'harbor-crane-gauntlet');
     const starCourse = SUMMIT_TRIALS_COURSES.find((c) => c.slug === 'starlight-spire-climb');
     assert.equal(skyCourse.visualTheme, 'storybook-prototype');
     assert.equal(skyCourse.summitFormat, 'alpine-zigzag');
-    assert.equal(harborCourse.visualTheme, undefined);
-    assert.equal(starCourse.visualTheme, undefined);
+    assert.equal(harborCourse.visualTheme, 'storybook-regatta');
+    assert.equal(starCourse.visualTheme, 'storybook-courtyard');
 
     // Course card renders subtle Storybook 3D Preview badge on Sky Ridge Run only
     KoinoniaSummitTrials.open({});
@@ -664,15 +664,17 @@ test('v219 — 2. Sky Ridge Run mounts storybookHandle with zero extra obby impo
         assert.equal(rendererLog.disposed, prevDisposed + 1);
     }
 
-    // Verify Courses #2 (harbor-crane-gauntlet) and #3 (starlight-spire-climb) remain completely untouched!
-    for (const slug of ['harbor-crane-gauntlet', 'starlight-spire-climb']) {
+    // Verify Courses #2 (harbor-crane-gauntlet) and #3 (starlight-spire-climb) mount full v225 Storybook 3D presets cleanly!
+    for (const [slug, expectedTheme] of [['harbor-crane-gauntlet', 'storybook-regatta'], ['starlight-spire-climb', 'storybook-courtyard']]) {
         const def = buildSummitObbyCourseDef(slug, 'casual');
-        assert.equal(def.visualTheme, null);
+        assert.equal(def.visualTheme, expectedTheme);
         assert.equal(KoinoniaObbyEngine.open(def, { skipBriefing: true }), true);
-        assert.equal(KoinoniaObbyEngine.storybookHandle, null, `${slug} must NOT mount storybookHandle`);
+        assert.ok(KoinoniaObbyEngine.storybookHandle, `${slug} must mount v225 Storybook handle`);
+        assert.equal(KoinoniaObbyEngine.storybookHandle.version, 225);
         for (let tick = 0; tick < 60; tick += 1) KoinoniaObbyEngine.stepSimulation(1 / 60);
         assert.equal(KoinoniaObbyEngine.runState.fallsCount, 0);
         KoinoniaObbyEngine.dispose();
+        assert.equal(KoinoniaObbyEngine.storybookHandle, null);
     }
 
     // Verify zero-crash headless fallback when window.KoinoniaVisualPBR is NOT attached
@@ -686,9 +688,9 @@ test('v219 — 2. Sky Ridge Run mounts storybookHandle with zero extra obby impo
 });
 
 // =========================================================================
-// 3. PARITY: fog-portal-v224, FAQ v219, ZERO STALE ?v=218, CSS & 31 TABLES
+// 3. PARITY: fog-portal-v225, FAQ v219, ZERO STALE ?v=218, CSS & 31 TABLES
 // =========================================================================
-test('v219 — 3. SW fog-portal-v224 parity, FAQ v219 sync, zero stale ?v=218 ESM refs, v189 CSS rule & exact 31 koinonia_* tables', async () => {
+test('v219 — 3. SW fog-portal-v225 parity, FAQ v219 sync, zero stale ?v=218 ESM refs, v189 CSS rule & exact 31 koinonia_* tables', async () => {
     const sw = fs.readFileSync(path.join(ROOT, 'public', 'sw.js'), 'utf8');
     const indexHtml = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
     const playHtml = fs.readFileSync(path.join(ROOT, 'public', 'play.html'), 'utf8');
@@ -696,11 +698,11 @@ test('v219 — 3. SW fog-portal-v224 parity, FAQ v219 sync, zero stale ?v=218 ES
     const faqJs = fs.readFileSync(path.join(ROOT, 'public', 'faq', 'faq.js'), 'utf8');
     const ehCss = fs.readFileSync(path.join(ROOT, 'public', 'css', 'ember-haven-3d.css'), 'utf8');
 
-    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v224';"), 'SW must use fog-portal-v224');
+    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v225';"), 'SW must use fog-portal-v225');
     assert.equal(sw.includes('?v=218'), false, 'SW must contain zero stale ?v=218 entries');
-    assert.ok(sw.includes('/js/koinonia-visual-pbr.js?v=224'));
-    assert.ok(sw.includes('/js/koinonia-obby-core.js?v=224'));
-    assert.ok(sw.includes('/js/koinonia-summit-trials.js?v=224'));
+    assert.ok(sw.includes('/js/koinonia-visual-pbr.js?v=225'));
+    assert.ok(sw.includes('/js/koinonia-obby-core.js?v=225'));
+    assert.ok(sw.includes('/js/koinonia-summit-trials.js?v=225'));
     assert.equal(indexHtml.includes('?v=218'), false, 'index.html must contain zero stale ?v=218 refs');
     assert.equal(playHtml.includes('?v=218'), false, 'play.html must contain zero stale ?v=218 refs');
 
@@ -711,9 +713,9 @@ test('v219 — 3. SW fog-portal-v224 parity, FAQ v219 sync, zero stale ?v=218 ES
         assert.equal(src.includes('?v=218'), false, `public/js/${f} must not contain stale ?v=218`);
     }
 
-    assert.equal(FAQ_ASSET_VERSION, '224');
-    assert.ok(faqJs.includes('?v=224'));
-    assert.ok(faqHtml.includes('Synced · v224'));
+    assert.equal(FAQ_ASSET_VERSION, '225');
+    assert.ok(faqJs.includes('?v=225'));
+    assert.ok(faqHtml.includes('Synced · v225'));
     assert.equal(faqHtml, renderFaqPageHtml({ authenticated: false }), 'public/faq/index.html must stay byte-synced with renderFaqPageHtml()');
 
     // v189 CSS guardrail intact

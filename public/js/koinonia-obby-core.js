@@ -21,8 +21,8 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=224';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, getManilaTimeOfDayPalette, buildMainMapScenicBase, createLiveRoomSync } from './koinonia-main-map-rig.js?v=224';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=225';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, getManilaTimeOfDayPalette, buildMainMapScenicBase, createLiveRoomSync } from './koinonia-main-map-rig.js?v=225';
 
 function safeSampleOceanWaveHeight(x = 0, z = 0, elapsed = 0, opts = null) {
     if (typeof window !== 'undefined' && window.KoinoniaScenicHorizon && typeof window.KoinoniaScenicHorizon.sampleOceanWaveHeight === 'function') {
@@ -575,27 +575,33 @@ export const KoinoniaObbyEngine = {
             : (typeof window !== 'undefined' && window.KoinoniaMainMapRig && window.KoinoniaMainMapRig.getManilaTimeOfDayPalette);
         const rtSky = (isLiveBrowser && typeof _getRtSky === 'function') ? _getRtSky() : null;
         this._rtSkyIsNight = Boolean(rtSky && rtSky.isNight);
-        const isStorybookPrototype = Boolean(this.course && this.course.visualTheme === 'storybook-prototype');
+        const visualTheme = String((this.course && this.course.visualTheme) || '');
+        const isStorybookPrototype = visualTheme === 'storybook-prototype';
+        const isStorybookCourse = isStorybookPrototype || visualTheme === 'storybook-regatta' || visualTheme === 'storybook-courtyard';
         const skyBgVal = (isStorybookPrototype && !this._rtSkyIsNight)
             ? '#55B9F0'
-            : (rtSky ? rtSky.skyTop : (act.skyTop || '#0EA5E9'));
+            : (visualTheme === 'storybook-regatta' && !this._rtSkyIsNight
+                ? '#38BDF8'
+                : (rtSky ? rtSky.skyTop : (act.skyTop || '#0EA5E9')));
         const fogHexVal = (isStorybookPrototype && !this._rtSkyIsNight)
             ? '#FDEFD4'
-            : (rtSky ? rtSky.fogHex : (act.fogColor || '#BAE6FD'));
-        const fogDensVal = (isStorybookPrototype && !this._rtSkyIsNight)
-            ? 0.0026
+            : (visualTheme === 'storybook-regatta' && !this._rtSkyIsNight
+                ? '#E0F7FF'
+                : (rtSky ? rtSky.fogHex : (act.fogColor || '#BAE6FD')));
+        const fogDensVal = (isStorybookCourse && !this._rtSkyIsNight)
+            ? (visualTheme === 'storybook-courtyard' ? 0.0032 : 0.0026)
             : (rtSky ? rtSky.fogDensity : (Number(act.fogDensity) || 0.0045));
         scene.background = new THREE.Color(skyBgVal);
         scene.fog = new THREE.FogExp2(fogHexVal, fogDensVal);
 
-        const hemi = isStorybookPrototype && !this._rtSkyIsNight
-            ? new THREE.HemisphereLight('#FFF7E6', '#4EA45C', 1.22)
+        const hemi = isStorybookCourse && !this._rtSkyIsNight
+            ? new THREE.HemisphereLight(visualTheme === 'storybook-courtyard' ? '#FFF1D6' : '#FFF7E6', '#4EA45C', visualTheme === 'storybook-courtyard' ? 1.18 : 1.22)
             : new THREE.HemisphereLight(rtSky ? rtSky.hemiSky : (act.sunHex || '#FEF3C7'), rtSky ? rtSky.hemiGround : (act.fogColor || '#2C3448'), rtSky ? rtSky.hemiIntensity : 1.15);
         scene.add(hemi);
-        const sun = isStorybookPrototype && !this._rtSkyIsNight
-            ? new THREE.DirectionalLight('#FFF4D1', 1.72)
+        const sun = isStorybookCourse && !this._rtSkyIsNight
+            ? new THREE.DirectionalLight('#FFF4D1', visualTheme === 'storybook-courtyard' ? 1.6 : 1.72)
             : new THREE.DirectionalLight(rtSky ? rtSky.sunHex : (act.sunHex || '#FFFBEB'), rtSky ? rtSky.sunIntensity : 1.45);
-        const sPos = (isStorybookPrototype && !this._rtSkyIsNight)
+        const sPos = (isStorybookCourse && !this._rtSkyIsNight)
             ? [24, 38, 22]
             : ((rtSky && Array.isArray(rtSky.sunPosition)) ? rtSky.sunPosition : [18, 32, 16]);
         sun.position.set(sPos[0], sPos[1], sPos[2]);
@@ -609,9 +615,9 @@ export const KoinoniaObbyEngine = {
         const summitFormat = String(act.summitFormat || (this.course && this.course.summitFormat) || '');
 
         this.storybookHandle = null;
-        if (isStorybookPrototype) {
+        if (isStorybookCourse) {
             const pbrApi = (typeof window !== 'undefined' && window.KoinoniaVisualPBR) ? window.KoinoniaVisualPBR : null;
-            if (pbrApi && typeof pbrApi.buildStorybookIslandPrototype === 'function') {
+            if (isStorybookPrototype && pbrApi && typeof pbrApi.buildStorybookIslandPrototype === 'function') {
                 try {
                     this.storybookHandle = pbrApi.buildStorybookIslandPrototype(THREE, {
                         ecoGraphics: isEco,
@@ -622,6 +628,62 @@ export const KoinoniaObbyEngine = {
                     if (this.storybookHandle && this.storybookHandle.group) {
                         scene.add(this.storybookHandle.group);
                     }
+                } catch (_err) {
+                    this.storybookHandle = null;
+                }
+            } else if ((visualTheme === 'storybook-regatta' || visualTheme === 'storybook-courtyard')
+                && pbrApi && typeof pbrApi.applyStorybookIslandAtmosphereAndTrim === 'function') {
+                try {
+                    const sbOpts = visualTheme === 'storybook-regatta'
+                        ? {
+                            preset: 'summit_regatta',
+                            graphicsMode: isEco ? 'eco' : 'standard',
+                            isRestMode: this._rtSkyIsNight,
+                            timePhase: rtSky ? rtSky.phase : (this._rtSkyIsNight ? 'night' : 'day'),
+                            islandRadius: 38,
+                            baseY: -0.45,
+                            includeTerrainTrim: false,
+                            includeStringLights: false,
+                            includeWaterfall: false,
+                            includeSailboat: true,
+                            includeIslets: true,
+                            sailboatPos: { x: -24, y: 0.38, z: -18, rotY: 0.52, scale: 1.3 },
+                            shadowPositions: [
+                                { x: 9.5, y: 0.52, z: -6.0, rx: 3.0, rz: 3.8 },
+                                { x: 0, y: 0.82, z: -108.0, rx: 4.6, rz: 4.0 }
+                            ],
+                            seed: 22520 + idx
+                        }
+                        : {
+                            preset: 'summit_courtyard',
+                            graphicsMode: isEco ? 'eco' : 'standard',
+                            isRestMode: this._rtSkyIsNight,
+                            timePhase: rtSky ? rtSky.phase : (this._rtSkyIsNight ? 'night' : 'sunset'),
+                            islandRadius: 28,
+                            baseY: -2.2,
+                            centerY: 0.52,
+                            terrainTrimX: 0,
+                            terrainTrimY: -2.2,
+                            terrainTrimZ: -16,
+                            includeTerrainTrim: true,
+                            includeStringLights: true,
+                            stringLightOrigin: { x: 0, y: 0.52, z: 0 },
+                            stringLightRadius: 7.4,
+                            stringLightHeight: 3.8,
+                            includeWaterfall: true,
+                            waterfallPos: { x: -34, y: 2.0, z: -32, yaw: 0.72, height: 10.5, width: 3.4 },
+                            includeSailboat: false,
+                            includeIslets: true,
+                            shadowPositions: [
+                                { x: 0, y: 0.52, z: -4.2, rx: 3.2, rz: 3.2 },
+                                { x: -22.5, y: 2.66, z: -10.5, rx: 3.4, rz: 3.4 },
+                                { x: 22.5, y: 3.26, z: -10.5, rx: 3.4, rz: 3.4 },
+                                { x: 0, y: 4.06, z: -26.2, rx: 3.6, rz: 3.4 },
+                                { x: 0, y: 7.52, z: -45.4, rx: 3.8, rz: 3.8 }
+                            ],
+                            seed: 22530 + idx
+                        };
+                    this.storybookHandle = pbrApi.applyStorybookIslandAtmosphereAndTrim(THREE, scene, sbOpts);
                 } catch (_err) {
                     this.storybookHandle = null;
                 }
@@ -842,9 +904,9 @@ export const KoinoniaObbyEngine = {
                 const w = Number(def.w) || 3.4;
                 const h = Number(def.h) || 0.7;
                 const d = Number(def.d) || 3.4;
-                const sbMaps = (isStorybookPrototype && this.storybookHandle && this.storybookHandle.handles && this.storybookHandle.handles.surfaceMaps) || null;
+                const sbMaps = (isStorybookCourse && this.storybookHandle && this.storybookHandle.handles && this.storybookHandle.handles.surfaceMaps) || null;
                 let matOpts;
-                if (isStorybookPrototype) {
+                if (isStorybookCourse) {
                     const isLandmarkPad = def.id === 'start' || def.id === 'goal_pad' || String(def.id || '').startsWith('cp');
                     if (def.type === 'moving') {
                         matOpts = {
@@ -900,7 +962,7 @@ export const KoinoniaObbyEngine = {
                 const mat = new THREE.MeshStandardMaterial(matOpts);
                 const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
                 mesh.position.set(def.x, def.y, def.z);
-                if (isStorybookPrototype) {
+                if (isStorybookCourse) {
                     mesh.userData.storybookStyled = true;
                     if (def.type === 'solid') {
                         const isSpecialPad = def.id === 'start' || def.id === 'goal_pad' || String(def.id || '').startsWith('cp');
@@ -2385,7 +2447,12 @@ export const KoinoniaObbyEngine = {
             this.horizonHandle.update(this.world ? this.world.simTime : 0, Boolean(this._rtSkyIsNight));
         }
         if (this.storybookHandle && typeof this.storybookHandle.update === 'function') {
-            this.storybookHandle.update(this.world ? this.world.simTime : 0, dt);
+            const simT = this.world ? this.world.simTime : 0;
+            if (Number(this.storybookHandle.version) >= 225) {
+                this.storybookHandle.update(dt, simT);
+            } else {
+                this.storybookHandle.update(simT, dt);
+            }
         }
         if (this.liveRoomSync) {
             this.liveRoomSync.syncPeerMeshes(dt);

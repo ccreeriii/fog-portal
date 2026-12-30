@@ -625,17 +625,26 @@ function buildWoodenFootbridge(startVec, endVec, width = 1.65, timberMap = null)
 // ============================================================================
 // Expanded Open-Map 3D Archipelago Base World Builder (v183 — ~1.48x Spacious Layout)
 // ============================================================================
-export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHorizon = false, ecoGraphics = false }) {
+export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHorizon = false, ecoGraphics = false, isRestMode = false, timePhase = null }) {
     const rand = typeof rng === 'function' ? rng : seededRng(167001);
     const dummy = new THREE.Object3D();
     const S = WORLD_LAYOUT_SPREAD;
 
     // v213: Crisp procedural PBR surface maps (meadow terrain, cobblestone courtyard/pathways, wooden pier planks)
     // Attached directly to persistent islandGroup materials so disposeObjectTree() frees 100% of VRAM on exit.
-    const surfacePbr = (typeof window !== 'undefined' && window.KoinoniaVisualPBR && typeof window.KoinoniaVisualPBR.createWorldSurfacePBRMaps === 'function')
-        ? window.KoinoniaVisualPBR.createWorldSurfacePBRMaps(THREE, { seed: 213001, ecoGraphics: Boolean(ecoGraphics) })
+    const _visualPbr = (typeof window !== 'undefined' && window.KoinoniaVisualPBR) ? window.KoinoniaVisualPBR : null;
+    const surfacePbr = (_visualPbr && typeof _visualPbr.createWorldSurfacePBRMaps === 'function')
+        ? _visualPbr.createWorldSurfacePBRMaps(THREE, { seed: 213001, ecoGraphics: Boolean(ecoGraphics) })
         : null;
-    const terrainMap = surfacePbr && surfacePbr.terrainMap ? surfacePbr.terrainMap : null;
+    // v225: Storybook 3D sunlit surface maps (warm golden sand, sunlit grass plateau, flowing turquoise stream)
+    const storybookMaps = (_visualPbr && typeof _visualPbr.createStorybookSurfaceMaps === 'function')
+        ? _visualPbr.createStorybookSurfaceMaps(THREE, { graphicsMode: ecoGraphics ? 'eco' : 'standard', seed: 225001 })
+        : null;
+    const terrainMap = (storybookMaps && storybookMaps.sunlitGrassMap)
+        ? storybookMaps.sunlitGrassMap
+        : (surfacePbr && surfacePbr.terrainMap ? surfacePbr.terrainMap : null);
+    const sandMap = storybookMaps && storybookMaps.warmSandMap ? storybookMaps.warmSandMap : null;
+    const streamFoamMap = storybookMaps && storybookMaps.streamWaterMap ? storybookMaps.streamWaterMap : null;
     const cobblestoneMap = surfacePbr && surfacePbr.cobblestoneMap ? surfacePbr.cobblestoneMap : null;
     const timberMap = surfacePbr && surfacePbr.timberMap ? surfacePbr.timberMap : null;
 
@@ -685,23 +694,25 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
     rockBase.receiveShadow = true;
     islandGroup.add(rockBase);
 
-    // Coastal sandy shoreline rim
+    // Coastal sandy shoreline rim (v225 Storybook sunlit golden sand)
     const shoreGeo = new THREE.CylinderGeometry(25.2, 24.4, 0.72, 40);
-    const shoreMat = new THREE.MeshStandardMaterial({
-        color: 0xd9c29c,
-        roughness: 0.9,
-        flatShading: true
-    });
+    const shoreMatOpts = {
+        color: sandMap ? 0xFFF7E6 : 0xEAD2A2,
+        roughness: 0.88,
+        flatShading: !sandMap
+    };
+    if (sandMap) shoreMatOpts.map = sandMap;
+    const shoreMat = new THREE.MeshStandardMaterial(shoreMatOpts);
     const shoreRim = new THREE.Mesh(shoreGeo, shoreMat);
     shoreRim.position.y = -0.14;
     shoreRim.receiveShadow = true;
     islandGroup.add(shoreRim);
 
-    // Warm emerald-meadow main island cap
+    // Warm emerald-meadow main island cap (v225 sunlit Storybook grass)
     const capGeo = new THREE.CylinderGeometry(24.35, 23.8, 0.96, 40);
     const capMatOpts = {
-        color: terrainMap ? 0xdff5df : 0x4c8d56,
-        roughness: 0.86,
+        color: terrainMap ? 0xF2FDEE : 0x52B862,
+        roughness: 0.84,
         flatShading: !terrainMap
     };
     if (terrainMap) capMatOpts.map = terrainMap;
@@ -809,24 +820,28 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
     const streamCurve = new THREE.CatmullRomCurve3(streamPoints);
     const streamGeo = new THREE.TubeGeometry(streamCurve, 32, 0.56, 6, false);
     streamGeo.scale(1, 0.2, 1);
-    const streamMat = new THREE.MeshStandardMaterial({
-        color: 0x38bdf8,
+    const streamMatOpts = {
+        color: streamFoamMap ? 0xFFFFFF : 0x38bdf8,
         emissive: 0x0ea5e9,
         emissiveIntensity: 0.56,
         roughness: 0.16,
         metalness: 0.22
-    });
+    };
+    if (streamFoamMap) streamMatOpts.map = streamFoamMap;
+    const streamMat = new THREE.MeshStandardMaterial(streamMatOpts);
     const streamMesh = new THREE.Mesh(streamGeo, streamMat);
     streamMesh.position.y = 0.44;
     islandGroup.add(streamMesh);
 
     const fallGeo = new THREE.CylinderGeometry(0.4, 0.72, 4.9, 7, 1, true);
-    const fallMat = new THREE.MeshBasicMaterial({
-        color: 0x7dd3fc,
+    const fallMatOpts = {
+        color: streamFoamMap ? 0xE0F7FF : 0x7dd3fc,
         transparent: true,
-        opacity: 0.62,
+        opacity: 0.72,
         side: THREE.DoubleSide
-    });
+    };
+    if (streamFoamMap) fallMatOpts.map = streamFoamMap;
+    const fallMat = new THREE.MeshBasicMaterial(fallMatOpts);
     const waterfall = new THREE.Mesh(fallGeo, fallMat);
     waterfall.position.set(10.3, -1.9, 22.4);
     islandGroup.add(waterfall);
@@ -1369,12 +1384,37 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
     const landmarkMountGroup = new THREE.Group();
     islandGroup.add(lushnessMountGroup, landmarkMountGroup);
 
+    // 11. v225 Storybook 3D Atmosphere & Trim (coastal cliff skirt, beach rim, plaza catenary string lights,
+    //     soft radial contact shadow discs, animated waterfall cascade, bobbing harbor sailboat & outer palm islets)
+    let storybookTrim = null;
+    if (_visualPbr && typeof _visualPbr.applyStorybookIslandAtmosphereAndTrim === 'function') {
+        try {
+            storybookTrim = _visualPbr.applyStorybookIslandAtmosphereAndTrim(THREE, islandGroup, {
+                preset: 'main_island',
+                graphicsMode: ecoGraphics ? 'eco' : 'standard',
+                isRestMode: Boolean(isRestMode),
+                timePhase: timePhase || (isRestMode ? 'night' : 'day'),
+                islandRadius: 24.35,
+                baseY: -0.14,
+                centerY: 0.85,
+                stringLightRadius: 6.15,
+                waterfallPos: { x: 10.3, y: 0.44, z: 22.4, yaw: 0.42, height: 4.9, width: 1.85 },
+                sailboatPos: { x: -24.8, y: -0.35, z: 20.5, rotY: 0.65, scale: 1.05 },
+                seed: 225001
+            });
+        } catch (_err) {
+            storybookTrim = null;
+        }
+    }
+
     const worldCtx = {
         scene,
         islandGroup,
         waterPlane,
         waterRings,
         waterfall,
+        storybookMaps,
+        storybookTrim,
         pineCrowns,
         pineCoords,
         palmFrondsInst,
@@ -1406,6 +1446,14 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
             customFinials: []
         },
         dispose() {
+            if (this.storybookTrim && typeof this.storybookTrim.dispose === 'function') {
+                try { this.storybookTrim.dispose(); } catch (_e) {}
+                this.storybookTrim = null;
+            }
+            if (this.storybookMaps && typeof this.storybookMaps.dispose === 'function') {
+                try { this.storybookMaps.dispose(); } catch (_e) {}
+                this.storybookMaps = null;
+            }
             for (let si = 0; si < filipinoStarLanterns.length; si += 1) {
                 if (filipinoStarLanterns[si] && typeof filipinoStarLanterns[si].dispose === 'function') {
                     try { filipinoStarLanterns[si].dispose(); } catch (_e) {}
@@ -2861,6 +2909,21 @@ export function updateArchipelagoWorld(worldCtx, dt, t, activePlaceSlug = null) 
             const f = anim.customFinials[i];
             f.mesh.rotation.y += dt * 1.35;
             f.mesh.position.y = f.baseY + Math.sin(t * 2.2 + f.phase) * 0.18;
+        }
+    }
+
+    // v225: Animate Storybook 3D island trim (waterfall cascade, sailboat bob, string-light glow, shoreline foam)
+    if (worldCtx.storybookTrim && typeof worldCtx.storybookTrim.update === 'function') {
+        worldCtx.storybookTrim.update(dt, t);
+    }
+    if (worldCtx.storybookMaps && worldCtx.storybookMaps.streamWaterMap && worldCtx.storybookMaps.streamWaterMap.offset) {
+        worldCtx.storybookMaps.streamWaterMap.offset.y = (t * 0.65) % 1;
+    }
+    if (Array.isArray(worldCtx.filipinoStarLanterns)) {
+        for (let si = 0; si < worldCtx.filipinoStarLanterns.length; si += 1) {
+            if (worldCtx.filipinoStarLanterns[si] && typeof worldCtx.filipinoStarLanterns[si].update === 'function') {
+                worldCtx.filipinoStarLanterns[si].update(t);
+            }
         }
     }
 

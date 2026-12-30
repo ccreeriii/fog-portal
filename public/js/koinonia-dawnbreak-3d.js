@@ -29,9 +29,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=224';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=224';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading, getManilaTimeOfDayPalette, createLiveRoomSync } from './koinonia-main-map-rig.js?v=224';
+import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=225';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=225';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading, getManilaTimeOfDayPalette, createLiveRoomSync } from './koinonia-main-map-rig.js?v=225';
 import {
     createProceduralPBRTextureSet,
     applyHighContrastCitadelLighting,
@@ -60,8 +60,10 @@ import {
     buildCoralStoneArchway,
     buildLagoonBellSanctuaryLandmark,
     createSoaringBirdFlock,
-    createFriendlyIslandDogs
-} from './koinonia-visual-pbr.js?v=224';
+    createFriendlyIslandDogs,
+    createStorybookSurfaceMaps,
+    applyStorybookIslandAtmosphereAndTrim
+} from './koinonia-visual-pbr.js?v=225';
 
 function _getPbrApi() {
     const winPbr = (typeof window !== 'undefined' && window.KoinoniaVisualPBR) ? window.KoinoniaVisualPBR : null;
@@ -93,7 +95,9 @@ function _getPbrApi() {
         buildCoralStoneArchway: typeof buildCoralStoneArchway === 'function' ? buildCoralStoneArchway : (winPbr && winPbr.buildCoralStoneArchway),
         buildLagoonBellSanctuaryLandmark: typeof buildLagoonBellSanctuaryLandmark === 'function' ? buildLagoonBellSanctuaryLandmark : (winPbr && winPbr.buildLagoonBellSanctuaryLandmark),
         createSoaringBirdFlock: typeof createSoaringBirdFlock === 'function' ? createSoaringBirdFlock : (winPbr && winPbr.createSoaringBirdFlock),
-        createFriendlyIslandDogs: typeof createFriendlyIslandDogs === 'function' ? createFriendlyIslandDogs : (winPbr && winPbr.createFriendlyIslandDogs)
+        createFriendlyIslandDogs: typeof createFriendlyIslandDogs === 'function' ? createFriendlyIslandDogs : (winPbr && winPbr.createFriendlyIslandDogs),
+        createStorybookSurfaceMaps: typeof createStorybookSurfaceMaps === 'function' ? createStorybookSurfaceMaps : (winPbr && winPbr.createStorybookSurfaceMaps),
+        applyStorybookIslandAtmosphereAndTrim: typeof applyStorybookIslandAtmosphereAndTrim === 'function' ? applyStorybookIslandAtmosphereAndTrim : (winPbr && winPbr.applyStorybookIslandAtmosphereAndTrim)
     };
 }
 
@@ -1909,8 +1913,10 @@ export class DawnbreakMissionEngine {
         this.windBoostRings = [];
         this.sluiceGateSwitch = null;
 
-        // v211–v216 Procedural PBR, Citadel, Lighthouse, Bell-Sanctuary, Sunspire & 30 Interactive Build Projects handles
+        // v211–v225 Procedural PBR, Storybook 3D Coastal Polish, Citadel, Lighthouse, Bell-Sanctuary, Sunspire & 30 Interactive Build Projects handles
         this.pbrTextureSet = null;
+        this.storybookMaps = null;
+        this.storybookPolishHandle = null;
         this.citadelLightingHandle = null;
         this.citadelSkylineGroup = null;
         this.torchClusterHandle = null;
@@ -2796,7 +2802,7 @@ export class DawnbreakMissionEngine {
             } catch (_err) { this.horizonHandle = null; }
         }
 
-        // 1b. v211 Procedural PBR Texture Set & High-Contrast Citadel Atmosphere
+        // 1b. v211 Procedural PBR Texture Set & v225 Storybook 3D Surface Polish
         const pbrApi = _getPbrApi();
         if (typeof pbrApi.createProceduralPBRTextureSet === 'function') {
             try {
@@ -2806,6 +2812,29 @@ export class DawnbreakMissionEngine {
                 });
             } catch (_e) {
                 this.pbrTextureSet = null;
+            }
+        }
+        if (typeof pbrApi.createStorybookSurfaceMaps === 'function') {
+            try {
+                this.storybookMaps = pbrApi.createStorybookSurfaceMaps(T, {
+                    graphicsMode: this.graphicsMode,
+                    seed: 225300 + this.layout.day
+                });
+                if (this.pbrTextureSet && this.pbrTextureSet.materials && this.storybookMaps) {
+                    const pm = this.pbrTextureSet.materials;
+                    if (pm.coastalTerrain && this.storybookMaps.sunlitGrassMap) {
+                        pm.coastalTerrain.map = this.storybookMaps.sunlitGrassMap;
+                        if (pm.coastalTerrain.color && typeof pm.coastalTerrain.color.setHex === 'function') {
+                            pm.coastalTerrain.color.setHex(0xF0FDEE);
+                        }
+                        pm.coastalTerrain.needsUpdate = true;
+                    }
+                    if (pm.rockyCliff && pm.rockyCliff.color && typeof pm.rockyCliff.color.setHex === 'function') {
+                        pm.rockyCliff.color.setHex(0x9E8770);
+                    }
+                }
+            } catch (_e) {
+                this.storybookMaps = null;
             }
         }
         if ((this.region === 'harbor_port' || this.layout.day === 7) && typeof pbrApi.applyHighContrastCitadelLighting === 'function') {
@@ -2839,6 +2868,10 @@ export class DawnbreakMissionEngine {
         // 2c. v216 Interactive Multi-Stage 3D Community Build Project (Stages 0..3) & Optional Route Supply Pickups
         this._buildInteractiveBuildProject();
         this._buildRouteMaterialPickups();
+
+        // 2d. v225 Storybook 3D Coastal Polish (soft radial contact shadows, plaza string lights & distant satellite palm islets;
+        //     strictly zero collider / spawn / target / Day 7 LOS changes!)
+        this._applyStorybookBiomePolish(effectiveNight, rtSky);
 
         // 3. Instanced Biome Flora (branching trees, pines, sculpted coconut palms & kelp)
         this._buildInstancedFlora();
@@ -2894,6 +2927,82 @@ export class DawnbreakMissionEngine {
 
         this._updateCamera(safeW, safeH);
         return this.scene;
+    }
+
+    // -------------------------------------------------------------------------
+    // v225 STORYBOOK 3D COASTAL POLISH ACROSS ALL 5 BIOMES
+    // Purely visual atmospheric trim — NEVER alters colliders, spawns, targets,
+    // boat sea-stacks, or Day 7 camera LOS!
+    // -------------------------------------------------------------------------
+    _applyStorybookBiomePolish(effectiveNight = false, rtSky = null) {
+        const pbrApi = _getPbrApi();
+        if (!pbrApi || typeof pbrApi.applyStorybookIslandAtmosphereAndTrim !== 'function') {
+            this.storybookPolishHandle = null;
+            return;
+        }
+        const T = this.THREE;
+        const region = this.region || 'harbor_port';
+        const shadowPositions = [];
+        if (this.buildProjectPos && Number.isFinite(this.buildProjectPos.x)) {
+            shadowPositions.push({
+                x: this.buildProjectPos.x,
+                y: Number(this.buildProjectPos.y) || 0.02,
+                z: this.buildProjectPos.z,
+                rx: 3.6,
+                rz: 3.6
+            });
+        }
+        if (region === 'harbor_port') {
+            shadowPositions.push(
+                { x: -11.5, y: 0.66, z: 3.0, rx: 3.8, rz: 4.4 },
+                { x: 22.8, y: 0.66, z: -24.5, rx: 2.8, rz: 2.8 }
+            );
+        } else if (region === 'mountain_ridge') {
+            shadowPositions.push(
+                { x: -14.0, y: 0.25, z: -12.0, rx: 3.2, rz: 3.2 },
+                { x: 14.0, y: 1.55, z: -24.0, rx: 3.4, rz: 3.4 }
+            );
+        } else if (region === 'coral_lagoon') {
+            shadowPositions.push(
+                { x: 0, y: 0.25, z: -22.0, rx: 3.4, rz: 3.4 },
+                { x: -15.0, y: 0.25, z: -10.0, rx: 2.9, rz: 2.9 }
+            );
+        } else if (region === 'spire_terraces') {
+            shadowPositions.push(
+                { x: 0, y: 0.35, z: -26.0, rx: 4.2, rz: 4.2 },
+                { x: -14.0, y: 0.35, z: -8.0, rx: 3.0, rz: 3.0 },
+                { x: 14.0, y: 0.35, z: -8.0, rx: 3.0, rz: 3.0 }
+            );
+        } else if (region === 'open_sea_voyage') {
+            // Far ahead at lighthouse destination only — completely clear of spawn & Day 7 camera LOS
+            shadowPositions.push({ x: 0, y: 0.55, z: -42.0, rx: 4.0, rz: 4.0 });
+        }
+
+        const allowPlazaLights = (region === 'harbor_port' || region === 'spire_terraces');
+        const lightOrigin = this.buildProjectPos && Number.isFinite(this.buildProjectPos.x)
+            ? { x: this.buildProjectPos.x, y: Number(this.buildProjectPos.y) || 0.4, z: this.buildProjectPos.z }
+            : (region === 'spire_terraces' ? { x: 0, y: 0.4, z: -18 } : { x: 10, y: 0.65, z: -12 });
+
+        try {
+            this.storybookPolishHandle = pbrApi.applyStorybookIslandAtmosphereAndTrim(T, this.scene, {
+                preset: `dawnbreak_${region}`,
+                graphicsMode: this.graphicsMode,
+                isRestMode: Boolean(effectiveNight),
+                timePhase: rtSky ? rtSky.phase : (effectiveNight ? 'night' : 'day'),
+                includeTerrainTrim: false,
+                includeWaterfall: false,
+                includeSailboat: false,
+                includeIslets: true,
+                includeStringLights: allowPlazaLights,
+                stringLightOrigin: lightOrigin,
+                stringLightRadius: 5.4,
+                stringLightHeight: 3.4,
+                shadowPositions,
+                seed: 225400 + (Number(this.layout && this.layout.day) || 1)
+            });
+        } catch (_err) {
+            this.storybookPolishHandle = null;
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -7612,6 +7721,9 @@ export class DawnbreakMissionEngine {
         if (this.soaringBirdsHandle && typeof this.soaringBirdsHandle.update === 'function') {
             this.soaringBirdsHandle.update(this.elapsedSec);
         }
+        if (this.storybookPolishHandle && typeof this.storybookPolishHandle.update === 'function') {
+            this.storybookPolishHandle.update(dt, this.elapsedSec);
+        }
         if (this.buildProjectHandle && typeof this.buildProjectHandle.update === 'function') {
             this.buildProjectHandle.update(this.elapsedSec, dt);
         }
@@ -7896,6 +8008,9 @@ export class DawnbreakMissionEngine {
         }
         if (this.soaringBirdsHandle && typeof this.soaringBirdsHandle.update === 'function') {
             this.soaringBirdsHandle.update(this.elapsedSec);
+        }
+        if (this.storybookPolishHandle && typeof this.storybookPolishHandle.update === 'function') {
+            this.storybookPolishHandle.update(dt, this.elapsedSec);
         }
         for (let i = 0; i < this.capizLanternHandles.length; i += 1) {
             if (this.capizLanternHandles[i] && typeof this.capizLanternHandles[i].update === 'function') {
@@ -10231,6 +10346,14 @@ export class DawnbreakMissionEngine {
         if (this.soaringBirdsHandle && typeof this.soaringBirdsHandle.dispose === 'function') {
             try { this.soaringBirdsHandle.dispose(); } catch (_err) {}
             this.soaringBirdsHandle = null;
+        }
+        if (this.storybookPolishHandle && typeof this.storybookPolishHandle.dispose === 'function') {
+            try { this.storybookPolishHandle.dispose(); } catch (_err) {}
+            this.storybookPolishHandle = null;
+        }
+        if (this.storybookMaps && typeof this.storybookMaps.dispose === 'function') {
+            try { this.storybookMaps.dispose(); } catch (_err) {}
+            this.storybookMaps = null;
         }
         if (this.pbrTextureSet && typeof this.pbrTextureSet.dispose === 'function') {
             try { this.pbrTextureSet.dispose(); } catch (_err) {}

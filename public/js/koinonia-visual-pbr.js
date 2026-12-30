@@ -37,6 +37,7 @@ export const WEEK4_PBR_VERSION = 215;
 export const BUILD_PROJECTS_PBR_VERSION = 216;
 export const BUILD_SHOWCASE_PBR_VERSION = 217;
 export const STORYBOOK_PROTOTYPE_VERSION = 219;
+export const STORYBOOK_ROLLOUT_VERSION = 225;
 
 function createSeededPrng(seed = 211001) {
     let s = (Number(seed) || 211001) >>> 0;
@@ -4617,6 +4618,804 @@ export function buildStorybookIslandPrototype(THREE, opts = {}) {
     };
 }
 
+/**
+ * v225 — Reusable Storybook 3D Island Atmosphere & World Accent Helper.
+ * Mounts cohesive sunlit TorchLabs Storybook 3D accents cleanly onto any existing
+ * Koinonia 3D world (Main Island, Summit Trials Courses #2–#3, Dawnbreak 5 Biomes):
+ *   1. Crisp sunlit golden-sand beach rim, layered grass terrace trim & sculpted
+ *      warm coastal cliff skirt using createStorybookSurfaceMaps() (zero flat blurry discs).
+ *   2. Warm catenary string lights (InstancedMesh bulbs + slender timber poles & drape
+ *      cords) arching around plazas without obstructing seats or camera sightlines
+ *      (non-essential bulbs skipped in eco mode for lean mobile draw calls).
+ *   3. Crisp soft radial contact shadow discs (1 shared InstancedMesh draw call using
+ *      procedural radial contactShadowMap — zero expensive realtime shadow-map bloat!).
+ *   4. Animated cliffside waterfall cascade & foaming plunge pool + gentle bobbing pier
+ *      sailboat + outer-shoreline turquoise-ringed satellite palm islets (cleanly outside
+ *      roaming/gameplay bounds; non-essential islets skipped in eco mode).
+ *   5. Full Manila time-of-day & Starry Rest Mode responsiveness (warmer evening/night
+ *      string lights & lantern glow), zero per-frame allocations inside update(dt, elapsed),
+ *      graceful headless Node VM fallback, and 100% deterministic .dispose().
+ */
+export function applyStorybookIslandAtmosphereAndTrim(THREE, scene, opts = {}) {
+    const T = THREE;
+    const cfg = opts && typeof opts === 'object' ? opts : {};
+    const isEco = String(cfg.graphicsMode || (cfg.ecoGraphics ? 'eco' : 'standard')) === 'eco';
+    const preset = String(cfg.preset || 'main_island');
+    let isRestMode = Boolean(cfg.isRestMode);
+    let timePhase = String(cfg.timePhase || (isRestMode ? 'night' : 'day'));
+    const rand = createSeededPrng(cfg.seed || 225101);
+
+    const ownedGeos = [];
+    const ownedMats = [];
+    const ownedTextures = [];
+    const trackGeo = (g) => { if (g) ownedGeos.push(g); return g; };
+    const trackMat = (m) => { if (m) ownedMats.push(m); return m; };
+    const trackTex = (t) => { if (t) ownedTextures.push(t); return t; };
+
+    const surfaceMaps = createStorybookSurfaceMaps(T, {
+        graphicsMode: isEco ? 'eco' : 'standard',
+        seed: (Number(cfg.seed) || 225001) + 23
+    });
+
+    const root = new T.Group();
+    root.name = `StorybookAtmosphereTrim_${preset}`;
+    root.userData.storybookRolloutVersion = STORYBOOK_ROLLOUT_VERSION;
+    root.userData.storybookPreset = preset;
+    root.userData.graphicsMode = isEco ? 'eco' : 'standard';
+
+    const makeStdMat = (matCfg) => {
+        const clean = { ...matCfg };
+        if (!clean.map) delete clean.map;
+        return trackMat(new T.MeshStandardMaterial(clean));
+    };
+    const makeBasicMat = (matCfg) => {
+        const clean = { ...matCfg };
+        if (!clean.map) delete clean.map;
+        const Ctor = typeof T.MeshBasicMaterial === 'function' ? T.MeshBasicMaterial : T.MeshStandardMaterial;
+        return trackMat(new Ctor(clean));
+    };
+    const makeCircleGeo = (r, segs) => (typeof T.CircleGeometry === 'function'
+        ? trackGeo(new T.CircleGeometry(r, segs))
+        : trackGeo(new T.CylinderGeometry(r, r, 0.04, segs)));
+    const makeTorusGeo = (r, tube, rSegs, tSegs) => (typeof T.TorusGeometry === 'function'
+        ? trackGeo(new T.TorusGeometry(r, tube, rSegs, tSegs))
+        : trackGeo(new T.CylinderGeometry(r, r, tube * 2, tSegs)));
+    const makePlaneGeo = (w, h) => (typeof T.PlaneGeometry === 'function'
+        ? trackGeo(new T.PlaneGeometry(w, h))
+        : trackGeo(new T.BoxGeometry(w, h, 0.08)));
+    const makeRockGeo = (r) => (typeof T.DodecahedronGeometry === 'function'
+        ? trackGeo(new T.DodecahedronGeometry(r, 0))
+        : trackGeo(new T.SphereGeometry(r, 7, 5)));
+
+    const grassMat = makeStdMat({
+        color: surfaceMaps.sunlitGrassMap ? 0xFFFFFF : 0x52C066,
+        map: surfaceMaps.sunlitGrassMap,
+        roughness: 0.84,
+        metalness: 0.02
+    });
+    const sandMat = makeStdMat({
+        color: surfaceMaps.warmSandMap ? 0xFFFFFF : 0xF1D9A9,
+        map: surfaceMaps.warmSandMap,
+        roughness: 0.88,
+        metalness: 0.02
+    });
+    const plasterMat = makeStdMat({
+        color: surfaceMaps.storybookPlasterMap ? 0xFFFFFF : 0xFAF2E4,
+        map: surfaceMaps.storybookPlasterMap,
+        roughness: 0.78,
+        metalness: 0.03
+    });
+    const roofMat = makeStdMat({
+        color: surfaceMaps.terracottaRoofMap ? 0xFFFFFF : 0xD16036,
+        map: surfaceMaps.terracottaRoofMap,
+        roughness: 0.74,
+        metalness: 0.05
+    });
+    const cliffWarmMat = makeStdMat({ color: 0x9C7E62, roughness: 0.9, metalness: 0.03, flatShading: true });
+    const mossyBoulderMat = makeStdMat({ color: 0x6B8E6E, roughness: 0.88, metalness: 0.03, flatShading: true });
+    const timberMat = makeStdMat({ color: 0x9C6235, roughness: 0.82, metalness: 0.04 });
+    const darkTimberMat = makeStdMat({ color: 0x5B361A, roughness: 0.86, metalness: 0.04 });
+    const whiteTrimMat = makeStdMat({ color: 0xFFFDF7, roughness: 0.72, metalness: 0.03 });
+    const amberBandMat = makeStdMat({ color: 0xEA580C, roughness: 0.66, metalness: 0.05 });
+    const sailCreamMat = makeStdMat({ color: 0xFFFBEB, roughness: 0.58, side: T.DoubleSide });
+    const goldAccentMat = makeStdMat({
+        color: 0xFDE047,
+        emissive: 0xD97706,
+        emissiveIntensity: 0.55,
+        roughness: 0.3,
+        metalness: 0.6
+    });
+    const lagoonMat = makeStdMat({
+        color: 0x22D3EE,
+        emissive: 0x06B6D4,
+        emissiveIntensity: isRestMode ? 0.16 : 0.28,
+        transparent: true,
+        opacity: 0.72,
+        roughness: 0.24,
+        metalness: 0.1
+    });
+    const foamMat = makeStdMat({
+        color: 0xFFFFFF,
+        emissive: 0xE0F2FE,
+        emissiveIntensity: 0.35,
+        transparent: true,
+        opacity: 0.8,
+        roughness: 0.45
+    });
+    const streamMat = makeStdMat({
+        color: surfaceMaps.streamWaterMap ? 0xFFFFFF : 0x22D3EE,
+        map: surfaceMaps.streamWaterMap,
+        emissive: 0x0EA5E9,
+        emissiveIntensity: 0.44,
+        transparent: true,
+        opacity: 0.9,
+        roughness: 0.2,
+        side: T.DoubleSide
+    });
+    const warmWindowMat = makeStdMat({
+        color: 0xFEF3C7,
+        emissive: 0xF59E0B,
+        emissiveIntensity: isRestMode ? 2.15 : 1.35,
+        roughness: 0.22
+    });
+    const stringBulbMat = makeStdMat({
+        color: 0xFEF9C3,
+        emissive: 0xFBBF24,
+        emissiveIntensity: isRestMode ? 2.45 : 1.65,
+        roughness: 0.2
+    });
+    const contactShadowMat = makeBasicMat({
+        color: surfaceMaps.contactShadowMap ? 0xFFFFFF : 0x0F172A,
+        map: surfaceMaps.contactShadowMap || undefined,
+        transparent: true,
+        opacity: surfaceMaps.contactShadowMap ? 0.76 : 0.22,
+        depthWrite: false
+    });
+
+    const scratchDummy = new T.Object3D();
+    const islandRadius = Number.isFinite(Number(cfg.islandRadius)) ? Number(cfg.islandRadius) : 24.35;
+    const baseY = Number.isFinite(Number(cfg.baseY)) ? Number(cfg.baseY) : -0.14;
+    const centerY = Number.isFinite(Number(cfg.centerY)) ? Number(cfg.centerY) : 0.85;
+
+    let drawCallHint = 0;
+
+    // =========================================================================
+    // 1. SUNLIT GOLDEN-SAND BEACH RIM, GRASS PLATEAU TRIM & COASTAL CLIFF SKIRT
+    // =========================================================================
+    const includeTerrainTrim = cfg.includeTerrainTrim !== undefined
+        ? Boolean(cfg.includeTerrainTrim)
+        : (preset === 'main_island' || preset === 'summit_courtyard');
+    const terrainTrimGroup = new T.Group();
+    terrainTrimGroup.name = 'StorybookTerrainTrim';
+    let shorelineFoamMesh = null;
+
+    if (includeTerrainTrim) {
+        const trimY = Number.isFinite(Number(cfg.terrainTrimY)) ? Number(cfg.terrainTrimY) : baseY;
+        const trimZ = Number.isFinite(Number(cfg.terrainTrimZ)) ? Number(cfg.terrainTrimZ) : 0;
+        const trimX = Number.isFinite(Number(cfg.terrainTrimX)) ? Number(cfg.terrainTrimX) : 0;
+        terrainTrimGroup.position.set(trimX, trimY, trimZ);
+
+        // Sculpted warm coastal cliff skirt ring beneath the golden sand rim
+        const cliffSkirt = new T.Mesh(
+            trackGeo(new T.CylinderGeometry(islandRadius * 1.03, islandRadius * 0.91, 2.35, isEco ? 16 : 26)),
+            cliffWarmMat
+        );
+        cliffSkirt.position.set(0, -1.52, 0);
+        terrainTrimGroup.add(cliffSkirt);
+        drawCallHint += 1;
+
+        // Crisp golden-sand outer beach collar
+        const beachCollar = new T.Mesh(
+            trackGeo(new T.CylinderGeometry(islandRadius * 1.055, islandRadius * 1.085, 0.56, isEco ? 18 : 30)),
+            sandMat
+        );
+        beachCollar.position.set(0, -0.22, 0);
+        terrainTrimGroup.add(beachCollar);
+        drawCallHint += 1;
+
+        // Layered sunlit emerald grass plateau rim accent
+        const grassLip = new T.Mesh(
+            trackGeo(new T.CylinderGeometry(islandRadius * 0.995, islandRadius * 1.015, 0.34, isEco ? 18 : 28)),
+            grassMat
+        );
+        grassLip.position.set(0, 0.24, 0);
+        terrainTrimGroup.add(grassLip);
+        drawCallHint += 1;
+
+        // Animated shoreline white foam ring
+        shorelineFoamMesh = new T.Mesh(
+            makeTorusGeo(islandRadius * 1.115, 0.34, 6, isEco ? 20 : 32),
+            foamMat
+        );
+        shorelineFoamMesh.rotation.x = Math.PI * 0.5;
+        shorelineFoamMesh.position.set(0, -0.42, 0);
+        terrainTrimGroup.add(shorelineFoamMesh);
+        drawCallHint += 1;
+
+        root.add(terrainTrimGroup);
+    }
+
+    // =========================================================================
+    // 2. WARM CATENARY STRING LIGHTS (InstancedMesh bulbs — skipped in Eco mode)
+    // =========================================================================
+    const includeStringLights = cfg.includeStringLights !== undefined
+        ? Boolean(cfg.includeStringLights)
+        : (preset === 'main_island' || preset === 'summit_courtyard' || preset === 'dawnbreak_harbor_port' || preset === 'dawnbreak_spire_terraces');
+    const stringLightsGroup = new T.Group();
+    stringLightsGroup.name = 'StorybookCatenaryStringLights';
+    let stringLightsMesh = null;
+    let stringLightBulbCount = 0;
+
+    if (includeStringLights && !isEco) {
+        const slOrigin = cfg.stringLightOrigin || { x: 0, y: centerY, z: 0 };
+        const slRadius = Number.isFinite(Number(cfg.stringLightRadius)) ? Number(cfg.stringLightRadius) : 6.15;
+        const postCount = Math.max(4, Math.min(8, Number(cfg.stringLightPosts) || 6));
+        const postH = Number.isFinite(Number(cfg.stringLightHeight)) ? Number(cfg.stringLightHeight) : 3.55;
+        const bulbsPerSpan = Math.max(3, Math.min(7, Number(cfg.stringLightBulbsPerSpan) || 5));
+
+        stringLightsGroup.position.set(Number(slOrigin.x) || 0, Number(slOrigin.y) || 0, Number(slOrigin.z) || 0);
+
+        const postCoords = [];
+        for (let pi = 0; pi < postCount; pi += 1) {
+            // Offset angle so North/South sightlines stay completely open
+            const ang = (pi / postCount) * Math.PI * 2 + Math.PI / postCount;
+            postCoords.push([Math.cos(ang) * slRadius, Math.sin(ang) * slRadius]);
+        }
+
+        const postGeo = trackGeo(new T.CylinderGeometry(0.065, 0.09, postH, 6));
+        const cordGeo = trackGeo(new T.BoxGeometry(1.0, 0.028, 0.028));
+        if (typeof T.InstancedMesh === 'function') {
+            const postsInst = new T.InstancedMesh(postGeo, darkTimberMat, postCount);
+            const cordsInst = new T.InstancedMesh(cordGeo, darkTimberMat, postCount);
+            for (let pi = 0; pi < postCount; pi += 1) {
+                const [px, pz] = postCoords[pi];
+                scratchDummy.position.set(px, postH * 0.5, pz);
+                scratchDummy.rotation.set(0, 0, 0);
+                scratchDummy.scale.set(1, 1, 1);
+                scratchDummy.updateMatrix();
+                postsInst.setMatrixAt(pi, scratchDummy.matrix);
+
+                const [nx, nz] = postCoords[(pi + 1) % postCount];
+                const spanLen = Math.hypot(nx - px, nz - pz);
+                scratchDummy.position.set((px + nx) * 0.5, postH - 0.34, (pz + nz) * 0.5);
+                scratchDummy.rotation.set(0, -Math.atan2(nz - pz, nx - px), 0);
+                scratchDummy.scale.set(spanLen, 1, 1);
+                scratchDummy.updateMatrix();
+                cordsInst.setMatrixAt(pi, scratchDummy.matrix);
+            }
+            if (postsInst.instanceMatrix) postsInst.instanceMatrix.needsUpdate = true;
+            if (cordsInst.instanceMatrix) cordsInst.instanceMatrix.needsUpdate = true;
+            stringLightsGroup.add(postsInst, cordsInst);
+            drawCallHint += 2;
+
+            stringLightBulbCount = postCount * bulbsPerSpan;
+            const bulbGeo = trackGeo(new T.SphereGeometry(0.105, 6, 5));
+            stringLightsMesh = new T.InstancedMesh(bulbGeo, stringBulbMat, stringLightBulbCount);
+            stringLightsMesh.name = 'StorybookStringLightBulbs';
+            let bIdx = 0;
+            for (let pi = 0; pi < postCount; pi += 1) {
+                const [ax, az] = postCoords[pi];
+                const [bx, bz] = postCoords[(pi + 1) % postCount];
+                for (let bi = 0; bi < bulbsPerSpan; bi += 1) {
+                    const u = (bi + 1) / (bulbsPerSpan + 1);
+                    const sag = Math.sin(u * Math.PI) * 0.58;
+                    scratchDummy.position.set(
+                        ax + (bx - ax) * u,
+                        postH - 0.14 - sag,
+                        az + (bz - az) * u
+                    );
+                    scratchDummy.rotation.set(0, 0, 0);
+                    scratchDummy.scale.set(1, 1, 1);
+                    scratchDummy.updateMatrix();
+                    stringLightsMesh.setMatrixAt(bIdx, scratchDummy.matrix);
+                    bIdx += 1;
+                }
+            }
+            if (stringLightsMesh.instanceMatrix) stringLightsMesh.instanceMatrix.needsUpdate = true;
+            stringLightsGroup.add(stringLightsMesh);
+            drawCallHint += 1;
+        }
+        root.add(stringLightsGroup);
+    }
+
+    // =========================================================================
+    // 3. SOFT RADIAL CONTACT SHADOW DISCS (1 Shared InstancedMesh Draw Call!)
+    // =========================================================================
+    const defaultShadows = preset === 'main_island'
+        ? [
+            { x: 0, y: 0.87, z: 0, rx: 4.8, rz: 4.8 },
+            { x: 0, y: 0.74, z: -22.94, rx: 4.2, rz: 4.2 },
+            { x: -21.46, y: 0.54, z: -17.02, rx: 4.0, rz: 4.0 },
+            { x: 19.98, y: 0.54, z: -6.66, rx: 4.4, rz: 4.4 },
+            { x: 17.02, y: 0.71, z: 15.54, rx: 4.1, rz: 4.1 },
+            { x: -18.5, y: 0.54, z: 18.5, rx: 4.0, rz: 4.0 },
+            { x: -21.46, y: 0.54, z: 0.74, rx: 4.2, rz: 4.2 },
+            { x: 27.38, y: 0.48, z: -22.94, rx: 3.4, rz: 3.4 },
+            { x: -2.96, y: 0.54, z: 19.54, rx: 4.8, rz: 4.8 },
+            { x: 11.54, y: 0.52, z: 6.22, rx: 2.8, rz: 2.8 },
+            { x: -11.54, y: 0.52, z: -6.81, rx: 2.8, rz: 2.8 }
+        ]
+        : [];
+    const shadowList = Array.isArray(cfg.shadowPositions) ? cfg.shadowPositions : defaultShadows;
+    const effectiveShadows = isEco ? shadowList.slice(0, Math.min(6, shadowList.length)) : shadowList;
+    let contactShadowsMesh = null;
+    const contactShadowCount = effectiveShadows.length;
+
+    if (contactShadowCount > 0 && typeof T.InstancedMesh === 'function') {
+        const shGeo = makeCircleGeo(1.0, isEco ? 10 : 14);
+        contactShadowsMesh = new T.InstancedMesh(shGeo, contactShadowMat, contactShadowCount);
+        contactShadowsMesh.name = 'StorybookContactShadows';
+        contactShadowsMesh.userData.isContactShadowBatch = true;
+        for (let si = 0; si < contactShadowCount; si += 1) {
+            const sp = effectiveShadows[si];
+            const rx = Number(sp.rx || sp.r || 2.4);
+            const rz = Number(sp.rz || sp.r || rx);
+            scratchDummy.position.set(Number(sp.x) || 0, (Number(sp.y) || 0.52) + 0.02, Number(sp.z) || 0);
+            scratchDummy.rotation.set(-Math.PI * 0.5, 0, 0);
+            scratchDummy.scale.set(rx, rz, 1);
+            scratchDummy.updateMatrix();
+            contactShadowsMesh.setMatrixAt(si, scratchDummy.matrix);
+        }
+        if (contactShadowsMesh.instanceMatrix) contactShadowsMesh.instanceMatrix.needsUpdate = true;
+        root.add(contactShadowsMesh);
+        drawCallHint += 1;
+    }
+
+    // =========================================================================
+    // 4. ANIMATED CLIFFSIDE WATERFALL CASCADE + PLUNGE POOL MIST
+    // =========================================================================
+    const includeWaterfall = cfg.includeWaterfall !== undefined
+        ? Boolean(cfg.includeWaterfall)
+        : (preset === 'main_island' || preset === 'summit_courtyard');
+    const waterfallGroup = new T.Group();
+    waterfallGroup.name = 'StorybookWaterfallCascade';
+    const waterfallMistPuffs = [];
+
+    if (includeWaterfall) {
+        const wfPos = cfg.waterfallPos || (preset === 'summit_courtyard'
+            ? { x: -34, y: 1.5, z: -32, yaw: 0.72, height: 10.5, width: 3.4 }
+            : { x: 10.3, y: 0.44, z: 22.4, yaw: 0.42, height: 4.9, width: 1.85 });
+        const wfH = Number(wfPos.height) || 4.9;
+        const wfW = Number(wfPos.width) || 1.85;
+        waterfallGroup.position.set(Number(wfPos.x) || 0, Number(wfPos.y) || 0, Number(wfPos.z) || 0);
+        waterfallGroup.rotation.y = Number(wfPos.yaw) || 0;
+
+        // Flanking warm mossy cliff rocks at the lip
+        const lipL = new T.Mesh(makeRockGeo(0.78), cliffWarmMat);
+        lipL.position.set(-wfW * 0.58, 0.05, -0.2);
+        lipL.scale.set(1.2, 0.8, 1.0);
+        const lipR = new T.Mesh(makeRockGeo(0.74), mossyBoulderMat);
+        lipR.position.set(wfW * 0.58, 0.05, -0.2);
+        lipR.scale.set(1.15, 0.75, 1.0);
+        waterfallGroup.add(lipL, lipR);
+        drawCallHint += 2;
+
+        // Scrolling turquoise foam cascade sheet
+        const wfSheet = new T.Mesh(makePlaneGeo(wfW, wfH), streamMat);
+        wfSheet.position.set(0, -wfH * 0.48, 0.35);
+        wfSheet.rotation.x = -0.08;
+        waterfallGroup.add(wfSheet);
+        drawCallHint += 1;
+
+        // Foaming plunge pool collar at bottom
+        const plungeFoam = new T.Mesh(makeTorusGeo(wfW * 0.72, 0.24, 6, isEco ? 10 : 16), foamMat);
+        plungeFoam.rotation.x = Math.PI * 0.5;
+        plungeFoam.position.set(0, -wfH * 0.94, 0.65);
+        waterfallGroup.add(plungeFoam);
+        drawCallHint += 1;
+
+        const mistCount = isEco ? 2 : 5;
+        const mistGeo = trackGeo(new T.SphereGeometry(0.42, 6, 5));
+        for (let mi = 0; mi < mistCount; mi += 1) {
+            const puff = new T.Mesh(mistGeo, foamMat);
+            const mx = ((mi % 3) - 1) * (wfW * 0.32);
+            const mz = 0.7 + Math.floor(mi / 3) * 0.42;
+            const my = -wfH * 0.9;
+            puff.position.set(mx, my, mz);
+            waterfallGroup.add(puff);
+            waterfallMistPuffs.push({ mesh: puff, baseY: my, phase: mi * 1.13 });
+        }
+        drawCallHint += mistCount;
+        root.add(waterfallGroup);
+    }
+
+    // =========================================================================
+    // 5. GENTLE BOBBING HARBOR PIER SAILBOAT
+    // =========================================================================
+    const includeSailboat = cfg.includeSailboat !== undefined
+        ? Boolean(cfg.includeSailboat)
+        : (preset === 'main_island' || preset === 'summit_regatta');
+    const sailboatGroup = new T.Group();
+    sailboatGroup.name = 'StorybookHarborSailboat';
+    let sailboatMainSail = null;
+    let sailboatBaseY = -0.35;
+
+    if (includeSailboat) {
+        const sbPos = cfg.sailboatPos || (preset === 'summit_regatta'
+            ? { x: -24, y: 0.38, z: -18, rotY: 0.52, scale: 1.35 }
+            : { x: -24.8, y: -0.35, z: 20.5, rotY: 0.65, scale: 1.05 });
+        sailboatBaseY = Number.isFinite(Number(sbPos.y)) ? Number(sbPos.y) : -0.35;
+        const sc = Number(sbPos.scale) || 1.0;
+        sailboatGroup.position.set(Number(sbPos.x) || 0, sailboatBaseY, Number(sbPos.z) || 0);
+        sailboatGroup.rotation.y = Number(sbPos.rotY) || 0.4;
+        sailboatGroup.scale.set(sc, sc, sc);
+
+        const hull = new T.Mesh(trackGeo(new T.BoxGeometry(1.55, 0.56, 3.45)), timberMat);
+        hull.position.set(0, 0.22, 0);
+        const bow = new T.Mesh(trackGeo(new T.ConeGeometry(0.84, 1.4, 4)), timberMat);
+        bow.rotation.x = Math.PI * 0.5;
+        bow.rotation.y = Math.PI * 0.25;
+        bow.position.set(0, 0.24, 2.35);
+        const trim = new T.Mesh(trackGeo(new T.BoxGeometry(1.62, 0.12, 3.5)), whiteTrimMat);
+        trim.position.set(0, 0.48, 0);
+        const mast = new T.Mesh(trackGeo(new T.CylinderGeometry(0.06, 0.085, 3.9, 6)), darkTimberMat);
+        mast.position.set(0, 2.2, 0.2);
+        sailboatMainSail = new T.Mesh(makePlaneGeo(1.88, 2.75), sailCreamMat);
+        sailboatMainSail.position.set(0.16, 2.35, -0.68);
+        sailboatMainSail.rotation.y = Math.PI * 0.44;
+        const jibSail = new T.Mesh(makePlaneGeo(1.12, 1.95), amberBandMat);
+        jibSail.position.set(-0.08, 2.0, 1.0);
+        jibSail.rotation.y = Math.PI * 0.48;
+        const lantern = new T.Mesh(trackGeo(new T.SphereGeometry(0.16, 6, 5)), warmWindowMat);
+        lantern.position.set(0, 0.85, 2.1);
+
+        sailboatGroup.add(hull, bow, trim, mast, sailboatMainSail, jibSail, lantern);
+        drawCallHint += 7;
+        root.add(sailboatGroup);
+    }
+
+    // =========================================================================
+    // 6. OUTER-SHORELINE SATELLITE PALM ISLETS & PRESET COASTAL TRIM
+    //    Positioned cleanly outside roaming/gameplay bounds; skipped in Eco mode!
+    // =========================================================================
+    const includeIslets = cfg.includeIslets !== undefined ? Boolean(cfg.includeIslets) : true;
+    const satelliteIsletsGroup = new T.Group();
+    satelliteIsletsGroup.name = 'StorybookSatellitePalmIslets';
+    let satelliteIsletCount = 0;
+
+    const defaultIsletSpecsByPreset = {
+        main_island: [
+            { x: -39, y: -0.55, z: -26, rad: 4.8, palms: 2 },
+            { x: 40, y: -0.55, z: 22, rad: 5.2, palms: 2 },
+            { x: -38, y: -0.55, z: 32, rad: 4.6, palms: 2 },
+            { x: 4, y: -0.55, z: -43, rad: 5.4, palms: 2 }
+        ],
+        summit_regatta: [
+            { x: -46, y: -0.45, z: -16, rad: 7.2, palms: 2, cottage: true },
+            { x: 48, y: -0.45, z: -28, rad: 7.8, palms: 2, cottage: true },
+            { x: -50, y: -0.45, z: -74, rad: 7.4, palms: 2 },
+            { x: 42, y: -0.45, z: -92, rad: 7.6, palms: 2, lighthouse: true }
+        ],
+        summit_courtyard: [
+            { x: -42, y: -2.2, z: -24, rad: 7.5, palms: 2, chapel: true },
+            { x: 44, y: -2.2, z: -22, rad: 7.2, palms: 2, cottage: true },
+            { x: -38, y: -2.2, z: -56, rad: 7.0, palms: 2 },
+            { x: 40, y: -2.2, z: -58, rad: 6.8, palms: 2 }
+        ],
+        dawnbreak_harbor_port: [
+            { x: -64, y: -0.55, z: -42, rad: 6.8, palms: 2 },
+            { x: 66, y: -0.55, z: -48, rad: 7.2, palms: 2 },
+            { x: 62, y: -0.55, z: 46, rad: 6.4, palms: 1 }
+        ],
+        dawnbreak_open_sea_voyage: [
+            { x: -72, y: -0.55, z: -38, rad: 7.6, palms: 2 },
+            { x: 74, y: -0.55, z: -52, rad: 7.8, palms: 2 },
+            { x: -66, y: -0.55, z: -96, rad: 7.2, palms: 2 }
+        ],
+        dawnbreak_mountain_ridge: [
+            { x: -68, y: -0.65, z: -44, rad: 7.4, palms: 2 },
+            { x: 70, y: -0.65, z: -58, rad: 7.2, palms: 2 }
+        ],
+        dawnbreak_coral_lagoon: [
+            { x: -66, y: -0.95, z: -36, rad: 7.4, palms: 2 },
+            { x: 68, y: -0.95, z: -44, rad: 7.6, palms: 2 },
+            { x: 58, y: -0.95, z: 48, rad: 6.8, palms: 2 }
+        ],
+        dawnbreak_spire_terraces: [
+            { x: -68, y: -0.55, z: -48, rad: 7.2, palms: 2 },
+            { x: 68, y: -0.55, z: -44, rad: 7.4, palms: 2 },
+            { x: -62, y: -0.55, z: 44, rad: 6.6, palms: 1 }
+        ]
+    };
+
+    const rawIslets = Array.isArray(cfg.isletSpecs)
+        ? cfg.isletSpecs
+        : (defaultIsletSpecsByPreset[preset] || defaultIsletSpecsByPreset.main_island);
+    // Keep eco draw calls ultra-lean: skip non-essential islets in eco mode (keep at most 1 hero landmark islet for regatta/courtyard)
+    const activeIslets = !includeIslets
+        ? []
+        : (isEco
+            ? rawIslets.filter((sp) => sp.lighthouse || sp.chapel).slice(0, 1)
+            : rawIslets);
+
+    const coastalTrimGroup = new T.Group();
+    coastalTrimGroup.name = 'StorybookPresetCoastalTrim';
+    let lighthouseBeamPivot = null;
+
+    const boulderGeo = makeRockGeo(0.95);
+    for (let ii = 0; ii < activeIslets.length; ii += 1) {
+        const sp = activeIslets[ii];
+        const islet = new T.Group();
+        islet.position.set(sp.x, sp.y !== undefined ? sp.y : baseY, sp.z);
+        const rad = Number(sp.rad) || 5.2;
+
+        const isoLagoon = new T.Mesh(trackGeo(new T.CylinderGeometry(rad * 1.46, rad * 1.54, 0.2, 12)), lagoonMat);
+        isoLagoon.position.set(0, 0.08, 0);
+        const isoSand = new T.Mesh(trackGeo(new T.CylinderGeometry(rad * 0.92, rad * 1.12, 1.25, 12)), sandMat);
+        isoSand.position.set(0, 0.62, 0);
+        const isoGrass = new T.Mesh(trackGeo(new T.CylinderGeometry(rad * 0.68, rad * 0.84, 0.8, 10)), grassMat);
+        isoGrass.position.set(0, 1.45, 0);
+        islet.add(isoLagoon, isoSand, isoGrass);
+        drawCallHint += 3;
+
+        const rock = new T.Mesh(boulderGeo, mossyBoulderMat);
+        rock.position.set(Math.cos(ii * 1.9) * rad * 0.68, 1.05, Math.sin(ii * 1.9) * rad * 0.68);
+        rock.scale.set(1.1, 0.72, 0.92);
+        islet.add(rock);
+        drawCallHint += 1;
+
+        const palmN = Math.max(0, Number(sp.palms) || 0);
+        for (let pi = 0; pi < palmN; pi += 1) {
+            const pa = (pi / Math.max(1, palmN)) * Math.PI * 2 + ii * 0.75 + rand() * 0.2;
+            const palm = buildCurvedCoconutPalm(T, null, {
+                x: Math.cos(pa) * rad * 0.34,
+                y: 1.82,
+                z: Math.sin(pa) * rad * 0.34,
+                leanYaw: pa,
+                lean: 0.74,
+                scale: 0.95 + (pi % 2) * 0.14,
+                graphicsMode: isEco ? 'eco' : 'standard'
+            });
+            islet.add(palm);
+            drawCallHint += 3;
+        }
+
+        // Preset coastal nipa cottage / storybook lighthouse / chapel spire accents
+        if (sp.cottage) {
+            const cot = new T.Group();
+            cot.position.set(0, 1.85, 0);
+            cot.rotation.y = ii % 2 === 0 ? 0.6 : -0.6;
+            const walls = new T.Mesh(trackGeo(new T.BoxGeometry(3.2, 1.9, 2.8)), plasterMat);
+            walls.position.set(0, 0.95, 0);
+            const roof = new T.Mesh(trackGeo(new T.ConeGeometry(2.7, 1.85, 4)), roofMat);
+            roof.rotation.y = Math.PI * 0.25;
+            roof.position.set(0, 2.8, 0);
+            const win = new T.Mesh(trackGeo(new T.BoxGeometry(0.85, 0.75, 0.14)), warmWindowMat);
+            win.position.set(0, 1.15, 1.44);
+            cot.add(walls, roof, win);
+            islet.add(cot);
+            drawCallHint += 3;
+        }
+
+        if (sp.lighthouse) {
+            const lh = new T.Group();
+            lh.position.set(0, 1.85, 0);
+            const plinth = new T.Mesh(trackGeo(new T.CylinderGeometry(1.9, 2.25, 0.9, 10)), cliffWarmMat);
+            plinth.position.set(0, 0.45, 0);
+            lh.add(plinth);
+            for (let b = 0; b < 4; b += 1) {
+                const band = new T.Mesh(
+                    trackGeo(new T.CylinderGeometry(1.75 - (b + 1) * 0.15, 1.75 - b * 0.15, 1.6, 10)),
+                    b % 2 === 1 ? amberBandMat : whiteTrimMat
+                );
+                band.position.set(0, 0.9 + (b + 0.5) * 1.6, 0);
+                lh.add(band);
+            }
+            const galY = 0.9 + 4 * 1.6;
+            const lantern = new T.Mesh(trackGeo(new T.CylinderGeometry(0.95, 1.0, 1.35, 10)), warmWindowMat);
+            lantern.position.set(0, galY + 0.75, 0);
+            const roof = new T.Mesh(trackGeo(new T.ConeGeometry(1.38, 1.35, 10)), roofMat);
+            roof.position.set(0, galY + 2.0, 0);
+            lighthouseBeamPivot = new T.Group();
+            lighthouseBeamPivot.position.set(0, galY + 0.75, 0);
+            const beamMat = makeBasicMat({
+                color: 0xFEF08A,
+                transparent: true,
+                opacity: isRestMode ? 0.34 : 0.22,
+                side: T.DoubleSide,
+                depthWrite: false
+            });
+            const beamGeo = trackGeo(new T.ConeGeometry(2.4, 16.0, 8, 1, true));
+            const bA = new T.Mesh(beamGeo, beamMat);
+            bA.rotation.z = Math.PI * 0.5;
+            bA.position.set(8.4, 0, 0);
+            const bB = new T.Mesh(beamGeo, beamMat);
+            bB.rotation.z = -Math.PI * 0.5;
+            bB.position.set(-8.4, 0, 0);
+            lighthouseBeamPivot.add(bA, bB);
+            lh.add(lantern, roof, lighthouseBeamPivot);
+            islet.add(lh);
+            drawCallHint += 9;
+        }
+
+        if (sp.chapel) {
+            const ch = new T.Group();
+            ch.position.set(0, 1.85, 0);
+            ch.rotation.y = 0.55;
+            const nave = new T.Mesh(trackGeo(new T.BoxGeometry(4.2, 2.8, 5.4)), plasterMat);
+            nave.position.set(0, 1.4, 0);
+            const spire = new T.Mesh(trackGeo(new T.ConeGeometry(1.6, 3.2, 4)), roofMat);
+            spire.rotation.y = Math.PI * 0.25;
+            spire.position.set(0, 4.4, 1.2);
+            const belfry = new T.Mesh(trackGeo(new T.BoxGeometry(1.4, 1.4, 1.4)), warmWindowMat);
+            belfry.position.set(0, 3.2, 1.2);
+            const crossV = new T.Mesh(trackGeo(new T.BoxGeometry(0.16, 1.2, 0.16)), goldAccentMat);
+            crossV.position.set(0, 6.45, 1.2);
+            const crossH = new T.Mesh(trackGeo(new T.BoxGeometry(0.75, 0.16, 0.16)), goldAccentMat);
+            crossH.position.set(0, 6.72, 1.2);
+            ch.add(nave, belfry, spire, crossV, crossH);
+            islet.add(ch);
+            drawCallHint += 5;
+        }
+
+        satelliteIsletsGroup.add(islet);
+        satelliteIsletCount += 1;
+    }
+
+    if (satelliteIsletCount > 0) root.add(satelliteIsletsGroup);
+    if (coastalTrimGroup.children.length > 0) root.add(coastalTrimGroup);
+
+    if (scene && typeof scene.add === 'function') {
+        scene.add(root);
+    }
+
+    let disposed = false;
+    let internalElapsed = 0;
+
+    function getGlowProfile() {
+        const eveningWarm = isRestMode || timePhase === 'night' || timePhase === 'sunset';
+        return {
+            bulbBase: isRestMode || timePhase === 'night' ? 2.55 : (timePhase === 'sunset' ? 2.15 : 1.52),
+            windowBase: isRestMode || timePhase === 'night' ? 2.25 : (timePhase === 'sunset' ? 1.85 : 1.25),
+            eveningWarm
+        };
+    }
+
+    function setTimeOfDay(next = {}) {
+        if (!next || typeof next !== 'object') return;
+        if (next.isRestMode !== undefined) isRestMode = Boolean(next.isRestMode);
+        if (next.timePhase !== undefined && next.timePhase !== null) timePhase = String(next.timePhase);
+        const prof = getGlowProfile();
+        stringBulbMat.emissiveIntensity = prof.bulbBase;
+        warmWindowMat.emissiveIntensity = prof.windowBase;
+        lagoonMat.emissiveIntensity = (isRestMode || timePhase === 'night') ? 0.16 : 0.28;
+    }
+
+    // Zero per-frame allocations inside update(dt, elapsed)
+    function update(dt = 0.016, elapsed = null, stateOpts = null) {
+        if (disposed) return;
+        const stepDt = Number.isFinite(Number(dt)) ? Math.max(0.0, Math.min(0.1, Number(dt))) : 0.016;
+        if (stateOpts && typeof stateOpts === 'object') {
+            setTimeOfDay(stateOpts);
+        }
+        internalElapsed += stepDt;
+        const t = (elapsed !== null && elapsed !== undefined && Number.isFinite(Number(elapsed)))
+            ? Number(elapsed)
+            : internalElapsed;
+
+        // 1. Waterfall cascade & stream foam flow
+        if (surfaceMaps.streamWaterMap && surfaceMaps.streamWaterMap.offset) {
+            surfaceMaps.streamWaterMap.offset.y = (t * 0.78) % 1;
+        }
+        for (let i = 0; i < waterfallMistPuffs.length; i += 1) {
+            const mp = waterfallMistPuffs[i];
+            const cyc = (t * 0.9 + mp.phase) % 1;
+            mp.mesh.position.y = mp.baseY + cyc * 1.15;
+            const sc = 0.58 + Math.sin(cyc * Math.PI) * 0.62;
+            mp.mesh.scale.set(sc, sc * 0.78, sc);
+        }
+
+        // 2. Gentle pier sailboat harbor bobbing & sail breath
+        if (includeSailboat) {
+            sailboatGroup.position.y = sailboatBaseY + Math.sin(t * 1.75) * 0.16;
+            sailboatGroup.rotation.x = Math.sin(t * 1.32) * 0.055;
+            sailboatGroup.rotation.z = Math.cos(t * 1.55) * 0.07;
+            if (sailboatMainSail) {
+                sailboatMainSail.rotation.y = Math.PI * 0.44 + Math.sin(t * 2.3) * 0.065;
+            }
+        }
+
+        // 3. Shoreline foam gentle tide pulse
+        if (shorelineFoamMesh) {
+            const fp = 1 + Math.sin(t * 1.3) * 0.014;
+            shorelineFoamMesh.scale.set(fp, fp, 1);
+        }
+
+        // 4. String light & warm window breathing (warmer at sunset/night & Starry Rest Mode)
+        const prof = getGlowProfile();
+        stringBulbMat.emissiveIntensity = prof.bulbBase + Math.sin(t * 3.1) * 0.22;
+        warmWindowMat.emissiveIntensity = prof.windowBase + Math.sin(t * 2.3) * 0.15;
+
+        // 5. Optional preset lighthouse beam rotation
+        if (lighthouseBeamPivot) {
+            lighthouseBeamPivot.rotation.y = t * 0.7;
+        }
+    }
+
+    function dispose() {
+        if (disposed) return;
+        disposed = true;
+        if (root.parent && typeof root.parent.remove === 'function') {
+            try { root.parent.remove(root); } catch (_e) {}
+        } else if (scene && typeof scene.remove === 'function') {
+            try { scene.remove(root); } catch (_e) {}
+        }
+        if (surfaceMaps && typeof surfaceMaps.dispose === 'function') {
+            try { surfaceMaps.dispose(); } catch (_e) {}
+        }
+        const seenGeo = new Set();
+        const seenMat = new Set();
+        const seenTex = new Set();
+        const disposeTex = (tx) => {
+            if (tx && typeof tx.dispose === 'function' && !seenTex.has(tx)) {
+                seenTex.add(tx);
+                try { tx.dispose(); } catch (_e) {}
+            }
+        };
+        const disposeGeo = (g) => {
+            if (g && typeof g.dispose === 'function' && !seenGeo.has(g)) {
+                seenGeo.add(g);
+                try { g.dispose(); } catch (_e) {}
+            }
+        };
+        const disposeMat = (m) => {
+            if (m && typeof m.dispose === 'function' && !seenMat.has(m)) {
+                seenMat.add(m);
+                if (m.map) disposeTex(m.map);
+                if (m.bumpMap) disposeTex(m.bumpMap);
+                try { m.dispose(); } catch (_e) {}
+            }
+        };
+        if (typeof root.traverse === 'function') {
+            root.traverse((obj) => {
+                if (obj.geometry) disposeGeo(obj.geometry);
+                if (obj.material) {
+                    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+                    for (let i = 0; i < mats.length; i += 1) disposeMat(mats[i]);
+                }
+            });
+        }
+        for (let i = 0; i < ownedGeos.length; i += 1) disposeGeo(ownedGeos[i]);
+        for (let i = 0; i < ownedMats.length; i += 1) disposeMat(ownedMats[i]);
+        for (let i = 0; i < ownedTextures.length; i += 1) disposeTex(ownedTextures[i]);
+        ownedGeos.length = 0;
+        ownedMats.length = 0;
+        ownedTextures.length = 0;
+        waterfallMistPuffs.length = 0;
+    }
+
+    update(0, 0);
+
+    return {
+        version: STORYBOOK_ROLLOUT_VERSION,
+        preset,
+        graphicsMode: isEco ? 'eco' : 'standard',
+        group: root,
+        handles: {
+            surfaceMaps,
+            terrainTrimGroup,
+            stringLightsGroup,
+            stringLightsMesh,
+            contactShadowsMesh,
+            waterfallGroup,
+            sailboatGroup,
+            satelliteIsletsGroup,
+            coastalTrimGroup,
+            lighthouseBeamPivot
+        },
+        stats: {
+            stringLightBulbCount,
+            contactShadowCount,
+            satelliteIsletCount,
+            waterfallMistCount: waterfallMistPuffs.length,
+            drawCallHint
+        },
+        setTimeOfDay,
+        update,
+        dispose
+    };
+}
+
 export const KoinoniaVisualPBR = {
     LIVING_WORLD_VERSION,
     WEEK2_PBR_VERSION,
@@ -4625,8 +5424,10 @@ export const KoinoniaVisualPBR = {
     BUILD_PROJECTS_PBR_VERSION,
     BUILD_SHOWCASE_PBR_VERSION,
     STORYBOOK_PROTOTYPE_VERSION,
+    STORYBOOK_ROLLOUT_VERSION,
     createStorybookSurfaceMaps,
     buildStorybookIslandPrototype,
+    applyStorybookIslandAtmosphereAndTrim,
     DAWNBREAK_BUILD_PROJECTS,
     getDawnbreakBuildProject,
     buildInteractiveCommunityProject,

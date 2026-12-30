@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=224';
+} from './ember-haven-chapters.js?v=225';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -62,35 +62,35 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=224';
+} from './koinonia-world-map.js?v=225';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=224';
+} from './koinonia-postcard.js?v=225';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=224';
+} from './koinonia-sports.js?v=225';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=224';
+} from './koinonia-story-rescue.js?v=225';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=224';
+} from './koinonia-obby-core.js?v=225';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=224';
+} from './koinonia-alpha-session1.js?v=225';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=224';
+} from './koinonia-alpha-session2.js?v=225';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=224';
+} from './koinonia-scenic-horizon.js?v=225';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=224';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=224';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=224';
-import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=224';
+} from './koinonia-alpha-hub.js?v=225';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=225';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=225';
+import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=225';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -2913,6 +2913,12 @@ const EmberHavenEngine = {
             : 23.2;
         const ecoGraphics = Boolean(this.uiPrefs && this.uiPrefs.graphicsMode === 'eco');
         const initialRest = this.isRestModeActive();
+        const isLiveBrowser = typeof window !== 'undefined' && window.location && /^https?:/.test(String(window.location.protocol || ''));
+        const _getRtSky = typeof window !== 'undefined' && window.KoinoniaMainMapRig && typeof window.KoinoniaMainMapRig.getManilaTimeOfDayPalette === 'function'
+            ? window.KoinoniaMainMapRig.getManilaTimeOfDayPalette
+            : null;
+        const rtSky = (isLiveBrowser && _getRtSky) ? _getRtSky() : null;
+        const rtSkyPhase = rtSky ? rtSky.phase : null;
         let scenicHorizon = null;
         let goldenSkyDome = null;
         let starrySkyDome = null;
@@ -2922,7 +2928,8 @@ const EmberHavenEngine = {
             scenicHorizon = horizonBuilder(THREE, scene, {
                 islandRadius: walkRad + 1.5,
                 ecoGraphics,
-                isRestMode: initialRest
+                isRestMode: initialRest || Boolean(rtSky && rtSky.isNight),
+                timePhase: rtSkyPhase
             });
             goldenSkyDome = scenicHorizon ? scenicHorizon.goldenSkyDome : null;
             starrySkyDome = scenicHorizon ? scenicHorizon.starrySkyDome : null;
@@ -2935,11 +2942,11 @@ const EmberHavenEngine = {
             scene.add(starrySkyDome);
         }
 
-        // Golden-hour lights (expanded shadow frustum across the spacious 1.48x open-map archipelago)
-        const hemi = new THREE.HemisphereLight(0xffd7a8, 0x2c3448, 0.94);
+        // Golden-hour / Manila real-time lights (expanded shadow frustum across the spacious 1.48x open-map archipelago)
+        const hemi = new THREE.HemisphereLight(rtSky ? rtSky.hemiSky : 0xffeed2, rtSky ? rtSky.hemiGround : 0x3a6445, rtSky ? rtSky.hemiIntensity : 1.04);
         scene.add(hemi);
 
-        const sun = new THREE.DirectionalLight(0xffc98b, 1.85);
+        const sun = new THREE.DirectionalLight(rtSky ? rtSky.sunHex : 0xffdfa8, rtSky ? rtSky.sunIntensity : 1.85);
         sun.position.set(28, 36, 22);
         sun.castShadow = true;
         sun.shadow.mapSize.width = 1024;
@@ -2962,7 +2969,15 @@ const EmberHavenEngine = {
         scene.add(islandGroup);
 
         const rng = mulberry32(42167);
-        const worldCtx = createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHorizon: Boolean(scenicHorizon) });
+        const worldCtx = createArchipelagoWorld({
+            scene,
+            islandGroup,
+            rng,
+            hasScenicHorizon: Boolean(scenicHorizon),
+            ecoGraphics,
+            isRestMode: initialRest,
+            timePhase: rtSkyPhase
+        });
 
         // Glowing Campfire Gate Archway on Inner North Path (tappable portal to Scene 2 Daily Rescue!)
         const gateGroup = new THREE.Group();
@@ -3108,6 +3123,7 @@ const EmberHavenEngine = {
             hemiLight: hemi,
             sunLight: sun,
             fillLight,
+            rtSkyPhase,
             restModeActive: false,
             activeVfx: [],
             treeStage: 1,
@@ -3154,6 +3170,12 @@ const EmberHavenEngine = {
         }
         if (this.scene.fog) {
             this.scene.fog.color.setHex(ctx.restModeActive ? 0x111833 : 0x2a1f36);
+        }
+        if (ctx.worldCtx && ctx.worldCtx.storybookTrim && typeof ctx.worldCtx.storybookTrim.setTimeOfDay === 'function') {
+            ctx.worldCtx.storybookTrim.setTimeOfDay({
+                isRestMode: ctx.restModeActive,
+                timePhase: ctx.restModeActive ? 'night' : (ctx.rtSkyPhase || 'day')
+            });
         }
     },
 
@@ -10437,7 +10459,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=224');
+                const mod = await import('./koinonia-sports-fest.js?v=225');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -10686,7 +10708,7 @@ const EmberHavenEngine = {
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=224');
+                const mod = await import('./koinonia-builders-bay.js?v=225');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -11261,7 +11283,7 @@ const EmberHavenEngine = {
             : null;
         if (!dbApi) {
             try {
-                const mod = await import('./koinonia-dawnbreak-3d.js?v=224');
+                const mod = await import('./koinonia-dawnbreak-3d.js?v=225');
                 dbApi = (mod && (mod.default || mod.KoinoniaDawnbreak3D))
                     || (typeof window !== 'undefined' ? window.KoinoniaDawnbreak3D : null);
             } catch (_err) {
@@ -11307,7 +11329,7 @@ const EmberHavenEngine = {
             : null;
         if (!campApi) {
             try {
-                const mod = await import('./koinonia-campaigns.js?v=224');
+                const mod = await import('./koinonia-campaigns.js?v=225');
                 campApi = (mod && (mod.default || mod.KoinoniaCampaigns))
                     || (typeof window !== 'undefined' ? window.KoinoniaCampaigns : null);
             } catch (_err) {
