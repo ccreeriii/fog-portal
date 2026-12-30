@@ -3929,9 +3929,11 @@ function mountKoinoniaRoutes(app, deps = {}) {
         if (cleanHub === 'summit_trials' || cleanHub === 'summit') return 'Summit Trials';
         if (cleanHub === 'builders_bay' || cleanHub === 'builders') return 'Builders Bay';
         if (cleanHub === 'sports_fest' || cleanHub === 'sports') {
+            if (/beach[-_ ]?tennis/i.test(cleanRoom)) return 'Sports Fest · Beach Tennis';
             if (/pickleball/i.test(cleanRoom)) return 'Sports Fest · Pickleball';
             if (/volley/i.test(cleanRoom)) return 'Sports Fest · Volley Rally';
             if (/penalty/i.test(cleanRoom)) return 'Sports Fest · Penalty Kick';
+            if (/hoops/i.test(cleanRoom)) return 'Sports Fest · Free-Throw Hoops';
             if (/sprint/i.test(cleanRoom)) return 'Sports Fest · Sprint Relay';
             return 'Sports Fest';
         }
@@ -3943,8 +3945,19 @@ function mountKoinoniaRoutes(app, deps = {}) {
 
     function formatSportsWsLocation(sportSlug, mode) {
         const slug = String(sportSlug || 'pickleball').trim().toLowerCase();
-        const sportLabel = slug === 'volley-rally' ? 'Volley Rally' : 'Pickleball';
         const cleanMode = mode ? String(mode).trim() : '';
+        if (slug === 'beach-tennis') {
+            return cleanMode
+                ? `Sports Fest · Beach Tennis (${cleanMode})`
+                : 'Sports Fest · Beach Tennis';
+        }
+        if (slug === 'penalty-kick') {
+            return 'Sports Fest · 3v3 Penalty Showdown';
+        }
+        if (slug === 'hoops-showdown') {
+            return 'Sports Fest · 3v3 Hoops Showdown';
+        }
+        const sportLabel = slug === 'volley-rally' ? 'Volley Rally' : 'Pickleball';
         return cleanMode
             ? `Sports Fest · ${sportLabel} (${cleanMode})`
             : `Sports Fest · ${sportLabel}`;

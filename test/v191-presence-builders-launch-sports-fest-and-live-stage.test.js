@@ -3,7 +3,7 @@
 /**
  * FOG Portal v191 — Koinonia Critical Fixes (Unified Live Guest+Member 3D Presence &
  * Real Builders Bay 3D Launch) + Phase 4 (Sports Fest Stadium 4-Game Expansion &
- * Torchbearers Live Stage VIP Pass Bridge) + fog-portal-v223 Parity
+ * Torchbearers Live Stage VIP Pass Bridge) + fog-portal-v224 Parity
  * test/v191-presence-builders-launch-sports-fest-and-live-stage.test.js
  */
 
@@ -691,11 +691,11 @@ test('v191 — 3. Sports Fest Stadium: 26 tables, Guest->Member merge, API anti-
         const guestCookie = `${GUEST_COOKIE_NAME}=${g.rawToken}`;
         const incogCookie = 'fog_member_sid=tok-hidden';
 
-        // 3B. Overview returns all Sports Fest games (v191 4 + v221 Coastal Pickleball = 5)
+        // 3B. Overview returns all Sports Fest games (v191 4 + v221 Coastal Pickleball + v224 Beach Tennis = 6)
         const ovRes = await httpJson(srv.baseUrl, 'GET', '/api/koinonia/public/sports/overview', { headers: { Cookie: guestCookie } });
         assert.equal(ovRes.status, 200);
         assert.ok(String(ovRes.headers['cache-control'] || '').includes('no-store'));
-        assert.equal(ovRes.json.sports.length, 5);
+        assert.equal(ovRes.json.sports.length, 6);
 
         // 3C. Anti-spoof bounds rejection (400) across all 3 new sports
         assert.equal((await httpJson(srv.baseUrl, 'POST', '/api/koinonia/public/sports/score', {
@@ -868,13 +868,13 @@ test('v191 — 4. Torchbearers Live Stage safe event feed, zero PII, 1-tap RSVP,
 });
 
 // ============================================================================
-// 5. PARITY: fog-portal-v223 SW PRECACHE & /faq/ v191 SYNC
+// 5. PARITY: fog-portal-v224 SW PRECACHE & /faq/ v191 SYNC
 // ============================================================================
-test('v191 — 5. Service Worker fog-portal-v223 precache parity & /faq/ v191 visible sync', () => {
+test('v191 — 5. Service Worker fog-portal-v224 precache parity & /faq/ v191 visible sync', () => {
     const sw = fs.readFileSync(path.join(repoRoot, 'public', 'sw.js'), 'utf8');
-    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v223'"));
+    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v224'"));
     assert.ok(sw.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v201'"));
-    assert.ok(sw.includes("'/js/koinonia-sports-fest.js?v=223'"));
+    assert.ok(sw.includes("'/js/koinonia-sports-fest.js?v=224'"));
     assert.ok(sw.includes('staleWhileRevalidateStatic'));
     assert.ok(sw.includes('/api/koinonia/public/'));
     assert.ok(sw.includes('/api/koinonia/campfires/'));
@@ -883,10 +883,10 @@ test('v191 — 5. Service Worker fog-portal-v223 precache parity & /faq/ v191 vi
     const indexHtml = fs.readFileSync(path.join(repoRoot, 'public', 'index.html'), 'utf8');
     const playHtml = fs.readFileSync(path.join(repoRoot, 'public', 'play.html'), 'utf8');
     assert.ok(indexHtml.includes('fog_sw_reloaded_v199'));
-    assert.ok(indexHtml.includes('/js/koinonia-sports-fest.js?v=223'));
-    assert.ok(playHtml.includes('/js/koinonia-sports-fest.js?v=223'));
+    assert.ok(indexHtml.includes('/js/koinonia-sports-fest.js?v=224'));
+    assert.ok(playHtml.includes('/js/koinonia-sports-fest.js?v=224'));
 
-    assert.equal(FAQ_ASSET_VERSION, '223');
+    assert.equal(FAQ_ASSET_VERSION, '224');
     const faqHtml = fs.readFileSync(path.join(repoRoot, 'public', 'faq', 'index.html'), 'utf8');
     assert.equal(faqHtml, renderFaqPageHtml({ authenticated: false }), 'public/faq/index.html must match lib/help-faq.js');
     assert.ok(faqHtml.includes('v192'), 'FAQ HTML must visibly display v191');

@@ -18,7 +18,7 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=223';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=224';
 
 const SPORTS_OVERLAY_ID = 'koinoniaSportsOverlay';
 const MUTE_STORAGE_KEY = 'fog_ember_haven_muted';
@@ -33,6 +33,17 @@ const PRESET_CHALLENGE_PHRASES = Object.freeze([
     'Friendly match!',
     "Let's shoot hoops!",
     'Good game!'
+]);
+
+const HOOPS_PRESET_CHEERS = Object.freeze([
+    'Nice shot!',
+    'Good rally!',
+    'Great save!',
+    "Let's go!",
+    'Well played!',
+    '👏',
+    '🔥',
+    '🙌'
 ]);
 
 const HOOP_POS = Object.freeze({ x: 0, y: 3.18, z: -0.62 });
@@ -248,10 +259,44 @@ const KoinoniaSportsEngine = {
     elapsedSec: 0,
     pausedByVisibility: false,
     pausedByGuide: false,
+    pausedByLobby: false,
     cameraZoomScale: 1.0,
     playerAvatarConfig: null,
     playerAvatarRoot: null,
     zoomBadgeTimer: null,
+    ws: null,
+    wsPingTimer: null,
+    wsReconnectTimer: null,
+    wsReconnectAttempt: 0,
+    wsManualClose: false,
+    _pendingWsAction: null,
+    sidelinePeers: new Map(),
+    mpState: {
+        lobbyOpen: false,
+        preGameWaiting: false,
+        cheerTrayOpen: false,
+        connected: false,
+        reconnecting: false,
+        pingMs: null,
+        room: null,
+        selfActorKey: null,
+        selfTeam: 'sun',
+        statusNote: '',
+        showdown: {
+            active: false,
+            status: 'waiting',
+            isMyTurn: false,
+            awaitingServerTurn: false,
+            activeActorKey: null,
+            activeTeam: null,
+            activeDisplayName: '',
+            turnIndex: 0,
+            totalTurns: 12,
+            turnDeadlineAt: null,
+            teamScores: { sun: 0, wave: 0 },
+            winnerTeam: null
+        }
+    },
 
     audio: new SportsAudio(),
     boundHandlers: null,
@@ -359,9 +404,24 @@ const KoinoniaSportsEngine = {
 
         this.initRenderer();
         this.buildCourtScene();
+        this.pausedByLobby = false;
+        this.mpState.lobbyOpen = false;
+        this.mpState.preGameWaiting = false;
+        this.mpState.cheerTrayOpen = false;
+        this.mpState.statusNote = '';
+        this.mpState.room = null;
+        this.resetShowdownState();
         this.renderHUD();
         this.bindListeners();
         this.startLoop();
+
+        const shouldShowPreGame = Boolean(
+            this.options.openLobbyFirst === true && !this.options.challenge
+        );
+        if (shouldShowPreGame) {
+            this.mpState.preGameWaiting = true;
+            this.setLobbyOpen(true);
+        }
 
         if (!overview) {
             void this.refreshOverviewSilent();
@@ -382,6 +442,7 @@ const KoinoniaSportsEngine = {
     },
 
     dispose() {
+        this.disconnectSportsWs({ preserveState: false });
         this.stopLoop();
         this.unbindListeners();
         this.teardownScene();
@@ -904,6 +965,17 @@ const KoinoniaSportsEngine = {
             clearTimeout(this.zoomBadgeTimer);
             this.zoomBadgeTimer = null;
         }
+        if (this.sidelinePeers && this.sidelinePeers.size > 0) {
+            for (const peer of this.sidelinePeers.values()) {
+                if (this.scene && peer && peer.group) {
+                    try { this.scene.remove(peer.group); } catch (_err) {}
+                }
+                if (peer && peer.handle && typeof peer.handle.dispose === 'function') {
+                    try { peer.handle.dispose(); } catch (_err) {}
+                }
+            }
+            this.sidelinePeers.clear();
+        }
         if (this.playerAvatarRoot) {
             const avatarApi = (typeof window !== 'undefined' && window.KoinoniaAvatar)
                 || (typeof globalThis !== 'undefined' && globalThis.KoinoniaAvatar)
@@ -987,9 +1059,14 @@ const KoinoniaSportsEngine = {
         }
     },
 
-    launchShot(aimOverride = null, powerOverride = null) {
+    launchShot(aimOverride = null, powerOverride = null, opts = {}) {
         const gs = this.gameState;
-        if (gs.phase !== 'ready' || gs.shotsTaken >= SHOTS_PER_ROUND) return;
+        const isRemote = Boolean(opts && opts.remote);
+        const sd = this.mpState.showdown;
+        if (!isRemote && sd.active && (!sd.isMyTurn || sd.awaitingServerTurn || sd.status !== 'playing')) {
+            return;
+        }
+        if (gs.phase !== 'ready' || (!sd.active && gs.shotsTaken >= SHOTS_PER_ROUND)) return;
 
         if (aimOverride !== null && Number.isFinite(Number(aimOverride))) {
             gs.aim = Math.max(-1, Math.min(1, Number(aimOverride)));
@@ -1007,7 +1084,10 @@ const KoinoniaSportsEngine = {
         gs.ballMadeThisShot = false;
         gs.ballSwishThisShot = false;
         gs.ballBounceCount = 0;
-        gs.shotsTaken += 1;
+        gs.remoteFlight = isRemote;
+        if (!sd.active) {
+            gs.shotsTaken += 1;
+        }
         gs.phase = 'flying';
         this.audio.playRelease();
         this.updateAimArcPreview();
@@ -1190,19 +1270,44 @@ const KoinoniaSportsEngine = {
         if (gs.phase === 'resolving') {
             gs.resolveTimer -= dt;
             if (gs.resolveTimer <= 0) {
-                if (gs.shotsTaken >= SHOTS_PER_ROUND) {
+                if (!this.mpState.showdown.active && gs.shotsTaken >= SHOTS_PER_ROUND) {
                     this.finishRound();
                 } else {
+                    gs.remoteFlight = false;
                     this.resetBallToLine();
                     this.updateAimArcPreview();
                     this.updateHudCountersLive();
                 }
             }
         }
+        if (this.sidelinePeers && this.sidelinePeers.size > 0) {
+            for (const peer of this.sidelinePeers.values()) {
+                if (!peer || !peer.group) continue;
+                if (peer.cheerTimer > 0) {
+                    peer.cheerTimer = Math.max(0, peer.cheerTimer - dt);
+                    peer.group.position.y = 0.02 + Math.abs(Math.sin(peer.cheerTimer * 14)) * 0.35;
+                } else {
+                    peer.group.position.y = 0.02;
+                }
+            }
+        }
+        if (this.mpState.showdown.active) {
+            this.updateShowdownHudLive();
+        }
     },
 
     recordShotOutcome({ made, swish, bank = false, clank = false }) {
         const gs = this.gameState;
+        const sd = this.mpState.showdown;
+        if (gs.remoteFlight) {
+            if (made) {
+                gs.netFlare = 1.0;
+                this.spawnMakeParticles(swish);
+                this.triggerSidelineCheer();
+            }
+            return;
+        }
+        let earnedPts = 0;
         if (made) {
             gs.shotsMade += 1;
             gs.streak += 1;
@@ -1211,10 +1316,12 @@ const KoinoniaSportsEngine = {
             const swishBonus = swish ? SWISH_BONUS_POINTS : 0;
             if (swish) gs.swishes += 1;
             const pts = BASE_POINTS_PER_MAKE + swishBonus + streakBonus;
+            earnedPts = Math.min(20, pts);
             gs.score += pts;
             if (gs.score > gs.personalBest) gs.personalBest = gs.score;
             gs.netFlare = 1.0;
             this.spawnMakeParticles(swish);
+            this.triggerSidelineCheer(this.mpState.selfTeam);
             if (swish) {
                 this.audio.playSwish(gs.streak);
                 this.setShotBanner(
@@ -1232,6 +1339,17 @@ const KoinoniaSportsEngine = {
         } else {
             gs.streak = 0;
             this.setShotBanner(clank ? '💥 Rim Clank — Next Shot!' : '💨 Off Target — Adjust Aim!', 'miss');
+        }
+        if (sd.active && sd.isMyTurn && this.mpState.connected && this.mpState.room) {
+            sd.awaitingServerTurn = true;
+            this.sendWs({
+                type: 'turn_shot',
+                scored: Boolean(made),
+                points: made ? earnedPts : 0,
+                quality: swish ? 'swish' : (made ? (bank ? 'bank' : 'bucket') : (clank ? 'clank' : 'miss')),
+                aimX: gs.aim,
+                power: gs.power
+            });
         }
         this.updateHudCountersLive();
     },
@@ -1468,18 +1586,463 @@ const KoinoniaSportsEngine = {
         this.pausedByGuide = Boolean(flag);
         const modal = this.hudEl && this.hudEl.querySelector('[data-ks-guide-modal]');
         if (modal) modal.hidden = !this.pausedByGuide;
-        if (!this.pausedByGuide) {
+        if (!this.pausedByGuide && !this.pausedByLobby) {
             this.lastFrameMs = performance.now();
         }
+    },
+
+    resetShowdownState() {
+        this.mpState.showdown = {
+            active: false,
+            status: 'waiting',
+            isMyTurn: false,
+            awaitingServerTurn: false,
+            activeActorKey: null,
+            activeTeam: null,
+            activeDisplayName: '',
+            turnIndex: 0,
+            totalTurns: 12,
+            turnDeadlineAt: null,
+            teamScores: { sun: 0, wave: 0 },
+            winnerTeam: null
+        };
+    },
+
+    setLobbyOpen(flag) {
+        this.mpState.lobbyOpen = Boolean(flag);
+        this.pausedByLobby = this.mpState.lobbyOpen;
+        if (!this.mpState.lobbyOpen) {
+            this.mpState.preGameWaiting = false;
+            this.lastFrameMs = performance.now();
+        }
+        const panel = this.hudEl && this.hudEl.querySelector('[data-ks-mp-panel]');
+        if (panel) {
+            panel.hidden = !this.mpState.lobbyOpen;
+            if (this.mpState.lobbyOpen) this.updateLobbyDom();
+        }
+    },
+
+    setCheerTrayOpen(flag) {
+        this.mpState.cheerTrayOpen = Boolean(flag);
+        const tray = this.hudEl && this.hudEl.querySelector('[data-ks-cheer-tray]');
+        if (tray) tray.hidden = !this.mpState.cheerTrayOpen;
+    },
+
+    updatePingMs(rttMs) {
+        const safeMs = Number.isFinite(Number(rttMs)) ? Math.max(1, Math.round(Number(rttMs))) : null;
+        this.mpState.pingMs = safeMs;
+        if (!this.options || !this.options.showPingBadge || !this.hudEl) return;
+        const chip = this.hudEl.querySelector('[data-ks-ping-chip]');
+        if (!chip) return;
+        if (safeMs === null) {
+            chip.hidden = true;
+            chip.textContent = '-- ms';
+            return;
+        }
+        chip.hidden = false;
+        chip.textContent = `${safeMs} ms`;
+        chip.className = 'ksf-ping-chip ' + (safeMs < 100 ? 'ksf-ping-chip--good' : (safeMs < 200 ? 'ksf-ping-chip--warn' : 'ksf-ping-chip--bad'));
+    },
+
+    updateReconnectPill(visible, text = 'Reconnecting...') {
+        const el = this.hudEl && this.hudEl.querySelector('[data-ks-reconnect-pill]');
+        if (!el) return;
+        el.hidden = !visible;
+        el.textContent = text;
+    },
+
+    getSportsWsUrl() {
+        if (this.options && typeof this.options.wsUrl === 'string' && this.options.wsUrl) return this.options.wsUrl;
+        if (typeof window === 'undefined' || !window.location || !window.location.host) return null;
+        const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        return `${proto}//${window.location.host}/ws/koinonia/sports`;
+    },
+
+    sendWs(payload) {
+        if (!this.ws || this.ws.readyState !== 1) return false;
+        try {
+            this.ws.send(JSON.stringify(payload));
+            return true;
+        } catch (_err) {
+            return false;
+        }
+    },
+
+    disconnectSportsWs({ preserveState = false } = {}) {
+        this.wsManualClose = !preserveState;
+        if (this.wsPingTimer) {
+            clearInterval(this.wsPingTimer);
+            this.wsPingTimer = null;
+        }
+        if (this.wsReconnectTimer) {
+            clearTimeout(this.wsReconnectTimer);
+            this.wsReconnectTimer = null;
+        }
+        if (this.ws) {
+            try {
+                if (this.ws.readyState === 1) {
+                    this.ws.send(JSON.stringify({ type: 'leave_room' }));
+                }
+            } catch (_err) {}
+            try {
+                this.ws.onopen = null;
+                this.ws.onmessage = null;
+                this.ws.onerror = null;
+                this.ws.onclose = null;
+                this.ws.close(1000, 'exit');
+            } catch (_err) {}
+            this.ws = null;
+        }
+        this.mpState.connected = false;
+        if (!preserveState) {
+            this.mpState.reconnecting = false;
+            this.mpState.room = null;
+            this.mpState.pingMs = null;
+            this.wsReconnectAttempt = 0;
+            this.resetShowdownState();
+            this.syncSidelinePeers([]);
+            this.updatePingMs(null);
+            this.updateReconnectPill(false);
+            this.updateShowdownHudLive();
+        }
+    },
+
+    ensureSportsWsConnected(onReadyAction = null) {
+        if (this.ws && this.ws.readyState === 1) {
+            if (typeof onReadyAction === 'function') onReadyAction();
+            return true;
+        }
+        const WsCtor = (this.options && this.options.WebSocket)
+            || (typeof window !== 'undefined' && window.WebSocket)
+            || (typeof globalThis !== 'undefined' && globalThis.WebSocket);
+        const wsUrl = this.getSportsWsUrl();
+        if (typeof WsCtor !== 'function' || !wsUrl) {
+            this.mpState.statusNote = 'Live 3v3 Showdown unavailable offline — Solo 10-Shot Hoops is always ready!';
+            this.updateLobbyDom();
+            return false;
+        }
+        if (this.ws && this.ws.readyState === 0) {
+            this._pendingWsAction = onReadyAction;
+            return true;
+        }
+        this.wsManualClose = false;
+        this._pendingWsAction = onReadyAction;
+        try {
+            const socket = new WsCtor(wsUrl);
+            this.ws = socket;
+            socket.onopen = () => {
+                if (this.ws !== socket) return;
+                this.mpState.connected = true;
+                this.mpState.reconnecting = false;
+                this.wsReconnectAttempt = 0;
+                this.updateReconnectPill(false);
+                this.sendWs({ type: 'ping', clientTs: Date.now() });
+                if (this.wsPingTimer) clearInterval(this.wsPingTimer);
+                this.wsPingTimer = setInterval(() => {
+                    this.sendWs({ type: 'ping', clientTs: Date.now() });
+                }, 4000);
+                if (typeof this._pendingWsAction === 'function') {
+                    const fn = this._pendingWsAction;
+                    this._pendingWsAction = null;
+                    fn();
+                } else if (this.mpState.room && this.mpState.room.code) {
+                    this.sendWs({ type: 'join_room', code: this.mpState.room.code });
+                }
+                this.updateLobbyDom();
+            };
+            socket.onmessage = (ev) => {
+                if (this.ws !== socket) return;
+                let msg = null;
+                try { msg = JSON.parse(String(ev.data || '')); } catch (_err) { return; }
+                this.handleWsMessage(msg);
+            };
+            socket.onerror = () => {
+                this.mpState.statusNote = 'Connection hiccup — Solo 10-Shot Hoops stays ready!';
+                this.updateLobbyDom();
+            };
+            socket.onclose = () => {
+                if (this.ws !== socket) return;
+                this.ws = null;
+                this.mpState.connected = false;
+                if (this.wsPingTimer) {
+                    clearInterval(this.wsPingTimer);
+                    this.wsPingTimer = null;
+                }
+                if (!this.wsManualClose && this.isOpenFlag && this.mpState.room && this.wsReconnectAttempt < 5) {
+                    this.wsReconnectAttempt += 1;
+                    const delay = Math.min(12000, 1000 * Math.pow(2, this.wsReconnectAttempt - 1));
+                    this.mpState.reconnecting = true;
+                    this.updateReconnectPill(true, 'Reconnecting...');
+                    this.wsReconnectTimer = setTimeout(() => {
+                        this.wsReconnectTimer = null;
+                        if (this.isOpenFlag && !this.wsManualClose) this.ensureSportsWsConnected();
+                    }, delay);
+                } else if (!this.wsManualClose && this.mpState.room) {
+                    this.mpState.reconnecting = false;
+                    this.updateReconnectPill(false);
+                    this.mpState.statusNote = 'Offline — continuing cleanly in Solo Hoops.';
+                    this.updateLobbyDom();
+                }
+            };
+            return true;
+        } catch (_err) {
+            this.mpState.statusNote = 'Could not open live sports connection — Solo Hoops is ready!';
+            this.updateLobbyDom();
+            return false;
+        }
+    },
+
+    syncSidelinePeers(playersList = []) {
+        if (!this.scene || !Array.isArray(playersList)) return;
+        const activeKeys = new Set();
+        let sunIdx = 0;
+        let waveIdx = 0;
+        const _createAvatar = typeof createActivePlayerAvatar === 'function'
+            ? createActivePlayerAvatar
+            : (typeof window !== 'undefined' && window.KoinoniaMainMapRig && window.KoinoniaMainMapRig.createActivePlayerAvatar);
+        for (let i = 0; i < playersList.length; i += 1) {
+            const p = playersList[i];
+            if (!p || !p.actorKey || p.actorKey === this.mpState.selfActorKey) continue;
+            activeKeys.add(p.actorKey);
+            const isWave = p.team === 'wave';
+            const idx = isWave ? waveIdx++ : sunIdx++;
+            const sx = isWave ? 4.4 : -4.4;
+            const sz = 1.6 + idx * 1.65;
+            let peer = this.sidelinePeers.get(p.actorKey);
+            if (!peer) {
+                let grp = null;
+                let handle = null;
+                if (typeof _createAvatar === 'function') {
+                    const built = _createAvatar(THREE, {
+                        avatarConfig: this.resolveAvatarConfig(p.avatar || null),
+                        displayName: p.displayName || 'Friend',
+                        scale: 0.96,
+                        showNameTag: true
+                    });
+                    if (built && built.group) {
+                        grp = built.group;
+                        handle = built;
+                    }
+                }
+                if (!grp) {
+                    grp = new THREE.Group();
+                    const body = new THREE.Mesh(
+                        new THREE.CylinderGeometry(0.28, 0.34, 0.95, 8),
+                        new THREE.MeshStandardMaterial({ color: isWave ? 0x0284c7 : 0xea580c, roughness: 0.65 })
+                    );
+                    body.position.y = 0.52;
+                    const head = new THREE.Mesh(
+                        new THREE.SphereGeometry(0.24, 10, 8),
+                        new THREE.MeshStandardMaterial({ color: 0xd99b6c, roughness: 0.6 })
+                    );
+                    head.position.y = 1.2;
+                    grp.add(body, head);
+                }
+                grp.position.set(sx, 0.02, sz);
+                grp.rotation.y = isWave ? -Math.PI * 0.58 : Math.PI * 0.58;
+                this.scene.add(grp);
+                peer = { group: grp, handle, team: isWave ? 'wave' : 'sun', cheerTimer: 0 };
+                this.sidelinePeers.set(p.actorKey, peer);
+            }
+        }
+        for (const [k, peer] of this.sidelinePeers.entries()) {
+            if (!activeKeys.has(k)) {
+                if (this.scene && peer.group) this.scene.remove(peer.group);
+                if (peer.handle && typeof peer.handle.dispose === 'function') {
+                    try { peer.handle.dispose(); } catch (_err) {}
+                }
+                this.sidelinePeers.delete(k);
+            }
+        }
+    },
+
+    triggerSidelineCheer(team = null) {
+        if (!this.sidelinePeers) return;
+        for (const peer of this.sidelinePeers.values()) {
+            if (!team || peer.team === team) {
+                peer.cheerTimer = 0.65;
+            }
+        }
+    },
+
+    applyShowdownState(sd) {
+        if (!sd) {
+            this.resetShowdownState();
+            this.updateShowdownHudLive();
+            return;
+        }
+        const cur = this.mpState.showdown;
+        cur.active = true;
+        cur.status = sd.winnerTeam ? 'finished' : 'playing';
+        cur.activeActorKey = sd.activeActorKey || null;
+        cur.activeTeam = sd.activeTeam || null;
+        cur.activeDisplayName = sd.activeDisplayName || '';
+        cur.turnIndex = Number(sd.turnIndex) || 0;
+        cur.totalTurns = Number(sd.totalTurns) || 12;
+        cur.turnDeadlineAt = sd.turnDeadlineAt || null;
+        if (sd.teamScores) {
+            cur.teamScores = {
+                sun: Number(sd.teamScores.sun) || 0,
+                wave: Number(sd.teamScores.wave) || 0
+            };
+        }
+        cur.winnerTeam = sd.winnerTeam || null;
+        cur.isMyTurn = Boolean(this.mpState.selfActorKey && sd.activeActorKey && sd.activeActorKey === this.mpState.selfActorKey && !sd.winnerTeam);
+        cur.awaitingServerTurn = false;
+        this.updateShowdownHudLive();
+    },
+
+    handleWsMessage(msg) {
+        if (!msg || typeof msg !== 'object') return;
+        const type = String(msg.type || '');
+        if (type === 'pong') {
+            const clientTs = Number(msg.clientTs);
+            if (Number.isFinite(clientTs)) {
+                this.updatePingMs(Math.max(1, Date.now() - clientTs));
+            }
+            return;
+        }
+        if (type === 'welcome') {
+            this.mpState.selfActorKey = msg.actorKey || this.mpState.selfActorKey;
+            return;
+        }
+        if (type === 'error') {
+            this.mpState.statusNote = String(msg.error || 'Unable to complete room action.');
+            this.updateLobbyDom();
+            return;
+        }
+        if (type === 'room_joined' || type === 'room_state' || type === 'match_started') {
+            if (msg.room) {
+                this.mpState.room = msg.room;
+                if (msg.selfActorKey) this.mpState.selfActorKey = msg.selfActorKey;
+                if (msg.selfTeam) this.mpState.selfTeam = msg.selfTeam;
+                this.mpState.statusNote = type === 'match_started' ? '3v3 Showdown Live!' : `Room ${msg.room.code} ready`;
+                this.syncSidelinePeers(msg.room.players || []);
+                if (msg.room.showdown) this.applyShowdownState(msg.room.showdown);
+                if (type === 'match_started') {
+                    this.resetRoundState({ challengeContext: null });
+                    this.setLobbyOpen(false);
+                }
+                this.updateLobbyDom();
+            }
+            return;
+        }
+        if (type === 'turn_result') {
+            if (msg.actorKey && msg.actorKey !== this.mpState.selfActorKey) {
+                const aim = Math.max(-1, Math.min(1, Number(msg.aimX) || 0));
+                const pwr = Math.max(0.28, Math.min(1, Number(msg.power) || 0.76));
+                this.gameState.phase = 'ready';
+                this.launchShot(aim, pwr, { remote: true });
+                const label = msg.timedOut
+                    ? `⏱️ ${String(msg.displayName || 'Teammate')} timed out`
+                    : (msg.scored ? `🏀 ${String(msg.displayName || 'Teammate')} +${Number(msg.points) || 0}!` : `💨 ${String(msg.displayName || 'Teammate')} missed!`);
+                this.setShotBanner(label, msg.scored ? 'make' : 'miss');
+            }
+            return;
+        }
+        if (type === 'showdown_state') {
+            if (msg.room) {
+                this.mpState.room = msg.room;
+                this.syncSidelinePeers(msg.room.players || []);
+            }
+            this.applyShowdownState(msg.showdown || (msg.room && msg.room.showdown) || null);
+            this.updateLobbyDom();
+            return;
+        }
+        if (type === 'preset_cheer') {
+            this.triggerSidelineCheer(msg.team || null);
+            this.setShotBanner(`📣 ${String(msg.displayName || 'Friend')}: ${String(msg.cheer || '')}`, 'warm');
+        }
+    },
+
+    sendPresetCheer(cheer) {
+        if (!HOOPS_PRESET_CHEERS.includes(cheer)) return;
+        this.setCheerTrayOpen(false);
+        if (this.mpState.connected && this.mpState.room) {
+            this.sendWs({ type: 'preset_cheer', cheer });
+        } else {
+            this.setShotBanner(`📣 ${cheer}`, 'warm');
+        }
+    },
+
+    updateShowdownHudLive() {
+        if (!this.hudEl) return;
+        const bar = this.hudEl.querySelector('[data-ks-showdown-bar]');
+        if (!bar) return;
+        const sd = this.mpState.showdown;
+        if (!sd || !sd.active) {
+            bar.hidden = true;
+            return;
+        }
+        bar.hidden = false;
+        const secLeft = sd.turnDeadlineAt ? Math.max(0, Math.ceil((sd.turnDeadlineAt - Date.now()) / 1000)) : 12;
+        const turnTag = sd.status === 'finished'
+            ? (sd.winnerTeam === 'tie' ? '🤝 Draw!' : (sd.winnerTeam === 'sun' ? '🏆 Team Sun Wins!' : '🏆 Team Wave Wins!'))
+            : (sd.isMyTurn
+                ? `🎯 Your Turn — ${secLeft}s`
+                : `📣 Watching ${sd.activeDisplayName || 'Teammate'} (${sd.activeTeam === 'wave' ? 'Team Wave' : 'Team Sun'})`);
+        bar.textContent = `☀️ Sun ${sd.teamScores.sun}  VS  ${sd.teamScores.wave} Wave 🌊 · ${turnTag}`;
+    },
+
+    updateLobbyDom() {
+        if (!this.hudEl) return;
+        const body = this.hudEl.querySelector('[data-ks-mp-body]');
+        if (!body) return;
+        const room = this.mpState.room;
+        if (room) {
+            const isHost = room.hostActorKey === this.mpState.selfActorKey;
+            const playersHtml = (room.players || []).map((p) => `
+                <div class="ksf-mp-player">
+                    <strong>${escapeHtml(p.displayName)} ${p.isHost ? '👑' : ''}</strong>
+                    <span>${p.team === 'sun' ? '☀️ Team Sun' : '🌊 Team Wave'} · ${p.ready ? '✅ Ready' : 'Waiting'}</span>
+                </div>
+            `).join('');
+            body.innerHTML = `
+                <div class="ksf-mp-room-code">
+                    <div>
+                        <small style="display:block;color:#0F766E;font-weight:700;">ROOM CODE (3v3 HOOPS)</small>
+                        <strong style="font-size:1.35rem;letter-spacing:0.16em;">${escapeHtml(room.code)}</strong>
+                    </div>
+                    <span class="eh-sports-live-badge">${Number(room.playerCount)}/${Number(room.maxPlayers)} Players</span>
+                </div>
+                <div class="ksf-mp-roster">${playersHtml}</div>
+                ${this.mpState.statusNote ? `<div class="kst-note">${escapeHtml(this.mpState.statusNote)}</div>` : ''}
+                <div class="kst-actions">
+                    <button type="button" class="kst-btn kst-btn--secondary" data-ks-mp-ready="1">✅ Toggle Ready</button>
+                    ${isHost ? `<button type="button" class="kst-btn kst-btn--primary" data-ks-mp-start="1">▶ Start 3v3 Showdown</button>` : ''}
+                    <button type="button" class="kst-btn kst-btn--ghost" data-ks-mp-leave="1">Leave Room</button>
+                </div>
+            `;
+            return;
+        }
+        const soloLabel = this.mpState.preGameWaiting ? '▶ Play Solo (10 Shots)' : '▶ Resume Solo (10 Shots)';
+        body.innerHTML = `
+            <div class="ksf-mp-section">
+                <button type="button" class="kst-btn kst-btn--primary" data-ks-action="close-mp" style="width:100%;">${soloLabel}</button>
+            </div>
+            <div class="ksf-mp-divider"><span>OR ⚔️ 3v3 HOOPS SHOWDOWN</span></div>
+            <div class="kst-actions">
+                <button type="button" class="kst-btn kst-btn--primary" data-ks-mp-host="1">🏠 Host Room</button>
+                <button type="button" class="kst-btn kst-btn--secondary" data-ks-mp-quick="1">⚡ Quick Match</button>
+            </div>
+            <div class="ksf-mp-join-row">
+                <input type="text" maxlength="4" class="ksf-mp-code-input" data-ks-mp-code-input="1" placeholder="ABCD" aria-label="4-letter Room Code">
+                <button type="button" class="kst-btn kst-btn--secondary" data-ks-mp-join="1">Join Code</button>
+            </div>
+            ${this.mpState.statusNote ? `<div class="kst-note">${escapeHtml(this.mpState.statusNote)}</div>` : ''}
+            <button type="button" class="kst-btn kst-btn--ghost" data-ks-action="close">← Back to Play Sports</button>
+        `;
     },
 
     renderHUD() {
         if (!this.hudEl) return;
         const gs = this.gameState;
         const ch = gs.challengeContext;
+        const showPingBadge = Boolean(this.options && this.options.showPingBadge);
         const challengeBannerHtml = ch
             ? `<div class="ks-challenge-pill">🤝 Friendly Match vs. <strong>${escapeHtml(ch.challengerName || 'Friend')}</strong> · Target: <strong>${Number(ch.challengerScore) || 0} pts</strong> · “${escapeHtml(ch.presetPhrase || 'Friendly match!')}”</div>`
             : '';
+        const cheerTrayHtml = `<div class="ksf-cheer-tray ks-cheer-tray" data-ks-cheer-tray="1" ${this.mpState.cheerTrayOpen ? '' : 'hidden'}>${HOOPS_PRESET_CHEERS.map((c) => `<button type="button" class="ksf-cheer-chip" data-ks-cheer="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join('')}</div>`;
 
         this.hudEl.innerHTML = `
             <div class="ks-topbar">
@@ -1489,11 +2052,14 @@ const KoinoniaSportsEngine = {
                     <span class="ks-pill ks-pill--best" data-ks-best="1">Best: ${gs.personalBest}</span>
                 </div>
                 <div class="ks-topbar-actions">
+                    ${showPingBadge ? `<span class="ksf-ping-chip ksf-ping-chip--good" data-ks-ping-chip="1" hidden>-- ms</span>` : ''}
+                    <button type="button" class="eh-icon-btn eh-icon-btn--square" data-ks-action="open-mp" aria-label="3v3 Hoops Showdown Lobby" title="3v3 Hoops Showdown">🌐</button>
+                    <button type="button" class="eh-icon-btn eh-icon-btn--square" data-ks-action="toggle-cheers" aria-label="Preset Sports Cheers" title="Preset Cheers">📣</button>
                     <button type="button" class="eh-icon-btn eh-icon-btn--square" data-ks-action="open-guide" aria-label="Goal &amp; How to Play" title="Goal &amp; How to Play">❓</button>
                     <button type="button" class="eh-icon-btn eh-icon-btn--square eh-icon-btn--audio ${this.audio.muted ? 'eh-icon-btn--muted' : ''}" data-ks-action="toggle-audio" aria-label="${this.audio.muted ? 'Unmute audio' : 'Mute audio'}" title="${this.audio.muted ? 'Sound OFF' : 'Sound ON'}">
                         <span class="eh-audio-icon" aria-hidden="true">${this.audio.muted ? '🔇' : '🔊'}</span>
                     </button>
-                    <button type="button" class="eh-icon-btn eh-icon-btn--square eh-icon-btn--close" data-ks-action="close" aria-label="Close Free-Throw Hoops" title="Back to Koinonia Island">✕</button>
+                    <button type="button" class="eh-icon-btn eh-icon-btn--square eh-icon-btn--close" data-ks-action="close" aria-label="Close Free-Throw Hoops" title="Back to Play Sports">✕</button>
                 </div>
             </div>
 
@@ -1505,9 +2071,12 @@ const KoinoniaSportsEngine = {
             </div>
 
             <div class="ks-mid-banners">
+                <div class="ksf-showdown-bar ks-showdown-bar" data-ks-showdown-bar="1" hidden>☀️ Sun 0  VS  0 Wave 🌊</div>
+                <div class="ksf-reconnect-pill" data-ks-reconnect-pill="1" hidden>Reconnecting...</div>
                 ${challengeBannerHtml}
                 <div class="ks-shot-banner" data-ks-banner="1" hidden></div>
             </div>
+            ${cheerTrayHtml}
 
             <div class="ks-controls-dock">
                 <div class="ks-controls-hint" data-ks-hint="1">Swipe up on court OR hold Shoot &amp; release in the green sweet spot · ←/→ + Space</div>
@@ -1528,6 +2097,19 @@ const KoinoniaSportsEngine = {
                 </div>
             </div>
 
+            <div class="ksf-mp-panel" data-ks-mp-panel="1" ${this.mpState.lobbyOpen ? '' : 'hidden'}>
+                <div class="ksf-mp-card" role="dialog" aria-modal="true" aria-label="3v3 Hoops Showdown Lobby">
+                    <div class="ksf-mp-head">
+                        <div>
+                            <span class="kst-eyebrow">🎮 Choose Mode &amp; Live Lobby</span>
+                            <h3 class="k-guide-title">🏀 Free-Throw Hoops</h3>
+                        </div>
+                        <button type="button" class="kst-close" data-ks-action="close-mp" aria-label="Close Lobby">✕</button>
+                    </div>
+                    <div data-ks-mp-body="1"></div>
+                </div>
+            </div>
+
             <div class="k-guide-backdrop" data-ks-guide-modal="1" ${this.pausedByGuide ? '' : 'hidden'}>
                 <div class="k-guide-card" role="dialog" aria-modal="true" aria-label="Goal and How to Play">
                     <div class="k-guide-head">
@@ -1538,11 +2120,11 @@ const KoinoniaSportsEngine = {
                         <button type="button" class="kst-close" data-ks-action="resume-guide" aria-label="Close Guide">✕</button>
                     </div>
                     <div class="k-guide-body" data-scrollable="1">
-                        <div class="k-guide-goal"><strong>Game Goal:</strong> Sink as many baskets as you can in 10 free throws — rack up Swishes (+5 bonus) and Streak bonuses (+3 per consecutive make)!</div>
+                        <div class="k-guide-goal"><strong>Game Goal:</strong> Sink as many baskets as you can in 10 solo free throws OR battle live in a ⚔️ 3v3 Hoops Showdown (Team Sun vs. Team Wave)!</div>
                         <ul class="k-guide-list">
                             <li>Swipe upward on the court (or adjust the Aim slider and hold <strong>Hold to Shoot</strong> / Space).</li>
-                            <li>Release right inside the green sweet-spot zone for a clean Swish!</li>
-                            <li>Aim for Bronze (50+), Silver (90+), or Gold (130+ pts) and challenge friends cleanly!</li>
+                            <li>Release right inside the green sweet-spot zone for a clean Swish (+5 bonus)!</li>
+                            <li>Tap 🌐 anytime to Host, Quick Match, or Join a 4-letter 3v3 Hoops Showdown room &amp; cheer teammates with 📣!</li>
                         </ul>
                         <p class="k-guide-tip">💡 Use 2-finger pinch or − / + / 🔭 to zoom your court view — 1-finger swipe stays dedicated to shooting.</p>
                     </div>
@@ -1552,6 +2134,8 @@ const KoinoniaSportsEngine = {
                 </div>
             </div>
         `;
+        this.updateLobbyDom();
+        this.updateShowdownHudLive();
     },
 
     updateHudCountersLive() {
@@ -1694,7 +2278,7 @@ const KoinoniaSportsEngine = {
         const tick = (nowMs) => {
             if (!this.isOpenFlag) return;
             this.rafId = requestAnimationFrame(tick);
-            if (this.pausedByVisibility || this.pausedByGuide) return;
+            if (this.pausedByVisibility || this.pausedByGuide || this.pausedByLobby) return;
             const dt = Math.min(0.05, Math.max(0.001, (nowMs - this.lastFrameMs) / 1000));
             this.lastFrameMs = nowMs;
             this.elapsedSec += dt;
@@ -1738,10 +2322,14 @@ const KoinoniaSportsEngine = {
                     this.setGuideOpen(false);
                     return;
                 }
+                if (this.pausedByLobby) {
+                    this.setLobbyOpen(false);
+                    return;
+                }
                 this.close();
                 return;
             }
-            if (this.pausedByGuide) return;
+            if (this.pausedByGuide || this.pausedByLobby) return;
             const gs = this.gameState;
             if (gs.phase !== 'ready') return;
             if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
@@ -1785,6 +2373,12 @@ const KoinoniaSportsEngine = {
                     this.setGuideOpen(true);
                 } else if (act === 'resume-guide') {
                     this.setGuideOpen(false);
+                } else if (act === 'open-mp') {
+                    this.setLobbyOpen(!this.mpState.lobbyOpen);
+                } else if (act === 'close-mp') {
+                    this.setLobbyOpen(false);
+                } else if (act === 'toggle-cheers') {
+                    this.setCheerTrayOpen(!this.mpState.cheerTrayOpen);
                 } else if (act === 'zoom-out') {
                     this.adjustZoom(0.16);
                 } else if (act === 'zoom-in') {
@@ -1819,6 +2413,65 @@ const KoinoniaSportsEngine = {
                     this.gameState.selectedPhrase = phrase;
                     this.renderSummarySheet();
                 }
+                return;
+            }
+            const cheerBtn = target.closest('[data-ks-cheer]');
+            if (cheerBtn) {
+                this.sendPresetCheer(cheerBtn.getAttribute('data-ks-cheer') || '');
+                return;
+            }
+            if (target.closest('[data-ks-mp-host]')) {
+                this.ensureSportsWsConnected(() => {
+                    this.sendWs({
+                        type: 'create_room',
+                        sportSlug: 'hoops-showdown',
+                        mode: 'showdown_3v3',
+                        variant: 'showdown',
+                        quickMatch: false
+                    });
+                });
+                return;
+            }
+            if (target.closest('[data-ks-mp-quick]')) {
+                this.ensureSportsWsConnected(() => {
+                    this.sendWs({
+                        type: 'create_room',
+                        sportSlug: 'hoops-showdown',
+                        mode: 'showdown_3v3',
+                        variant: 'showdown',
+                        quickMatch: true
+                    });
+                });
+                return;
+            }
+            if (target.closest('[data-ks-mp-join]')) {
+                const inp = this.hudEl && this.hudEl.querySelector('[data-ks-mp-code-input]');
+                const code = inp ? String(inp.value || '').trim().toUpperCase().replace(/[^A-Z]/g, '') : '';
+                if (code.length !== 4) {
+                    this.mpState.statusNote = 'Enter a 4-letter Room Code (e.g. ABCD).';
+                    this.updateLobbyDom();
+                    return;
+                }
+                this.ensureSportsWsConnected(() => {
+                    this.sendWs({ type: 'join_room', code });
+                });
+                return;
+            }
+            if (target.closest('[data-ks-mp-ready]')) {
+                const cur = this.mpState.room && Array.isArray(this.mpState.room.players)
+                    ? this.mpState.room.players.find((p) => p.actorKey === this.mpState.selfActorKey)
+                    : null;
+                this.sendWs({ type: 'set_ready', ready: !(cur && cur.ready) });
+                return;
+            }
+            if (target.closest('[data-ks-mp-start]')) {
+                this.sendWs({ type: 'start_match' });
+                return;
+            }
+            if (target.closest('[data-ks-mp-leave]')) {
+                this.disconnectSportsWs({ preserveState: false });
+                this.mpState.statusNote = 'Left live room — back in Solo 10-Shot Hoops.';
+                this.updateLobbyDom();
             }
         };
 
@@ -1846,7 +2499,8 @@ const KoinoniaSportsEngine = {
             const target = e.target;
             if (!target || typeof target.closest !== 'function') return;
             if (!target.closest('[data-ks-shoot-hold]')) return;
-            if (this.gameState.phase !== 'ready') return;
+            if (this.pausedByGuide || this.pausedByLobby || this.gameState.phase !== 'ready') return;
+            if (this.mpState.showdown.active && (!this.mpState.showdown.isMyTurn || this.mpState.showdown.awaitingServerTurn || this.mpState.showdown.status !== 'playing')) return;
             e.preventDefault();
             this.gameState.charging = true;
             this.gameState.power = 0.28;
@@ -1901,7 +2555,8 @@ const KoinoniaSportsEngine = {
                 lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
                 return;
             }
-            if (this.pausedByGuide || this.gameState.phase !== 'ready') return;
+            if (this.pausedByGuide || this.pausedByLobby || this.gameState.phase !== 'ready') return;
+            if (this.mpState.showdown.active && (!this.mpState.showdown.isMyTurn || this.mpState.showdown.awaitingServerTurn || this.mpState.showdown.status !== 'playing')) return;
             isPinching = false;
             this.gameState.swipePointerId = e.pointerId;
             this.gameState.swipeStartX = e.clientX;
@@ -2043,8 +2698,11 @@ export const KoinoniaSports = {
     getPlayerAvatarConfig: () => KoinoniaSportsEngine.getPlayerAvatarConfig(),
     adjustZoom: (delta) => KoinoniaSportsEngine.adjustZoom(delta),
     resetCamera: () => KoinoniaSportsEngine.resetCamera(),
+    updatePingMs: (ms) => KoinoniaSportsEngine.updatePingMs(ms),
+    setLobbyOpen: (flag) => KoinoniaSportsEngine.setLobbyOpen(flag),
     isOpen: () => KoinoniaSportsEngine.isOpen(),
-    PRESET_CHALLENGE_PHRASES
+    PRESET_CHALLENGE_PHRASES,
+    HOOPS_PRESET_CHEERS
 };
 
 if (typeof window !== 'undefined') {

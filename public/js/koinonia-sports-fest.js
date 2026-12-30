@@ -17,9 +17,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=223';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=223';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=223';
+import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=224';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=224';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=224';
 
 const OVERLAY_ID = 'koinoniaSportsFestOverlay';
 
@@ -40,14 +40,15 @@ export const SPORTS_FEST_CATALOG = Object.freeze([
         title: 'Futsal Penalty Kick',
         shortTitle: 'Penalty Kick',
         icon: '⚽',
-        tagline: '10 floodlit coastal kicks — bend it past the diving keeper into the top bins!',
+        tagline: '10 floodlit coastal kicks or 3v3 Crew Showdown — bend it past the diving keeper into the top bins!',
         controlsHint: 'Swipe up to shoot · or Aim ◀ ▶ + SHOOT (Space)',
         maxScore: 200,
         silverScore: 80,
         goldScore: 130,
         timed: false,
         accentHex: '#16A34A',
-        supportsMultiplayer: false
+        supportsMultiplayer: true,
+        modes: Object.freeze(['showdown_3v3'])
     }),
     Object.freeze({
         slug: 'volley-rally',
@@ -92,6 +93,21 @@ export const SPORTS_FEST_CATALOG = Object.freeze([
         goldScore: 120,
         timed: false,
         accentHex: '#0D9488',
+        supportsMultiplayer: true,
+        modes: Object.freeze(['1v1', '2v2'])
+    }),
+    Object.freeze({
+        slug: 'beach-tennis',
+        title: 'Beach Tennis',
+        shortTitle: 'Beach Tennis',
+        icon: '🎾',
+        tagline: 'Sunlit sand court with coral-and-cyan tape — smash zero-bounce sand volleys Solo or Live 1v1 / 2v2!',
+        controlsHint: 'Move with Joystick / WASD · Tap SMASH (volley) or Hold (deep lob)',
+        maxScore: 250,
+        silverScore: 70,
+        goldScore: 120,
+        timed: false,
+        accentHex: '#F97316',
         supportsMultiplayer: true,
         modes: Object.freeze(['1v1', '2v2'])
     })
@@ -287,6 +303,7 @@ export function createSportsFestEngine(options = {}) {
     let aimArrowMesh = null;
     let kitchenRimMesh = null;
     let paddleMesh = null;
+    let racketMesh = null;
     let sparkleMeshes = [];
     let hurdleMeshes = [];
     let turboPadMeshes = [];
@@ -343,7 +360,23 @@ export function createSportsFestEngine(options = {}) {
             keeperDir: 1,
             keeperTargetX: 0,
             keeperDiveTilt: 0,
-            shotOutcome: null
+            shotOutcome: null,
+            remoteFlight: false
+        },
+        // 3v3 Crew Showdown state (used when penalty-kick runs live showdown_3v3)
+        showdown: {
+            active: false,
+            status: 'waiting',
+            isMyTurn: false,
+            awaitingServerTurn: false,
+            activeActorKey: null,
+            activeTeam: null,
+            activeDisplayName: '',
+            turnIndex: 0,
+            totalTurns: 12,
+            turnDeadlineAt: null,
+            teamScores: { sun: 0, wave: 0 },
+            winnerTeam: null
         },
         // Volley Rally state
         vr: {
@@ -398,6 +431,33 @@ export function createSportsFestEngine(options = {}) {
             ballBounced: false,
             direction: 'to_player', // 'to_player' | 'to_opponent'
             peakY: 2.85,
+            canHit: false,
+            swingAnimTimer: 0,
+            activeShotId: '',
+            modeLabel: options.mode || 'solo'
+        },
+        // Beach Tennis state (zero-bounce coastal sand court)
+        bt: {
+            playerScore: 0,
+            opponentScore: 0,
+            winPoints: 7,
+            rallies: 0,
+            sandAces: 0,
+            playerX: 0,
+            playerZ: 5.4,
+            opponentX: 0,
+            opponentZ: -5.4,
+            ballX: 0,
+            ballY: 2.2,
+            ballZ: -4.8,
+            startX: 0,
+            startZ: -4.8,
+            targetX: 0,
+            targetZ: 4.9,
+            flightT: 0,
+            flightDur: 1.38,
+            direction: 'to_player', // 'to_player' | 'to_opponent'
+            peakY: 4.3,
             canHit: false,
             swingAnimTimer: 0,
             activeShotId: '',
@@ -629,6 +689,8 @@ export function createSportsFestEngine(options = {}) {
             buildVolleyRallyScene();
         } else if (sportSlug === 'pickleball') {
             buildPickleballScene();
+        } else if (sportSlug === 'beach-tennis') {
+            buildBeachTennisScene();
         } else {
             buildSprintRelayScene();
         }
@@ -670,17 +732,18 @@ export function createSportsFestEngine(options = {}) {
                 lookZ + (baseZ - lookZ) * zScale
             );
             if (typeof camera.lookAt === 'function') camera.lookAt(lookX, lookY, lookZ);
-        } else if (sportSlug === 'volley-rally' || sportSlug === 'pickleball') {
+        } else if (sportSlug === 'volley-rally' || sportSlug === 'pickleball' || sportSlug === 'beach-tennis') {
+            const isBt = sportSlug === 'beach-tennis';
             const vFov = isPortrait ? Math.min(66, 54 + (0.85 - aspect) * 28) : 52;
             camera.fov = vFov;
             const tanHalfV = Math.tan((vFov * Math.PI / 180) * 0.5);
             const sideSign = (liveMultiMode && selfTeam === 'wave') ? -1 : 1;
             const lookX = 0;
-            const lookY = 1.0;
-            const lookZ = 0.45 * sideSign;
-            const baseY = isPortrait ? 8.2 : 7.2;
-            const reqZ = isPortrait ? (5.8 / Math.max(0.24, tanHalfV * aspect)) : 13.0;
-            const baseZ = (isPortrait ? Math.max(13.6, Math.min(16.6, reqZ)) : 13.0) * sideSign;
+            const lookY = isBt ? 1.15 : 1.0;
+            const lookZ = (isBt ? 0.55 : 0.45) * sideSign;
+            const baseY = isPortrait ? (isBt ? 8.6 : 8.2) : (isBt ? 7.6 : 7.2);
+            const reqZ = isPortrait ? ((isBt ? 6.35 : 5.8) / Math.max(0.24, tanHalfV * aspect)) : (isBt ? 14.2 : 13.0);
+            const baseZ = (isPortrait ? Math.max(isBt ? 14.4 : 13.6, Math.min(isBt ? 17.6 : 16.6, reqZ)) : (isBt ? 14.2 : 13.0)) * sideSign;
             camera.position.set(
                 0,
                 lookY + (baseY - lookY) * (0.72 + 0.28 * zScale),
@@ -986,6 +1049,130 @@ export function createSportsFestEngine(options = {}) {
         scene.add(ballMesh);
     }
 
+    function buildBeachTennisScene() {
+        camera.position.set(0, 7.6, 14.2);
+        if (typeof camera.lookAt === 'function') camera.lookAt(0, 1.15, 0.55);
+
+        // Warm Sunlit Shoreline Sand Apron
+        const apron = new T.Mesh(
+            trackGeo(new T.BoxGeometry(19.0, 0.46, 25.0)),
+            trackMat(new T.MeshStandardMaterial({ color: 0xFEF3C7, roughness: 0.94 }))
+        );
+        apron.position.set(0, -0.25, 0);
+        scene.add(apron);
+
+        // Larger Groomed Warm Coastal Sand Court (10.2m x 16.4m)
+        const sandCourt = new T.Mesh(
+            trackGeo(new T.BoxGeometry(10.2, 0.08, 16.4)),
+            trackMat(new T.MeshStandardMaterial({ color: 0xFCD34D, roughness: 0.9 }))
+        );
+        sandCourt.position.set(0, -0.01, 0);
+        scene.add(sandCourt);
+
+        // Vivid Coral Outer Boundary Tape & Bright Cyan Inner Service / Attack Lines
+        const coralTapeMat = trackMat(new T.MeshBasicMaterial({ color: 0xFB7185 }));
+        const cyanTapeMat = trackMat(new T.MeshBasicMaterial({ color: 0x06B6D4 }));
+        const sideGeo = trackGeo(new T.BoxGeometry(0.14, 0.035, 16.4));
+        const baseGeo = trackGeo(new T.BoxGeometry(10.2, 0.035, 0.14));
+        const attackGeo = trackGeo(new T.BoxGeometry(10.0, 0.03, 0.11));
+        const centerGeo = trackGeo(new T.BoxGeometry(0.1, 0.03, 16.2));
+        const sL = new T.Mesh(sideGeo, coralTapeMat); sL.position.set(-5.1, 0.055, 0);
+        const sR = new T.Mesh(sideGeo, coralTapeMat); sR.position.set(5.1, 0.055, 0);
+        const bN = new T.Mesh(baseGeo, coralTapeMat); bN.position.set(0, 0.055, 8.2);
+        const bF = new T.Mesh(baseGeo, coralTapeMat); bF.position.set(0, 0.055, -8.2);
+        const aN = new T.Mesh(attackGeo, cyanTapeMat); aN.position.set(0, 0.05, 3.0);
+        const aF = new T.Mesh(attackGeo, cyanTapeMat); aF.position.set(0, 0.05, -3.0);
+        const cLine = new T.Mesh(centerGeo, cyanTapeMat); cLine.position.set(0, 0.048, 0);
+        scene.add(sL, sR, bN, bF, aN, aF, cLine);
+
+        // Taller Beach Tennis Center Net (top tape at y = 1.78m across z = 0)
+        const postMat = trackMat(new T.MeshStandardMaterial({ color: 0x0E7490, roughness: 0.55 }));
+        const pL = new T.Mesh(trackGeo(new T.CylinderGeometry(0.1, 0.12, 2.05, 8)), postMat);
+        pL.position.set(-5.45, 1.02, 0);
+        const pR = new T.Mesh(trackGeo(new T.CylinderGeometry(0.1, 0.12, 2.05, 8)), postMat);
+        pR.position.set(5.45, 1.02, 0);
+        const netMesh = new T.Mesh(
+            trackGeo(new T.BoxGeometry(10.8, 0.96, 0.07)),
+            trackMat(new T.MeshStandardMaterial({ color: 0xFFFFFF, transparent: true, opacity: 0.52 }))
+        );
+        netMesh.position.set(0, 1.32, 0);
+        const topTape = new T.Mesh(
+            trackGeo(new T.BoxGeometry(10.85, 0.12, 0.09)),
+            trackMat(new T.MeshBasicMaterial({ color: 0xFB7185 }))
+        );
+        topTape.position.set(0, 1.82, 0);
+        scene.add(pL, pR, netMesh, topTape);
+
+        // Palm-Fringed Coastal Shoreline Backdrop (InstancedMesh for mobile 60 FPS)
+        if (setupDummy && typeof T.InstancedMesh === 'function') {
+            const trunkGeo = trackGeo(new T.CylinderGeometry(0.15, 0.24, 4.8, 6));
+            const trunkMat = trackMat(new T.MeshStandardMaterial({ color: 0x92400E, roughness: 0.85 }));
+            const crownGeo = trackGeo(new T.ConeGeometry(1.75, 1.45, 7));
+            const crownMat = trackMat(new T.MeshStandardMaterial({ color: 0x16A34A, roughness: 0.72 }));
+            const palmCoords = [[-8.4, -10.5], [8.4, -10.5], [-8.8, -2.5], [8.8, -2.5], [-8.6, 5.5], [8.6, 5.5], [-7.8, 10.2], [7.8, 10.2]];
+            const trunks = new T.InstancedMesh(trunkGeo, trunkMat, palmCoords.length);
+            const crowns = new T.InstancedMesh(crownGeo, crownMat, palmCoords.length);
+            for (let i = 0; i < palmCoords.length; i += 1) {
+                const [px, pz] = palmCoords[i];
+                setupDummy.position.set(px, 2.3, pz);
+                setupDummy.rotation.set(0, 0, px < 0 ? 0.11 : -0.11);
+                setupDummy.scale.set(1, 1, 1);
+                setupDummy.updateMatrix();
+                trunks.setMatrixAt(i, setupDummy.matrix);
+                setupDummy.position.set(px + (px < 0 ? -0.22 : 0.22), 4.9, pz);
+                setupDummy.rotation.set(0, i * 0.65, 0);
+                setupDummy.updateMatrix();
+                crowns.setMatrixAt(i, setupDummy.matrix);
+            }
+            if (trunks.instanceMatrix) trunks.instanceMatrix.needsUpdate = true;
+            if (crowns.instanceMatrix) crowns.instanceMatrix.needsUpdate = true;
+            scene.add(trunks, crowns);
+        }
+
+        // Glowing Cyan-Coral Sand Volley Landing Ring
+        landingRingMesh = new T.Mesh(
+            trackGeo(new T.RingGeometry(0.66, 1.04, 24)),
+            trackMat(new T.MeshBasicMaterial({ color: 0x06B6D4, transparent: true, opacity: 0.92, side: T.DoubleSide || 2 }))
+        );
+        landingRingMesh.rotation.x = -Math.PI / 2;
+        landingRingMesh.position.set(0, 0.08, 4.9);
+        scene.add(landingRingMesh);
+
+        // Local Player Custom Avatar + Beach Tennis Racket Carry-Over
+        playerMesh = buildCustomPlayerAthlete(T, playerAvatarConfig, trackGeo, trackMat, trackedAvatarNodes, playerDisplayName);
+        playerMesh.position.set(0, 0, 5.4);
+        playerMesh.rotation.y = Math.PI;
+        racketMesh = new T.Group();
+        const rHandle = new T.Mesh(
+            trackGeo(new T.CylinderGeometry(0.04, 0.045, 0.36, 6)),
+            trackMat(new T.MeshStandardMaterial({ color: 0x1E293B, roughness: 0.5 }))
+        );
+        rHandle.position.y = -0.18;
+        const rHead = new T.Mesh(
+            trackGeo(new T.CylinderGeometry(0.24, 0.24, 0.05, 10)),
+            trackMat(new T.MeshStandardMaterial({ color: 0xFB7185, emissive: 0x06B6D4, emissiveIntensity: 0.2, roughness: 0.38 }))
+        );
+        rHead.rotation.x = Math.PI / 2;
+        rHead.position.y = 0.14;
+        racketMesh.add(rHandle, rHead);
+        racketMesh.position.set(0.45, 1.02, -0.24);
+        playerMesh.add(racketMesh);
+        scene.add(playerMesh);
+
+        // Solo Practice Bot (hidden when live WS opponents join)
+        partnerMesh = buildStylizedAthlete(T, 0x06B6D4, 0xF1C29B, trackGeo, trackMat);
+        partnerMesh.position.set(0, 0, -5.4);
+        scene.add(partnerMesh);
+
+        // High-Visibility Neon Tennis Ball
+        ballMesh = new T.Mesh(
+            trackGeo(new T.SphereGeometry(0.23, 12, 10)),
+            trackMat(new T.MeshStandardMaterial({ color: 0xBEF264, emissive: 0x84CC16, emissiveIntensity: 0.42, roughness: 0.32 }))
+        );
+        ballMesh.position.set(0, 2.2, -4.8);
+        scene.add(ballMesh);
+    }
+
     function buildSprintRelayScene() {
         camera.position.set(0, 4.8, 7.6);
         if (typeof camera.lookAt === 'function') camera.lookAt(0, 1.2, -12);
@@ -1061,15 +1248,22 @@ export function createSportsFestEngine(options = {}) {
         scene.add(playerMesh);
     }
 
-    function launchPenaltyKick(aimOverride = null, powerOverride = null) {
+    function launchPenaltyKick(aimOverride = null, powerOverride = null, opts = {}) {
         const pk = state.pk;
+        const isRemote = Boolean(opts && opts.remote);
+        if (!isRemote && state.showdown.active && (!state.showdown.isMyTurn || state.showdown.awaitingServerTurn || state.showdown.status !== 'playing')) {
+            return;
+        }
         if (pk.phase !== 'aiming' || state.completed) return;
         if (Number.isFinite(aimOverride)) pk.aimX = Math.max(-2.85, Math.min(2.85, aimOverride));
         if (Number.isFinite(powerOverride)) pk.power = Math.max(0.35, Math.min(1.0, powerOverride));
 
         pk.phase = 'flight';
         pk.phaseTimer = 0;
-        pk.kicksTaken += 1;
+        pk.remoteFlight = isRemote;
+        if (!state.showdown.active) {
+            pk.kicksTaken += 1;
+        }
         const speedZ = -(15.5 + pk.power * 7.5);
         const flightTime = 12.2 / Math.abs(speedZ);
         pk.ballVx = pk.aimX / flightTime;
@@ -1077,17 +1271,69 @@ export function createSportsFestEngine(options = {}) {
         pk.ballVz = speedZ;
         pk.ballCurveX = -pk.aimX * 0.14;
         // Keeper reacts with realistic slight delay/offset so skilled corner shots beat them!
-        const keeperSkill = 0.52 + (pk.kicksTaken * 0.03);
-        const missOffset = (pk.kicksTaken % 2 === 0 ? 1 : -1) * (1.25 - keeperSkill * 0.45);
+        const kickIdx = state.showdown.active ? (state.showdown.turnIndex + 1) : pk.kicksTaken;
+        const keeperSkill = 0.52 + ((kickIdx % 10) * 0.03);
+        const missOffset = (kickIdx % 2 === 0 ? 1 : -1) * (1.25 - keeperSkill * 0.45);
         pk.keeperTargetX = Math.max(-2.6, Math.min(2.6, pk.aimX * 0.62 + missOffset));
         triggerControlFeedback('dash', audioEnabled);
     }
 
+    function triggerRemotePenaltyShot({ aimX = 0, power = 0.78, scored = false, quality = 'goal', displayName = 'Friend' } = {}) {
+        if (sportSlug !== 'penalty-kick') return;
+        const pk = state.pk;
+        pk.phase = 'aiming';
+        pk.ballX = 0;
+        pk.ballY = 0.26;
+        pk.ballZ = 6.2;
+        pk.aimX = Math.max(-2.85, Math.min(2.85, Number(aimX) || 0));
+        pk.power = Math.max(0.35, Math.min(1.0, Number(power) || 0.78));
+        pk.shotOutcome = { scored: Boolean(scored), quality, displayName };
+        launchPenaltyKick(pk.aimX, pk.power, { remote: true });
+    }
+
+    function triggerSidelineCheer(team = null) {
+        for (const peer of remotePeers.values()) {
+            if (!team || peer.team === team) {
+                peer.swingTimer = 0.55;
+            }
+        }
+    }
+
+    function setShowdownState(sd, selfActorKey = null) {
+        if (!sd) {
+            state.showdown.active = false;
+            state.showdown.status = 'waiting';
+            state.showdown.isMyTurn = false;
+            state.showdown.awaitingServerTurn = false;
+            return;
+        }
+        state.showdown.active = true;
+        state.showdown.status = sd.winnerTeam ? 'finished' : 'playing';
+        state.showdown.activeActorKey = sd.activeActorKey || null;
+        state.showdown.activeTeam = sd.activeTeam || null;
+        state.showdown.activeDisplayName = sd.activeDisplayName || '';
+        state.showdown.turnIndex = Number(sd.turnIndex) || 0;
+        state.showdown.totalTurns = Number(sd.totalTurns) || 12;
+        state.showdown.turnDeadlineAt = sd.turnDeadlineAt || null;
+        if (sd.teamScores) {
+            state.showdown.teamScores = {
+                sun: Number(sd.teamScores.sun) || 0,
+                wave: Number(sd.teamScores.wave) || 0
+            };
+        }
+        state.showdown.winnerTeam = sd.winnerTeam || null;
+        state.showdown.isMyTurn = Boolean(selfActorKey && sd.activeActorKey && sd.activeActorKey === selfActorKey && !sd.winnerTeam);
+        state.showdown.awaitingServerTurn = false;
+    }
+
     function stepPenaltyKick(dt) {
         const pk = state.pk;
+        const sd = state.showdown;
         if (pk.phase === 'aiming') {
-            if (state.input.left) pk.aimX = Math.max(-2.8, pk.aimX - dt * 4.4);
-            if (state.input.right) pk.aimX = Math.min(2.8, pk.aimX + dt * 4.4);
+            if (!sd.active || sd.isMyTurn) {
+                if (state.input.left) pk.aimX = Math.max(-2.8, pk.aimX - dt * 4.4);
+                if (state.input.right) pk.aimX = Math.min(2.8, pk.aimX + dt * 4.4);
+            }
             pk.powerPhase += dt * 3.1;
             pk.power = 0.42 + (Math.sin(pk.powerPhase) * 0.5 + 0.5) * 0.58;
             pk.keeperX += pk.keeperDir * dt * 2.65;
@@ -1095,10 +1341,23 @@ export function createSportsFestEngine(options = {}) {
             if (pk.keeperX < -2.2) { pk.keeperX = -2.2; pk.keeperDir = 1; }
             pk.keeperDiveTilt += (0 - pk.keeperDiveTilt) * Math.min(1, dt * 8);
 
-            if (state.input.actionQueued) {
+            if (state.input.actionQueued && (!sd.active || (sd.isMyTurn && !sd.awaitingServerTurn && sd.status === 'playing'))) {
                 launchPenaltyKick();
             }
-            state.statusPrompt = `Kick ${pk.kicksTaken + 1}/${pk.kicksTotal} · Aim & Tap SHOOT (or Swipe Up)!`;
+            if (sd.active) {
+                if (sd.status === 'finished') {
+                    const winText = sd.winnerTeam === 'tie' ? '🤝 Draw!' : (sd.winnerTeam === 'sun' ? '☀️ Team Sun Wins!' : '🌊 Team Wave Wins!');
+                    state.statusPrompt = `⚔️ 3v3 Final: Sun ${sd.teamScores.sun} – ${sd.teamScores.wave} Wave · ${winText}`;
+                } else if (sd.isMyTurn) {
+                    const secLeft = sd.turnDeadlineAt ? Math.max(0, Math.ceil((sd.turnDeadlineAt - Date.now()) / 1000)) : 12;
+                    state.statusPrompt = `🎯 Your Turn — ${secLeft}s · Aim & Tap SHOOT!`;
+                } else {
+                    const teamTag = sd.activeTeam === 'wave' ? 'Team Wave' : 'Team Sun';
+                    state.statusPrompt = `📣 Watching ${sd.activeDisplayName || 'Teammate'} (${teamTag}) · Tap 📣 to cheer!`;
+                }
+            } else {
+                state.statusPrompt = `Kick ${pk.kicksTaken + 1}/${pk.kicksTotal} · Aim & Tap SHOOT (or Swipe Up)!`;
+            }
         } else if (pk.phase === 'flight') {
             pk.phaseTimer += dt;
             pk.ballVx += pk.ballCurveX * dt;
@@ -1112,32 +1371,63 @@ export function createSportsFestEngine(options = {}) {
             pk.keeperDiveTilt = Math.max(-0.85, Math.min(0.85, (pk.keeperX - pk.keeperTargetX) * 0.45));
 
             if (pk.ballZ <= -6.0) {
-                const inWidth = Math.abs(pk.ballX) <= 3.05;
-                const inHeight = pk.ballY <= 2.68;
-                const saved = Math.abs(pk.ballX - pk.keeperX) <= 0.82 && pk.ballY <= 1.85;
-                if (inWidth && inHeight && !saved) {
-                    pk.goalsScored += 1;
-                    state.streak += 1;
-                    state.maxStreak = Math.max(state.maxStreak, state.streak);
-                    const isTopBin = Math.abs(pk.ballX) >= 1.8 && pk.ballY >= 1.45;
-                    const isCorner = Math.abs(pk.ballX) >= 1.65;
-                    const basePts = isTopBin ? 20 : (isCorner ? 16 : 12);
-                    const streakBonus = state.streak >= 2 ? 3 : 0;
-                    state.score = Math.min(sportMeta.maxScore, state.score + basePts + streakBonus);
-                    setFeedback(isTopBin ? `🔥 TOP BIN! +${basePts + streakBonus}` : `⚽ GOAL! +${basePts + streakBonus}`, 1.2);
-                    triggerSparkleBurst(pk.ballX, pk.ballY, -6.0);
-                    triggerControlFeedback('interact', audioEnabled);
+                if (pk.remoteFlight && pk.shotOutcome) {
+                    const rOut = pk.shotOutcome;
+                    if (rOut.scored) {
+                        setFeedback(`⚽ ${rOut.displayName} SCORED! (${String(rOut.quality || 'goal').replace('_', ' ').toUpperCase()})`, 1.25);
+                        triggerSparkleBurst(pk.ballX, pk.ballY, -6.0);
+                        triggerSidelineCheer();
+                    } else {
+                        setFeedback(`🧤 ${rOut.displayName} — Saved/Wide!`, 1.15);
+                    }
+                    pk.remoteFlight = false;
+                    pk.shotOutcome = null;
+                    pk.phase = 'reset';
+                    pk.phaseTimer = 0;
                 } else {
-                    state.streak = 0;
-                    setFeedback(saved ? '🧤 Saved by the Keeper!' : '💨 Just wide of the post!', 1.2);
+                    const inWidth = Math.abs(pk.ballX) <= 3.05;
+                    const inHeight = pk.ballY <= 2.68;
+                    const saved = Math.abs(pk.ballX - pk.keeperX) <= 0.82 && pk.ballY <= 1.85;
+                    const scored = Boolean(inWidth && inHeight && !saved);
+                    let pts = 0;
+                    let quality = saved ? 'save' : 'miss';
+                    if (scored) {
+                        pk.goalsScored += 1;
+                        state.streak += 1;
+                        state.maxStreak = Math.max(state.maxStreak, state.streak);
+                        const isTopBin = Math.abs(pk.ballX) >= 1.8 && pk.ballY >= 1.45;
+                        const isCorner = Math.abs(pk.ballX) >= 1.65;
+                        const basePts = isTopBin ? 20 : (isCorner ? 16 : 12);
+                        const streakBonus = state.streak >= 2 ? 3 : 0;
+                        pts = Math.min(25, basePts + streakBonus);
+                        quality = isTopBin ? 'top_bin' : (isCorner ? 'corner' : 'goal');
+                        state.score = Math.min(sportMeta.maxScore, state.score + pts);
+                        setFeedback(isTopBin ? `🔥 TOP BIN! +${pts}` : `⚽ GOAL! +${pts}`, 1.2);
+                        triggerSparkleBurst(pk.ballX, pk.ballY, -6.0);
+                        triggerSidelineCheer(selfTeam);
+                        triggerControlFeedback('interact', audioEnabled);
+                    } else {
+                        state.streak = 0;
+                        setFeedback(saved ? '🧤 Saved by the Keeper!' : '💨 Just wide of the post!', 1.2);
+                    }
+                    if (sd.active && sd.isMyTurn && typeof options.onShowdownTurnShot === 'function') {
+                        sd.awaitingServerTurn = true;
+                        options.onShowdownTurnShot({
+                            scored,
+                            points: pts,
+                            quality,
+                            aimX: pk.aimX,
+                            power: pk.power
+                        });
+                    }
+                    pk.phase = 'reset';
+                    pk.phaseTimer = 0;
                 }
-                pk.phase = 'reset';
-                pk.phaseTimer = 0;
             }
         } else if (pk.phase === 'reset') {
             pk.phaseTimer += dt;
             if (pk.phaseTimer >= 0.85) {
-                if (pk.kicksTaken >= pk.kicksTotal) {
+                if (!sd.active && pk.kicksTaken >= pk.kicksTotal) {
                     finishMatch();
                     return;
                 }
@@ -1152,13 +1442,15 @@ export function createSportsFestEngine(options = {}) {
             }
         }
 
+        updateRemotePeers(dt);
+
         if (ballMesh) ballMesh.position.set(pk.ballX, pk.ballY, pk.ballZ);
         if (partnerMesh) {
             partnerMesh.position.set(pk.keeperX, 0, -5.65);
             partnerMesh.rotation.z = pk.keeperDiveTilt;
         }
         if (aimArrowMesh) {
-            aimArrowMesh.visible = pk.phase === 'aiming';
+            aimArrowMesh.visible = pk.phase === 'aiming' && (!sd.active || sd.isMyTurn);
             aimArrowMesh.position.set(pk.aimX, 0.75 + pk.power * 1.55, -6.05);
         }
     }
@@ -1177,6 +1469,10 @@ export function createSportsFestEngine(options = {}) {
                     state.pb.playerX = Number.isFinite(Number(p.x)) ? Number(p.x) : 0;
                     state.pb.playerZ = Number.isFinite(Number(p.z)) ? Number(p.z) : (4.8 * sideSign);
                     if (playerMesh) playerMesh.rotation.y = selfTeam === 'wave' ? 0 : Math.PI;
+                } else if (sportSlug === 'beach-tennis') {
+                    state.bt.playerX = Number.isFinite(Number(p.x)) ? Number(p.x) : 0;
+                    state.bt.playerZ = Number.isFinite(Number(p.z)) ? Number(p.z) : (5.4 * sideSign);
+                    if (playerMesh) playerMesh.rotation.y = selfTeam === 'wave' ? 0 : Math.PI;
                 } else if (sportSlug === 'volley-rally') {
                     state.vr.playerX = Number.isFinite(Number(p.x)) ? Number(p.x) : 0;
                     state.vr.playerZ = Number.isFinite(Number(p.z)) ? Number(p.z) : (4.5 * sideSign);
@@ -1189,25 +1485,29 @@ export function createSportsFestEngine(options = {}) {
             let peer = remotePeers.get(p.actorKey);
             if (!peer) {
                 const grp = buildCustomPlayerAthlete(T, p.avatar || null, trackGeo, trackMat, trackedAvatarNodes, p.displayName || 'Friend');
-                grp.position.set(Number(p.x) || 0, 0, Number(p.z) || -4.5);
-                grp.rotation.y = p.team === 'wave' ? 0 : Math.PI;
+                const spawnX = sportSlug === 'penalty-kick' ? (p.team === 'wave' ? 5.2 : -5.2) : (Number(p.x) || 0);
+                const spawnZ = sportSlug === 'penalty-kick' ? (Number(p.z) || 5.2) : (Number(p.z) || -4.5);
+                grp.position.set(spawnX, 0, spawnZ);
+                grp.rotation.y = sportSlug === 'penalty-kick' ? (p.team === 'wave' ? -Math.PI * 0.65 : Math.PI * 0.65) : (p.team === 'wave' ? 0 : Math.PI);
                 scene.add(grp);
                 peer = {
                     group: grp,
                     actorKey: p.actorKey,
                     team: p.team === 'wave' ? 'wave' : 'sun',
                     displayName: p.displayName || 'Friend',
-                    x: Number(p.x) || 0,
-                    z: Number(p.z) || -4.5,
-                    targetX: Number(p.x) || 0,
-                    targetZ: Number(p.z) || -4.5,
+                    x: spawnX,
+                    z: spawnZ,
+                    targetX: spawnX,
+                    targetZ: spawnZ,
                     swingTimer: 0
                 };
                 remotePeers.set(p.actorKey, peer);
             } else {
                 peer.team = p.team === 'wave' ? 'wave' : 'sun';
-                if (Number.isFinite(Number(p.x))) peer.targetX = Number(p.x);
-                if (Number.isFinite(Number(p.z))) peer.targetZ = Number(p.z);
+                if (sportSlug !== 'penalty-kick') {
+                    if (Number.isFinite(Number(p.x))) peer.targetX = Number(p.x);
+                    if (Number.isFinite(Number(p.z))) peer.targetZ = Number(p.z);
+                }
             }
         }
         for (const [key, peer] of remotePeers.entries()) {
@@ -1216,7 +1516,7 @@ export function createSportsFestEngine(options = {}) {
                 remotePeers.delete(key);
             }
         }
-        if (partnerMesh && (sportSlug === 'pickleball' || sportSlug === 'volley-rally')) {
+        if (partnerMesh && (sportSlug === 'pickleball' || sportSlug === 'beach-tennis' || sportSlug === 'volley-rally')) {
             partnerMesh.visible = !liveMultiMode || remotePeers.size === 0;
         }
     }
@@ -1248,6 +1548,20 @@ export function createSportsFestEngine(options = {}) {
             const headedToMySide = selfTeam === 'sun' ? pb.targetZ > 0 : pb.targetZ < 0;
             pb.direction = headedToMySide ? 'to_player' : 'to_opponent';
             if (Number.isFinite(Number(msg.rallyCount))) pb.rallies = Number(msg.rallyCount);
+        } else if (sportSlug === 'beach-tennis') {
+            const bt = state.bt;
+            if (msg.shotId && bt.activeShotId === msg.shotId) return;
+            bt.activeShotId = String(msg.shotId || '');
+            bt.startX = Number.isFinite(Number(msg.fromX)) ? Number(msg.fromX) : bt.ballX;
+            bt.startZ = Number.isFinite(Number(msg.fromZ)) ? Number(msg.fromZ) : bt.ballZ;
+            bt.targetX = Number.isFinite(Number(msg.targetX)) ? Number(msg.targetX) : 0;
+            bt.targetZ = Number.isFinite(Number(msg.targetZ)) ? Number(msg.targetZ) : (selfTeam === 'sun' ? 4.9 : -4.9);
+            bt.peakY = Math.max(2.1, Math.min(7.2, Number(msg.arcHeight) || 4.2));
+            bt.flightDur = durSec;
+            bt.flightT = 0;
+            const headedToMySide = selfTeam === 'sun' ? bt.targetZ > 0 : bt.targetZ < 0;
+            bt.direction = headedToMySide ? 'to_player' : 'to_opponent';
+            if (Number.isFinite(Number(msg.rallyCount))) bt.rallies = Number(msg.rallyCount);
         } else if (sportSlug === 'volley-rally') {
             const vr = state.vr;
             if (msg.shotId && vr.activeShotId === msg.shotId) return;
@@ -1275,11 +1589,13 @@ export function createSportsFestEngine(options = {}) {
         state.selfTeam = selfTeam;
         if (sportSlug === 'pickleball') {
             state.pb.modeLabel = mode || (liveMultiMode ? '1v1' : 'solo');
+        } else if (sportSlug === 'beach-tennis') {
+            state.bt.modeLabel = mode || (liveMultiMode ? '1v1' : 'solo');
         } else if (sportSlug === 'volley-rally') {
             state.vr.modeLabel = mode || (liveMultiMode ? '2v2' : 'solo');
             state.vr.variant = variant === 'vs' ? 'vs' : 'coop';
         }
-        if (partnerMesh && (sportSlug === 'pickleball' || sportSlug === 'volley-rally')) {
+        if (partnerMesh && (sportSlug === 'pickleball' || sportSlug === 'beach-tennis' || sportSlug === 'volley-rally')) {
             partnerMesh.visible = !liveMultiMode || remotePeers.size === 0;
         }
         applyCameraFraming();
@@ -1529,6 +1845,186 @@ export function createSportsFestEngine(options = {}) {
             landingRingMesh.visible = pb.direction === 'to_player';
             landingRingMesh.position.set(pb.targetX, 0.07, pb.targetZ);
             const pulse = pb.canHit ? 1.18 : (0.88 + Math.sin(state.elapsedMs * 0.01) * 0.08);
+            landingRingMesh.scale.set(pulse, pulse, 1);
+        }
+    }
+
+    function resetBeachTennisServe(toPlayer = true) {
+        const bt = state.bt;
+        const mySign = (liveMultiMode && selfTeam === 'wave') ? -1 : 1;
+        bt.flightT = 0;
+        bt.flightDur = 1.38;
+        bt.peakY = 4.35;
+        bt.activeShotId = '';
+        if (toPlayer) {
+            bt.direction = 'to_player';
+            bt.startX = bt.opponentX;
+            bt.startZ = -5.2 * mySign;
+            bt.targetX = Math.max(-4.3, Math.min(4.3, Math.sin(bt.rallies * 1.85 + bt.playerScore) * 3.8));
+            bt.targetZ = (3.8 + ((bt.rallies + bt.opponentScore) % 3) * 1.35) * mySign;
+        } else {
+            bt.direction = 'to_opponent';
+            bt.startX = bt.playerX;
+            bt.startZ = bt.playerZ;
+            bt.targetX = Math.max(-4.3, Math.min(4.3, -bt.playerX * 0.65));
+            bt.targetZ = -5.4 * mySign;
+        }
+    }
+
+    function stepBeachTennis(dt) {
+        const bt = state.bt;
+        const mySign = (liveMultiMode && selfTeam === 'wave') ? -1 : 1;
+        let mx = state.input.joyX;
+        let mz = state.input.joyY;
+        if (state.input.left) mx -= 1;
+        if (state.input.right) mx += 1;
+        if (state.input.up) mz -= 1;
+        if (state.input.down) mz += 1;
+        const relMove = cameraRig
+            ? cameraRig.getCameraRelativeMove(mx, mz, moveScratch)
+            : { x: mx, z: mz };
+        const mag = Math.hypot(relMove.x, relMove.z);
+        if (mag > 0.05) {
+            const nx = relMove.x / Math.max(1, mag);
+            const nz = (relMove.z / Math.max(1, mag)) * mySign;
+            bt.playerX = Math.max(-4.9, Math.min(4.9, bt.playerX + nx * 9.0 * dt));
+            const nextZ = bt.playerZ + nz * 9.0 * dt;
+            bt.playerZ = mySign > 0
+                ? Math.max(0.85, Math.min(8.0, nextZ))
+                : Math.min(-0.85, Math.max(-8.0, nextZ));
+        }
+
+        if (bt.swingAnimTimer > 0) bt.swingAnimTimer = Math.max(0, bt.swingAnimTimer - dt);
+
+        // Zero-bounce high-arc beach tennis trajectory over tall 1.8m net
+        bt.flightT += dt / bt.flightDur;
+        const t = Math.max(0, Math.min(1.06, bt.flightT));
+        const clampedT = Math.min(1, t);
+        bt.ballX = bt.startX + (bt.targetX - bt.startX) * clampedT;
+        bt.ballZ = bt.startZ + (bt.targetZ - bt.startZ) * clampedT;
+        bt.ballY = 0.24 + Math.sin(clampedT * Math.PI) * bt.peakY;
+
+        if (bt.direction === 'to_opponent') {
+            if (!liveMultiMode) {
+                bt.opponentX += (bt.targetX - bt.opponentX) * Math.min(1, dt * 5.0);
+                bt.opponentZ += (Math.max(-7.6, Math.min(-2.2, bt.targetZ)) - bt.opponentZ) * Math.min(1, dt * 5.0);
+                if (bt.flightT >= 0.96) {
+                    const botDist = Math.hypot(bt.opponentX - bt.targetX, bt.opponentZ - bt.targetZ);
+                    const botMisses = bt.rallies >= 2 && (botDist > 1.75 || (bt.rallies % 4 === 3));
+                    if (botMisses) {
+                        bt.playerScore += 1;
+                        state.score = Math.min(sportMeta.maxScore, state.score + 20);
+                        setFeedback(`🎾 POINT! You ${bt.playerScore} – ${bt.opponentScore} Bot (+20)`, 1.3);
+                        triggerSparkleBurst(bt.ballX, 1.4, bt.ballZ);
+                        triggerControlFeedback('interact', audioEnabled);
+                        if (bt.playerScore >= bt.winPoints) {
+                            state.score = Math.min(sportMeta.maxScore, state.score + 35);
+                            finishMatch();
+                            return;
+                        }
+                        resetBeachTennisServe(true);
+                    } else {
+                        bt.direction = 'to_player';
+                        bt.startX = bt.ballX;
+                        bt.startZ = bt.ballZ;
+                        const seed = ((bt.rallies + 1) * 1.618 + bt.playerScore * 0.41) % 1;
+                        bt.targetX = (seed - 0.5) * 8.4;
+                        bt.targetZ = 3.2 + (bt.rallies % 3) * 1.6;
+                        bt.flightT = 0;
+                        bt.flightDur = Math.max(0.95, 1.38 - bt.rallies * 0.02);
+                        bt.peakY = 4.2 + (bt.rallies % 2) * 0.55;
+                    }
+                }
+            } else if (bt.flightT >= 1.04) {
+                bt.flightT = 1.04;
+            }
+            bt.canHit = false;
+            state.statusPrompt = `🎾 Score ${bt.playerScore}–${bt.opponentScore} · Rally ${bt.rallies} (Zero-Bounce Sand!)`;
+        } else {
+            const distToTarget = Math.hypot(bt.playerX - bt.targetX, bt.playerZ - bt.targetZ);
+            bt.canHit = t >= 0.48 && t <= 1.0 && distToTarget <= 2.55;
+
+            if (state.input.actionQueued) {
+                bt.swingAnimTimer = 0.28;
+                maybeEmitLocalPos(bt.playerX, bt.playerZ, true);
+                if (bt.canHit) {
+                    const isLob = state.input.shotKind === 'lob';
+                    const isSandAce = !isLob && t >= 0.56 && t <= 0.88 && distToTarget <= 1.4;
+                    const pts = isSandAce ? 20 : (isLob ? 12 : 15);
+                    bt.rallies += 1;
+                    if (isSandAce) bt.sandAces += 1;
+                    state.streak += 1;
+                    state.maxStreak = Math.max(state.maxStreak, state.streak);
+                    state.score = Math.min(sportMeta.maxScore, state.score + pts);
+                    const label = isSandAce
+                        ? `⚡ Sand Ace! +${pts}`
+                        : (isLob ? `🌈 Cross-Court Lob! +${pts}` : `🎾 Crisp Sand Volley! +${pts}`);
+                    setFeedback(label, 1.25);
+                    triggerSparkleBurst(bt.ballX, Math.max(1.5, bt.ballY), bt.ballZ);
+                    triggerControlFeedback('jump', audioEnabled);
+
+                    const targetX = Math.max(-4.5, Math.min(4.5, -bt.playerX * 0.78 + (isLob ? 0.85 : -0.85)));
+                    const targetZ = (isLob ? -7.2 : (isSandAce ? -5.8 : -4.9)) * mySign;
+                    const arcHeight = isLob ? 6.2 : (isSandAce ? 3.55 : 4.25);
+                    const flightDur = isLob ? 1.52 : (isSandAce ? 0.92 : 1.12);
+                    const shotId = `bt-${Date.now().toString(36)}-${bt.rallies}`;
+
+                    bt.direction = 'to_opponent';
+                    bt.startX = bt.ballX;
+                    bt.startZ = bt.ballZ;
+                    bt.targetX = targetX;
+                    bt.targetZ = targetZ;
+                    bt.peakY = arcHeight;
+                    bt.flightDur = flightDur;
+                    bt.flightT = 0;
+                    bt.activeShotId = shotId;
+
+                    if (liveMultiMode && typeof options.onLocalShotArc === 'function') {
+                        options.onLocalShotArc({
+                            shotId,
+                            fromX: bt.startX,
+                            fromZ: bt.startZ,
+                            targetX,
+                            targetZ,
+                            arcHeight,
+                            durationMs: Math.round(flightDur * 1000),
+                            power: isSandAce ? 1.15 : (isLob ? 0.78 : 0.95),
+                            hitQuality: isSandAce ? 'sand_ace' : (isLob ? 'lob' : 'smash'),
+                            touchCount: 1
+                        });
+                    }
+                }
+            } else if (bt.flightT >= 1.02) {
+                // Zero-bounce sand drop -> opponent scores!
+                bt.opponentScore += 1;
+                state.streak = 0;
+                setFeedback(`Sand touch! Score ${bt.playerScore}–${bt.opponentScore}`, 1.2);
+                if (liveMultiMode && typeof options.onLocalRallyPoint === 'function') {
+                    options.onLocalRallyPoint({ scoringTeam: selfTeam === 'sun' ? 'wave' : 'sun', reason: 'miss' });
+                }
+                if (!liveMultiMode && bt.opponentScore >= bt.winPoints) {
+                    finishMatch();
+                    return;
+                }
+                resetBeachTennisServe(true);
+            }
+
+            state.statusPrompt = bt.canHit
+                ? `⚡ TAP SMASH (or Hold Lob) — Zero-Bounce Sand! (${bt.playerScore}–${bt.opponentScore})`
+                : `Move to cyan ring before sand bounce · Score ${bt.playerScore}–${bt.opponentScore}`;
+        }
+
+        maybeEmitLocalPos(bt.playerX, bt.playerZ, false);
+        updateRemotePeers(dt);
+
+        if (playerMesh) playerMesh.position.set(bt.playerX, bt.swingAnimTimer > 0.14 ? 0.18 : 0, bt.playerZ);
+        if (racketMesh) racketMesh.rotation.x = bt.swingAnimTimer > 0 ? -1.15 : 0;
+        if (partnerMesh) partnerMesh.position.set(bt.opponentX, 0, bt.opponentZ);
+        if (ballMesh) ballMesh.position.set(bt.ballX, bt.ballY, bt.ballZ);
+        if (landingRingMesh) {
+            landingRingMesh.visible = bt.direction === 'to_player';
+            landingRingMesh.position.set(bt.targetX, 0.08, bt.targetZ);
+            const pulse = bt.canHit ? 1.2 : (0.88 + Math.sin(state.elapsedMs * 0.01) * 0.08);
             landingRingMesh.scale.set(pulse, pulse, 1);
         }
     }
@@ -1826,6 +2322,7 @@ export function createSportsFestEngine(options = {}) {
         if (sportSlug === 'penalty-kick') stepPenaltyKick(dt);
         else if (sportSlug === 'volley-rally') stepVolleyRally(dt);
         else if (sportSlug === 'pickleball') stepPickleball(dt);
+        else if (sportSlug === 'beach-tennis') stepBeachTennis(dt);
         else stepSprintRelay(dt);
 
         state.input.actionQueued = false;
@@ -1873,14 +2370,18 @@ export function createSportsFestEngine(options = {}) {
             kicksTotal: state.pk.kicksTotal,
             goalsScored: state.pk.goalsScored,
             powerPct: Math.round(state.pk.power * 100),
-            rallies: sportSlug === 'pickleball' ? state.pb.rallies : state.vr.rallies,
+            rallies: sportSlug === 'pickleball' ? state.pb.rallies : (sportSlug === 'beach-tennis' ? state.bt.rallies : state.vr.rallies),
             lives: state.vr.lives,
             touchCount: state.vr.touchCount,
             touchLabel: state.vr.touchLabel,
             pbPlayerScore: state.pb.playerScore,
             pbOpponentScore: state.pb.opponentScore,
+            btPlayerScore: state.bt.playerScore,
+            btOpponentScore: state.bt.opponentScore,
+            sandAces: state.bt.sandAces,
             inKitchen: state.pb.inKitchen,
             kitchenFaults: state.pb.kitchenFaults,
+            showdown: { ...state.showdown, teamScores: { ...state.showdown.teamScores } },
             liveMultiplayer: liveMultiMode,
             remotePeerCount: remotePeers.size,
             distance: Math.round(state.sr.distance),
@@ -1985,6 +2486,9 @@ export function createSportsFestEngine(options = {}) {
         dispose,
         getSnapshot,
         launchPenaltyKick,
+        triggerRemotePenaltyShot,
+        triggerSidelineCheer,
+        setShowdownState,
         shiftSprintLane,
         setZoomScale,
         adjustZoom,
@@ -2068,6 +2572,19 @@ const KoinoniaSportsFest = {
     },
 
     getSportGuide(slug) {
+        if (slug === 'beach-tennis') {
+            return {
+                title: '🎾 Beach Tennis',
+                goal: 'Smash zero-bounce sand volleys to 7 points (Solo vs. Bot, or Live 1v1 / 2v2 Doubles) — earn Bronze, Silver (70+), or Gold (120+)!',
+                steps: [
+                    'Move across the sunlit sand court with the left joystick (or WASD / Arrow keys) into the glowing cyan ring.',
+                    'Tap SMASH (Space) before the ball hits the sand for an overhead smash — sweet-spot timing awards an ⚡ Sand Ace! (+20 pts)!',
+                    'Hold & release SMASH for a deep cross-court coastal lob over the taller beach tennis net.',
+                    'Tap 🌐 Live anytime to Host a 4-letter Room Code, Join a friend, or Quick Match 1v1 / 2v2 Doubles.'
+                ],
+                tip: 'Never let the ball bounce on the sand! Use 📣 for quick preset sports cheers and − / + / 🔭 to zoom.'
+            };
+        }
         if (slug === 'pickleball') {
             return {
                 title: '🏓 Coastal Pickleball',
@@ -2107,11 +2624,12 @@ const KoinoniaSportsFest = {
         }
         return {
             title: '⚽ Futsal Penalty Kick',
-            goal: 'Take 10 kicks against the diving goalkeeper — aim for the golden Top-Bin corners (+25 pts) for Bronze (60+), Silver (110+), or Gold (160+)!',
+            goal: 'Take 10 solo kicks or battle in a ⚔️ 3v3 Crew Showdown (Team Sun vs. Team Wave) — aim for the golden Top-Bin corners (+20 pts) for Bronze, Silver (80+), or Gold (130+)!',
             steps: [
                 'Swipe upward toward the goal (or use ◀ Aim / Aim ▶ + tap ⚽ SHOOT / Space) to strike.',
                 'Watch the power meter sweep — kicking in the sweet spot adds power and crisp loft.',
-                'Hit the golden Top-Bin corner rings for +25 pts, or build consecutive goals for a streak bonus!'
+                'In ⚔️ 3v3 Crew Showdown, teams alternate rapid 12-second penalty turns while sidelined teammates cheer with 📣!',
+                'Hit the golden Top-Bin corner rings for bonus points, or build consecutive goals for a streak bonus!'
             ],
             tip: 'Use 2-finger pinch or − / + / 🔭 anytime to adjust your view — 1-finger swipe stays dedicated to shooting!'
         };
@@ -2214,6 +2732,9 @@ const KoinoniaSportsFest = {
             this.updateReconnectPill(false);
             if (this.engine && typeof this.engine.setLiveMultiplayerState === 'function') {
                 this.engine.setLiveMultiplayerState({ active: false, team: 'sun', mode: 'solo' });
+                if (typeof this.engine.setShowdownState === 'function') {
+                    this.engine.setShowdownState(null, null);
+                }
                 this.engine.syncRoomPlayers([], null);
             }
         }
@@ -2344,6 +2865,9 @@ const KoinoniaSportsFest = {
                         mode: msg.room.mode,
                         variant: msg.room.variant
                     });
+                    if (msg.room.showdown && typeof this.engine.setShowdownState === 'function') {
+                        this.engine.setShowdownState(msg.room.showdown, this.mpState.selfActorKey);
+                    }
                     this.engine.syncRoomPlayers(msg.room.players || [], this.mpState.selfActorKey);
                 }
                 if (type === 'match_started') {
@@ -2351,6 +2875,38 @@ const KoinoniaSportsFest = {
                 }
                 this.updateLobbyDom();
             }
+            return;
+        }
+        if (type === 'turn_result') {
+            if (this.engine && msg.actorKey !== this.mpState.selfActorKey && typeof this.engine.triggerRemotePenaltyShot === 'function') {
+                this.engine.triggerRemotePenaltyShot({
+                    aimX: msg.aimX,
+                    power: msg.power,
+                    scored: Boolean(msg.scored),
+                    quality: msg.quality,
+                    displayName: msg.displayName || 'Friend'
+                });
+            }
+            if (this.overlayEl && msg.teamScores) {
+                const fb = this.overlayEl.querySelector('[data-ksf-feedback]');
+                if (fb) {
+                    const tag = msg.timedOut ? '⏱️ Turn timed out' : (msg.scored ? `⚽ ${String(msg.displayName || 'Friend')} +${Number(msg.points) || 0}!` : `🧤 ${String(msg.displayName || 'Friend')} missed!`);
+                    fb.textContent = tag;
+                    fb.hidden = false;
+                }
+            }
+            return;
+        }
+        if (type === 'showdown_state') {
+            if (msg.room) this.mpState.room = msg.room;
+            if (this.engine && typeof this.engine.setShowdownState === 'function') {
+                this.engine.setShowdownState(msg.showdown || (msg.room && msg.room.showdown) || null, this.mpState.selfActorKey);
+                if (msg.room && Array.isArray(msg.room.players)) {
+                    this.engine.syncRoomPlayers(msg.room.players, this.mpState.selfActorKey);
+                }
+            }
+            if (this.engine) this.updateHud(this.engine.getSnapshot());
+            this.updateLobbyDom();
             return;
         }
         if (type === 'player_pos') {
@@ -2374,6 +2930,11 @@ const KoinoniaSportsFest = {
                 this.engine.state.pb.playerScore = isWave ? msg.scores.wave : msg.scores.sun;
                 this.engine.state.pb.opponentScore = isWave ? msg.scores.sun : msg.scores.wave;
             }
+            if (this.engine && this.engine.state && this.engine.state.bt && msg.scores) {
+                const isWave = this.mpState.selfTeam === 'wave';
+                this.engine.state.bt.playerScore = isWave ? msg.scores.wave : msg.scores.sun;
+                this.engine.state.bt.opponentScore = isWave ? msg.scores.sun : msg.scores.wave;
+            }
             if (msg.reason === 'kitchen_fault' && this.overlayEl) {
                 const fb = this.overlayEl.querySelector('[data-ksf-feedback]');
                 if (fb) { fb.textContent = '🚫 Kitchen Fault!'; fb.hidden = false; }
@@ -2381,6 +2942,9 @@ const KoinoniaSportsFest = {
             return;
         }
         if (type === 'preset_cheer') {
+            if (this.engine && typeof this.engine.triggerSidelineCheer === 'function') {
+                this.engine.triggerSidelineCheer(msg.team || null);
+            }
             const cheerText = `${String(msg.displayName || 'Friend')}: ${String(msg.cheer || '')}`;
             const fb = this.overlayEl && this.overlayEl.querySelector('[data-ksf-feedback]');
             if (fb) {
@@ -2409,15 +2973,18 @@ const KoinoniaSportsFest = {
         const body = this.overlayEl.querySelector('[data-ksf-mp-body]');
         if (!body) return;
         const meta = getSportMeta(this.uiState.sportSlug);
-        const isPb = meta.slug === 'pickleball';
-        const modes = isPb
+        const isRacketSport = meta.slug === 'pickleball' || meta.slug === 'beach-tennis';
+        const isShowdown = meta.slug === 'penalty-kick';
+        const modes = isRacketSport
             ? [{ mode: '1v1', variant: 'vs', label: '1v1 Live' }, { mode: '2v2', variant: 'vs', label: '2v2 Doubles' }]
-            : [
-                { mode: '2v2', variant: 'coop', label: '2v2 Co-Op' },
-                { mode: '3v3', variant: 'coop', label: '3v3 Co-Op' },
-                { mode: '2v2', variant: 'vs', label: '2v2 Vs' },
-                { mode: '3v3', variant: 'vs', label: '3v3 Vs' }
-            ];
+            : (isShowdown
+                ? [{ mode: 'showdown_3v3', variant: 'showdown', label: '⚔️ 3v3 Crew Showdown' }]
+                : [
+                    { mode: '2v2', variant: 'coop', label: '2v2 Co-Op' },
+                    { mode: '3v3', variant: 'coop', label: '3v3 Co-Op' },
+                    { mode: '2v2', variant: 'vs', label: '2v2 Vs' },
+                    { mode: '3v3', variant: 'vs', label: '3v3 Vs' }
+                ]);
 
         const room = this.mpState.room;
         if (room) {
@@ -2428,10 +2995,11 @@ const KoinoniaSportsFest = {
                     <span>${p.team === 'sun' ? '☀️ Team Sun' : '🌊 Team Wave'} · ${p.ready ? '✅ Ready' : 'Waiting'}</span>
                 </div>
             `).join('');
+            const modeTag = room.mode === 'showdown_3v3' ? '3v3 SHOWDOWN' : room.mode.toUpperCase();
             body.innerHTML = `
                 <div class="ksf-mp-room-code">
                     <div>
-                        <small style="display:block;color:#0F766E;font-weight:700;">ROOM CODE (${escapeHtml(room.mode.toUpperCase())})</small>
+                        <small style="display:block;color:#0F766E;font-weight:700;">ROOM CODE (${escapeHtml(modeTag)})</small>
                         <strong style="font-size:1.35rem;letter-spacing:0.16em;">${escapeHtml(room.code)}</strong>
                     </div>
                     <span class="eh-sports-live-badge">${Number(room.playerCount)}/${Number(room.maxPlayers)} Players</span>
@@ -2448,16 +3016,19 @@ const KoinoniaSportsFest = {
         }
 
         const modePillsHtml = modes.map((m) => {
-            const active = this.mpState.selectedMode === m.mode && (!isPb ? this.mpState.selectedVariant === m.variant : true);
+            const active = this.mpState.selectedMode === m.mode && (!isRacketSport && !isShowdown ? this.mpState.selectedVariant === m.variant : true);
             return `<button type="button" class="ksf-mp-mode-btn ${active ? 'is-active' : ''}" data-ksf-mp-mode="${escapeHtml(m.mode)}" data-ksf-mp-variant="${escapeHtml(m.variant)}">${escapeHtml(m.label)}</button>`;
         }).join('');
 
-        const soloBtnLabel = this.mpState.preGameWaiting ? '▶ Play Solo Game' : '▶ Resume Solo Game';
+        const soloBtnLabel = isShowdown
+            ? (this.mpState.preGameWaiting ? '▶ Play Solo (10 Kicks)' : '▶ Resume Solo (10 Kicks)')
+            : (this.mpState.preGameWaiting ? '▶ Play Solo Game' : '▶ Resume Solo Game');
+        const dividerLabel = isShowdown ? 'OR ⚔️ 3v3 CREW SHOWDOWN' : 'OR LIVE CO-OP / BATTLE';
         body.innerHTML = `
             <div class="ksf-mp-section">
                 <button type="button" class="kst-btn kst-btn--primary" data-ksf-mp-close="1" style="width:100%;">${soloBtnLabel}</button>
             </div>
-            <div class="ksf-mp-divider"><span>OR LIVE CO-OP / BATTLE</span></div>
+            <div class="ksf-mp-divider"><span>${dividerLabel}</span></div>
             <div class="ksf-mp-modes">${modePillsHtml}</div>
             <div class="kst-actions">
                 <button type="button" class="kst-btn kst-btn--primary" data-ksf-mp-host="1">🏠 Host Room</button>
@@ -2487,15 +3058,19 @@ const KoinoniaSportsFest = {
         this.uiState.leaderboard = [];
         this.mpState.lobbyOpen = false;
         this.mpState.cheerTrayOpen = false;
-        this.mpState.selectedMode = meta.slug === 'pickleball' ? '1v1' : '2v2';
-        this.mpState.selectedVariant = meta.slug === 'pickleball' ? 'vs' : 'coop';
+        this.mpState.selectedMode = (meta.slug === 'pickleball' || meta.slug === 'beach-tennis')
+            ? '1v1'
+            : (meta.slug === 'penalty-kick' ? 'showdown_3v3' : '2v2');
+        this.mpState.selectedVariant = (meta.slug === 'pickleball' || meta.slug === 'beach-tennis')
+            ? 'vs'
+            : (meta.slug === 'penalty-kick' ? 'showdown' : 'coop');
         this.mpState.statusNote = '';
         this.ensureOverlay();
         this.launchSport(this.uiState.sportSlug);
         const shouldShowPreGame = Boolean(
             meta.supportsMultiplayer && (
                 this.opts.openLobbyFirst === true ||
-                (!this.opts.THREE && this.opts.skipLobby !== true)
+                (meta.slug !== 'penalty-kick' && !this.opts.THREE && this.opts.skipLobby !== true)
             )
         );
         if (shouldShowPreGame) {
@@ -2753,7 +3328,7 @@ const KoinoniaSportsFest = {
                 if (typeof e.preventDefault === 'function') e.preventDefault();
                 if (typeof e.stopPropagation === 'function') e.stopPropagation();
                 this._lastActionPtrAt = Date.now();
-                if (this.uiState.sportSlug === 'pickleball') {
+                if (this.uiState.sportSlug === 'pickleball' || this.uiState.sportSlug === 'beach-tennis') {
                     this.swingHoldStartMs = Date.now();
                 } else if (this.engine) {
                     this.engine.queueAction('drive');
@@ -2761,10 +3336,10 @@ const KoinoniaSportsFest = {
             }
         };
         this.boundActionPointerUp = (e) => {
-            if (this.uiState.sportSlug !== 'pickleball' || !this.swingHoldStartMs) return;
+            if ((this.uiState.sportSlug !== 'pickleball' && this.uiState.sportSlug !== 'beach-tennis') || !this.swingHoldStartMs) return;
             const heldMs = Date.now() - this.swingHoldStartMs;
             this.swingHoldStartMs = 0;
-            if (this.engine) this.engine.queueAction(heldMs >= 260 ? 'lob' : 'drive');
+            if (this.engine) this.engine.queueAction(heldMs >= 240 ? 'lob' : 'drive');
         };
         this.overlayEl.addEventListener('pointerdown', this.boundActionPointerDown);
         this.overlayEl.addEventListener('pointerup', this.boundActionPointerUp);
@@ -2819,8 +3394,12 @@ const KoinoniaSportsFest = {
         this.uiState.result = null;
         this.mpState.lobbyOpen = false;
         this.mpState.cheerTrayOpen = false;
-        this.mpState.selectedMode = meta.slug === 'pickleball' ? '1v1' : '2v2';
-        this.mpState.selectedVariant = meta.slug === 'pickleball' ? 'vs' : 'coop';
+        this.mpState.selectedMode = (meta.slug === 'pickleball' || meta.slug === 'beach-tennis')
+            ? '1v1'
+            : (meta.slug === 'penalty-kick' ? 'showdown_3v3' : '2v2');
+        this.mpState.selectedVariant = (meta.slug === 'pickleball' || meta.slug === 'beach-tennis')
+            ? 'vs'
+            : (meta.slug === 'penalty-kick' ? 'showdown' : 'coop');
         this.render();
 
         const host = this.overlayEl && this.overlayEl.querySelector('[data-ksf-canvas-host]');
@@ -2849,6 +3428,11 @@ const KoinoniaSportsFest = {
                 if (this.mpState.connected && this.mpState.room) {
                     this.sendWs({ type: 'rally_point', ...pt });
                 }
+            },
+            onShowdownTurnShot: (shot) => {
+                if (this.mpState.connected && this.mpState.room) {
+                    this.sendWs({ type: 'turn_shot', ...shot });
+                }
             }
         });
 
@@ -2875,7 +3459,7 @@ const KoinoniaSportsFest = {
             }
         }
         this.bindStageGestures(host);
-        if (meta.slug === 'volley-rally' || meta.slug === 'pickleball') this.bindVolleyJoystick();
+        if (meta.slug === 'volley-rally' || meta.slug === 'pickleball' || meta.slug === 'beach-tennis') this.bindVolleyJoystick();
         this.engine.start();
         return true;
     },
@@ -3060,12 +3644,35 @@ const KoinoniaSportsFest = {
         if (scoreEl) scoreEl.textContent = `${snap.score} pts`;
         const metaEl = this.overlayEl.querySelector('[data-ksf-meta]');
         if (metaEl) {
-            if (snap.sportSlug === 'penalty-kick') metaEl.textContent = `Kick ${Math.min(snap.kicksTotal, snap.kicksTaken + 1)}/${snap.kicksTotal} · Power ${snap.powerPct}%`;
+            if (snap.sportSlug === 'penalty-kick') {
+                if (snap.showdown && snap.showdown.active) {
+                    metaEl.textContent = `⚔️ 3v3 · ☀️ ${snap.showdown.teamScores.sun} – ${snap.showdown.teamScores.wave} 🌊`;
+                } else {
+                    metaEl.textContent = `Kick ${Math.min(snap.kicksTotal, snap.kicksTaken + 1)}/${snap.kicksTotal} · Power ${snap.powerPct}%`;
+                }
+            }
             else if (snap.sportSlug === 'pickleball') metaEl.textContent = `Score ${snap.pbPlayerScore}–${snap.pbOpponentScore} · Rally ${snap.rallies}`;
+            else if (snap.sportSlug === 'beach-tennis') metaEl.textContent = `Score ${snap.btPlayerScore}–${snap.btOpponentScore} · Rally ${snap.rallies}`;
             else if (snap.sportSlug === 'volley-rally') metaEl.textContent = snap.liveMultiplayer
                 ? `Live · ${snap.touchLabel} (${snap.touchCount}/3) · Rally ${snap.rallies}`
                 : `Rally ${snap.rallies} · ${'❤️'.repeat(Math.max(0, snap.lives))}`;
             else metaEl.textContent = `${formatSportTimeMs(snap.elapsedMs)} · ${snap.distance}/${snap.totalDistance}m`;
+        }
+        const sdBar = this.overlayEl.querySelector('[data-ksf-showdown-bar]');
+        if (sdBar && snap.sportSlug === 'penalty-kick') {
+            const sd = snap.showdown;
+            if (sd && sd.active) {
+                sdBar.hidden = false;
+                const turnSec = sd.turnDeadlineAt ? Math.max(0, Math.ceil((sd.turnDeadlineAt - Date.now()) / 1000)) : 12;
+                const turnPill = sd.status === 'finished'
+                    ? (sd.winnerTeam === 'tie' ? '🤝 Tie!' : (sd.winnerTeam === 'sun' ? '🏆 Team Sun Wins!' : '🏆 Team Wave Wins!'))
+                    : (sd.isMyTurn
+                        ? `🎯 Your Turn — ${turnSec}s`
+                        : `📣 Watching ${sd.activeDisplayName || 'Teammate'} (${sd.activeTeam === 'wave' ? 'Team Wave' : 'Team Sun'})`);
+                sdBar.textContent = `☀️ Sun ${sd.teamScores.sun}  VS  ${sd.teamScores.wave} Wave 🌊 · ${turnPill}`;
+            } else {
+                sdBar.hidden = true;
+            }
         }
         const touchEl = this.overlayEl.querySelector('[data-ksf-touch-indicator]');
         if (touchEl && snap.sportSlug === 'volley-rally') {
@@ -3236,8 +3843,10 @@ const KoinoniaSportsFest = {
                     <button type="button" class="kmc-btn kmc-btn--jump ksf-shoot-btn" data-ksf-action="1"><span class="kmc-btn__caption">⚽ SHOOT</span></button>
                 </div>
             `;
-        } else if (meta.slug === 'volley-rally' || meta.slug === 'pickleball') {
-            const actionCaption = meta.slug === 'pickleball' ? '🏓 SWING' : '🏐 HIT';
+        } else if (meta.slug === 'volley-rally' || meta.slug === 'pickleball' || meta.slug === 'beach-tennis') {
+            const actionCaption = meta.slug === 'pickleball'
+                ? '🏓 SWING'
+                : (meta.slug === 'beach-tennis' ? '🎾 SMASH' : '🏐 HIT');
             controlsHtml = `
                 <div class="kbb-controls">
                     <div class="kbb-joystick kmc-joy-pad" data-ksf-joystick="1" role="application" aria-label="Move Joystick">
@@ -3274,7 +3883,7 @@ const KoinoniaSportsFest = {
                     <div class="kbb-topbar">
                         <div class="kbb-pill">
                             <strong>${escapeHtml(meta.icon)} ${escapeHtml(meta.shortTitle)}</strong>
-                            <span data-ksf-meta="1">${escapeHtml(meta.timed ? '00:00.0 · 0/210m' : (meta.slug === 'pickleball' ? 'Score 0–0 · Rally 0' : 'Ready!'))}</span>
+                            <span data-ksf-meta="1">${escapeHtml(meta.timed ? '00:00.0 · 0/210m' : ((meta.slug === 'pickleball' || meta.slug === 'beach-tennis') ? 'Score 0–0 · Rally 0' : 'Ready!'))}</span>
                         </div>
                         <div class="kbb-topbar__right">
                             ${showPingBadge ? `<span class="ksf-ping-chip ksf-ping-chip--good" data-ksf-ping-chip="1" hidden>-- ms</span>` : ''}
@@ -3285,6 +3894,7 @@ const KoinoniaSportsFest = {
                             <button type="button" class="kbb-hud-btn" data-ksf-close="1" aria-label="Exit Sport">✕</button>
                         </div>
                     </div>
+                    ${meta.slug === 'penalty-kick' ? `<div class="ksf-showdown-bar" data-ksf-showdown-bar="1" hidden>☀️ Sun 0  VS  0 Wave 🌊</div>` : ''}
                     <div class="kbb-prompt-bar" data-ksf-prompt="1">${escapeHtml(meta.controlsHint)}</div>
                     ${meta.slug === 'volley-rally' ? `<div style="display:flex;justify-content:center;pointer-events:none;"><span class="ksf-touch-pill" data-ksf-touch-indicator="1" hidden>🏐 Bump (1/3) · Bump → Set → Spike</span></div>` : ''}
                     <div class="ksf-reconnect-pill" data-ksf-reconnect-pill="1" hidden>Reconnecting...</div>
