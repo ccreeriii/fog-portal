@@ -449,10 +449,10 @@ test('v211 — Dawnbreak Week 1 Unique Obstacles, Procedural PBR Visual Engine &
         assert.ok(fallbackSet.materials.stoneMasonry && fallbackSet.materials.waterfallFoam);
         fallbackSet.dispose();
 
-        // 3c. SW fog-portal-v231 precache parity + exact 30 koinonia_* SQLite tables
+        // 3c. SW fog-portal-v232 precache parity + exact 30 koinonia_* SQLite tables
         const sw = fs.readFileSync(path.join(ROOT, 'public', 'sw.js'), 'utf8');
-        assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v231';"));
-        assert.ok(sw.includes("'/js/koinonia-visual-pbr.js?v=231'"));
+        assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v232';"));
+        assert.ok(sw.includes("'/js/koinonia-visual-pbr.js?v=232'"));
         assert.ok(sw.includes('staleWhileRevalidateStatic'));
 
         const db = new sqlite3.Database(':memory:');

@@ -89,7 +89,11 @@ const {
     claimMemberUnlocks,
     verifyAvatarSelectionUnlocked,
     buildPublicShowcase,
-    serializeUnlockStateForClient
+    serializeUnlockStateForClient,
+    buildEmberGalleryData,
+    saveGalleryFrameSelection,
+    buildGraceReportData,
+    dismissGraceReport
 } = require('../lib/koinonia-unlocks');
 
 const {
@@ -3509,10 +3513,20 @@ function mountKoinoniaRoutes(app, deps = {}) {
             }
 
             const nowTs = getNowTs();
-            const row = await ensureKoinoniaPreferencesRow(db, youthId, nowTs);
+            const [row, avatarData] = await Promise.all([
+                ensureKoinoniaPreferencesRow(db, youthId, nowTs),
+                loadMemberAvatar(youthId).catch(() => ({ extras: DEFAULT_AVATAR_EXTRAS }))
+            ]);
+            const roomPrivacy = (avatarData && avatarData.extras && avatarData.extras.roomPrivacy === 'community')
+                ? 'community'
+                : 'private';
             return res.status(200).json({
                 ok: true,
-                preferences: serializePreferencesRow(row, youthId)
+                preferences: {
+                    ...serializePreferencesRow(row, youthId),
+                    roomPrivacy,
+                    room_privacy: roomPrivacy
+                }
             });
         } catch (err) {
             console.error('[KOINONIA] GET /preferences failed:', err && err.message ? err.message : err);
@@ -3573,6 +3587,20 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 nextFirstNameOnly = parsed;
             }
 
+            const rawRoomPrivacy = body.roomPrivacy !== undefined
+                ? body.roomPrivacy
+                : body.room_privacy;
+            let nextRoomPrivacy = null;
+            if (rawRoomPrivacy !== undefined) {
+                if (typeof rawRoomPrivacy !== 'string' || !['private', 'community'].includes(rawRoomPrivacy)) {
+                    return res.status(400).json({
+                        ok: false,
+                        error: 'roomPrivacy must be "private" or "community".'
+                    });
+                }
+                nextRoomPrivacy = rawRoomPrivacy;
+            }
+
             await dbRun(
                 db,
                 `INSERT INTO koinonia_preferences (youth_id, incognito_mode, share_first_name_only, updated_at)
@@ -3583,6 +3611,38 @@ function mountKoinoniaRoutes(app, deps = {}) {
                     updated_at = excluded.updated_at`,
                 [youthId, nextIncognito, nextFirstNameOnly, nowTs]
             );
+
+            let resolvedRoomPrivacy = 'private';
+            const { avatar: currentAv, extras: currentExtras } = await loadMemberAvatar(youthId);
+            if (nextRoomPrivacy !== null) {
+                const updatedExtras = { ...currentExtras, roomPrivacy: nextRoomPrivacy };
+                resolvedRoomPrivacy = nextRoomPrivacy;
+                await dbRun(
+                    db,
+                    `INSERT INTO koinonia_avatars (
+                        youth_id, robe_color, hair_style, hair_color, skin_tone, accessory, extras_json, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(youth_id) DO UPDATE SET
+                        extras_json = excluded.extras_json,
+                        updated_at = excluded.updated_at`,
+                    [
+                        youthId,
+                        currentAv.robeColor,
+                        currentAv.hairStyle,
+                        currentAv.hairColor,
+                        currentAv.skinTone,
+                        currentAv.accessory,
+                        JSON.stringify(updatedExtras),
+                        nowTs
+                    ]
+                );
+                const unlockState = await computeMemberUnlockState(db, youthId, req.auth).catch(() => null);
+                if (unlockState) {
+                    refreshLivePresenceShowcase(youthId, currentAv, updatedExtras, buildPublicShowcase({ ...unlockState, extras: updatedExtras }));
+                }
+            } else {
+                resolvedRoomPrivacy = currentExtras && currentExtras.roomPrivacy === 'community' ? 'community' : 'private';
+            }
 
             // Immediately withdraw from live Sanctuary & Koinonia presence if incognito mode is enabled
             if (nextIncognito === 1) {
@@ -3602,7 +3662,11 @@ function mountKoinoniaRoutes(app, deps = {}) {
 
             return res.status(200).json({
                 ok: true,
-                preferences: serializePreferencesRow(updatedRow, youthId)
+                preferences: {
+                    ...serializePreferencesRow(updatedRow, youthId),
+                    roomPrivacy: resolvedRoomPrivacy,
+                    room_privacy: resolvedRoomPrivacy
+                }
             });
         } catch (err) {
             console.error('[KOINONIA] PUT /preferences failed:', err && err.message ? err.message : err);
@@ -6043,6 +6107,146 @@ function mountKoinoniaRoutes(app, deps = {}) {
 
     app.get('/api/koinonia/avatar', requireAuth, requireKoinoniaBetaAccess, handleGetAvatar);
     app.put('/api/koinonia/avatar', requireAuth, requireKoinoniaBetaAccess, idempotencyGuard, handlePutAvatar);
+
+    // -----------------------------------------------------------------------
+    // v232 — Ember Gallery & Wall of Faith + Welcome-Back Grace Report APIs
+    // (Opt-In Community Visiting Guard, Strictly Validated Event Photos, Zero PII, Zero New Tables)
+    // -----------------------------------------------------------------------
+    app.get('/api/koinonia/gallery', requireAuth, requireKoinoniaBetaAccess, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const viewerYouthId = resolveAuthenticatedYouthId(req);
+            if (!viewerYouthId) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'A linked FOG member profile is required to view Ember Gallery.'
+                });
+            }
+
+            let targetYouthId = viewerYouthId;
+            const rawTarget = req.query && (req.query.targetYouthId !== undefined ? req.query.targetYouthId : req.query.target_youth_id);
+            if (rawTarget !== undefined && rawTarget !== null && String(rawTarget).trim() !== '') {
+                const parsed = parsePositiveInt(rawTarget);
+                if (!parsed) {
+                    return res.status(400).json({
+                        ok: false,
+                        error: 'INVALID_TARGET_MEMBER',
+                        message: 'targetYouthId must be a valid positive integer.'
+                    });
+                }
+                targetYouthId = parsed;
+            }
+
+            const gallery = await buildEmberGalleryData(db, {
+                viewerYouthId,
+                targetYouthId,
+                auth: req.auth
+            });
+            if (!gallery.ok) {
+                return res.status(gallery.status || 403).json({
+                    ok: false,
+                    error: gallery.error,
+                    code: gallery.error,
+                    message: gallery.message
+                });
+            }
+
+            const { status: _status, ...payload } = gallery;
+            return res.status(200).json(payload);
+        } catch (err) {
+            console.error('[KOINONIA] GET /gallery failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to load Ember Gallery.' });
+        }
+    });
+
+    app.put('/api/koinonia/gallery/frame', requireAuth, requireKoinoniaBetaAccess, idempotencyGuard, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const youthId = resolveAuthenticatedYouthId(req);
+            if (!youthId) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'A linked FOG member profile is required to customize Wall of Faith frames.'
+                });
+            }
+
+            const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
+            const eventId = parsePositiveInt(body.eventId !== undefined ? body.eventId : body.event_id);
+            const photoUrl = typeof body.photoUrl === 'string'
+                ? body.photoUrl
+                : (typeof body.photo_url === 'string' ? body.photo_url : '');
+
+            const result = await saveGalleryFrameSelection(db, youthId, {
+                eventId,
+                photoUrl,
+                nowTs: getNowTs()
+            });
+            if (!result.ok) {
+                return res.status(result.status || 400).json({
+                    ok: false,
+                    error: result.error,
+                    code: result.error,
+                    message: result.message
+                });
+            }
+
+            return res.status(200).json({
+                ok: true,
+                frame: result.frame
+            });
+        } catch (err) {
+            console.error('[KOINONIA] PUT /gallery/frame failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to save Wall of Faith frame photo.' });
+        }
+    });
+
+    app.get('/api/koinonia/grace-report', requireAuth, requireKoinoniaBetaAccess, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const youthId = resolveAuthenticatedYouthId(req);
+            if (!youthId) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'A linked FOG member profile is required to view the Welcome-Back Grace Report.'
+                });
+            }
+
+            const memberRow = await dbGet(db, `SELECT id FROM youth WHERE id = ?`, [youthId]);
+            if (!memberRow) {
+                return res.status(404).json({ ok: false, error: 'Member profile not found.' });
+            }
+
+            const report = await buildGraceReportData(db, youthId, req.auth);
+            return res.status(200).json(report);
+        } catch (err) {
+            console.error('[KOINONIA] GET /grace-report failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to load Welcome-Back Grace Report.' });
+        }
+    });
+
+    app.post('/api/koinonia/grace-report/dismiss', requireAuth, requireKoinoniaBetaAccess, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const youthId = resolveAuthenticatedYouthId(req);
+            if (!youthId) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'A linked FOG member profile is required to dismiss the Welcome-Back Grace Report.'
+                });
+            }
+
+            const memberRow = await dbGet(db, `SELECT id FROM youth WHERE id = ?`, [youthId]);
+            if (!memberRow) {
+                return res.status(404).json({ ok: false, error: 'Member profile not found.' });
+            }
+
+            const result = await dismissGraceReport(db, youthId);
+            return res.status(200).json(result);
+        } catch (err) {
+            console.error('[KOINONIA] POST /grace-report/dismiss failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to dismiss Welcome-Back Grace Report.' });
+        }
+    });
 
     // Backward-compatible /api/ember-haven/avatar aliases
     app.get('/api/ember-haven/avatar', requireAuth, handleGetAvatar);

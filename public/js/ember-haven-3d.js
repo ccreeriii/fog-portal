@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=231';
+} from './ember-haven-chapters.js?v=232';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -63,38 +63,38 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=231';
+} from './koinonia-world-map.js?v=232';
 import {
     loadTorchLabsLandmark
-} from './koinonia-glb-loader.js?v=231';
+} from './koinonia-glb-loader.js?v=232';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=231';
+} from './koinonia-postcard.js?v=232';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=231';
+} from './koinonia-sports.js?v=232';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=231';
+} from './koinonia-story-rescue.js?v=232';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=231';
+} from './koinonia-obby-core.js?v=232';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=231';
+} from './koinonia-alpha-session1.js?v=232';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=231';
+} from './koinonia-alpha-session2.js?v=232';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=231';
+} from './koinonia-scenic-horizon.js?v=232';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=231';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=231';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=231';
-import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=231';
+} from './koinonia-alpha-hub.js?v=232';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=232';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=232';
+import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=232';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -1247,7 +1247,7 @@ const EmberHavenEngine = {
             aura: 'none',
             pinnedBadges: [],
             hideBadges: false,
-            roomPrivacy: 'friends'
+            roomPrivacy: 'private'
         },
         config: null,
         draft: {
@@ -1266,7 +1266,7 @@ const EmberHavenEngine = {
             aura: 'none',
             pinnedBadges: [],
             hideBadges: false,
-            roomPrivacy: 'friends'
+            roomPrivacy: 'private'
         },
         unlocksLoaded: false,
         unlocksLoading: false,
@@ -1279,6 +1279,27 @@ const EmberHavenEngine = {
         savedCamera: null,
         errorMsg: '',
         offlineNotice: ''
+    },
+
+    // v232 — Ember Gallery (Wall of Faith + Keepsake Shelf) & Welcome-Back Grace Report State
+    galleryState: {
+        loading: false,
+        loaded: false,
+        savingFrame: false,
+        savingPrivacy: false,
+        targetYouthId: null,
+        data: null,
+        zoomedEventId: null,
+        errorMsg: ''
+    },
+    graceReportState: {
+        loading: false,
+        loaded: false,
+        dismissing: false,
+        claiming: false,
+        autoChecked: false,
+        data: null,
+        errorMsg: ''
     },
 
     // 1-Tap Shareable Island Postcard State (v168–v169)
@@ -2406,6 +2427,9 @@ const EmberHavenEngine = {
             this.fetchPublicWorldLoop()
         ]);
         this.maybePromptMemberAlias();
+        if (!this.isPublicWorldMode()) {
+            void this.fetchGraceReport({ autoOpenIfDue: true });
+        }
         if (!this.publicModeState.unlimitedBeta) {
             this.startPlaytimeHeartbeat();
         }
@@ -2414,6 +2438,8 @@ const EmberHavenEngine = {
     close() {
         if (!this.isOpenFlag) return;
         this.isOpenFlag = false;
+        this.galleryState.zoomedEventId = null;
+        this.graceReportState.autoChecked = false;
         this.avatarState.open = false;
         this.avatarState.dirty = false;
         this.avatarState.savedCamera = null;
@@ -3866,6 +3892,7 @@ const EmberHavenEngine = {
                             <span class="eh-mirror-pill eh-mirror-pill--verified">1-Tap Invite</span>
                         </div>
                         <div class="eh-peer-invite-stack">
+                            ${peer.youthId && peer.showcase && peer.showcase.roomPrivacy === 'community' ? `<button type="button" class="eh-btn-secondary" data-eh-visit-gallery="${Number(peer.youthId)}">🖼️ Visit ${escapeHtml(peer.displayName)}’s Ember Gallery</button>` : ''}
                             <button type="button" class="eh-btn-primary" data-eh-invite-peer-coop="1" ${this.peerInboxState.sending ? 'disabled' : ''}>⚓ Invite ${escapeHtml(peer.displayName)} to Builders Bay Co-Op</button>
                             ${cfCode ? `<button type="button" class="eh-btn-secondary" data-eh-invite-peer-campfire="${escapeHtml(cfCode)}" ${this.peerInboxState.sending ? 'disabled' : ''}>🔥 Invite to ${escapeHtml(cfName)} (${escapeHtml(cfCode)})</button>` : ''}
                         </div>
@@ -8489,6 +8516,13 @@ const EmberHavenEngine = {
                             <span class="eh-dock-btn__sub">${escapeHtml(phaseLabel)}</span>
                         </span>
                     </button>
+                    <button type="button" class="eh-dock-btn eh-dock-btn--gallery" data-eh-open-ember-gallery="1">
+                        <span class="eh-dock-btn__icon" aria-hidden="true">🖼️</span>
+                        <span class="eh-actions-popover__copy">
+                            <span class="eh-dock-btn__label">Ember Gallery</span>
+                            <span class="eh-dock-btn__sub">Wall of Faith &amp; Keepsakes</span>
+                        </span>
+                    </button>
                     ${(() => { const v = this.getFeatureAccessState('alpha_youth'); if (!v.visible) return ''; return `<button type="button" class="eh-dock-btn eh-dock-btn--journey ${v.playable ? '' : 'eh-dock-btn--resting'}" ${v.playable ? 'data-ember-haven-action="open-campaign"' : 'disabled'}><span class="eh-dock-btn__icon" aria-hidden="true">${v.playable ? '🧭' : '🔒'}</span><span class="eh-actions-popover__copy"><span class="eh-dock-btn__label">Alpha Youth</span><span class="eh-dock-btn__sub">${v.badge ? escapeHtml(v.badge) : `${unlockedRelicsCount} / 10 Sessions`}</span></span></button>`; })()}
                     ${(() => { const v = this.getFeatureAccessState('story_rescue'); if (!v.visible) return ''; return `<button type="button" class="eh-dock-btn eh-dock-btn--primary ${(isRestMode || !v.playable) ? 'eh-dock-btn--resting' : ''}" ${v.playable ? 'data-ember-haven-action="open-rescue-mode"' : 'disabled'}><span class="eh-dock-btn__icon" aria-hidden="true">${!v.playable ? '🔒' : (isRestMode ? '🌙' : '📖')}</span><span class="eh-actions-popover__copy"><span class="eh-dock-btn__label">Story &amp; Rescue</span><span class="eh-dock-btn__sub">${v.badge ? escapeHtml(v.badge) : (isRestMode ? 'Resting' : 'Stories · 90s Run')}</span></span></button>`; })()}
                     <button type="button" class="eh-dock-btn ${wateredToday ? 'eh-dock-btn--done' : ''}" data-ember-haven-action="water">
@@ -8639,6 +8673,10 @@ const EmberHavenEngine = {
                             `<button type="button" class="eh-greet-phrase-btn" data-eh-greet-phrase="${escapeHtml(opt.key)}" ${this.greetState.sending || cheersRemaining <= 0 ? 'disabled' : ''}>${escapeHtml(opt.label)}</button>`
                         )).join('')}
                     </div>
+                    ${this.greetState.targetShowcase && this.greetState.targetShowcase.roomPrivacy === 'community' ? `
+                    <div class="eh-greet-popover__gallery-row">
+                        <button type="button" class="eh-greet-visit-gallery-btn" data-eh-visit-gallery="${Number(this.greetState.targetYouthId)}">🖼️ Visit Gallery</button>
+                    </div>` : ''}
                </div>`
             : '';
 
@@ -8982,7 +9020,9 @@ const EmberHavenEngine = {
                         </div>
                         <p class="eh-mirror-pastoral">💛 ${escapeHtml(gj.pastoralDisclaimer || 'Participation & growth companion — never a holiness score.')}</p>
                         <div class="eh-mirror-quick-actions">
-                            <button type="button" class="eh-btn-primary eh-mirror-step-btn" data-ember-haven-action="open-share">📸 Share 3D Island Postcard</button>
+                            <button type="button" class="eh-btn-primary eh-mirror-step-btn" data-eh-open-ember-gallery="1">🖼️ Open Ember Gallery</button>
+                            <button type="button" class="eh-btn-secondary eh-mirror-step-btn" data-eh-open-grace-report="1">✨ Grace Report</button>
+                            <button type="button" class="eh-btn-secondary eh-mirror-step-btn" data-ember-haven-action="open-share">📸 Share Island Postcard</button>
                             <button type="button" class="eh-btn-secondary eh-mirror-step-btn" data-ember-haven-action="open-fellowship">✨ Encourage a Teammate</button>
                         </div>
                     </div>
@@ -10710,7 +10750,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=231');
+                const mod = await import('./koinonia-sports-fest.js?v=232');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -10959,7 +10999,7 @@ const EmberHavenEngine = {
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=231');
+                const mod = await import('./koinonia-builders-bay.js?v=232');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -11534,7 +11574,7 @@ const EmberHavenEngine = {
             : null;
         if (!dbApi) {
             try {
-                const mod = await import('./koinonia-dawnbreak-3d.js?v=231');
+                const mod = await import('./koinonia-dawnbreak-3d.js?v=232');
                 dbApi = (mod && (mod.default || mod.KoinoniaDawnbreak3D))
                     || (typeof window !== 'undefined' ? window.KoinoniaDawnbreak3D : null);
             } catch (_err) {
@@ -11580,7 +11620,7 @@ const EmberHavenEngine = {
             : null;
         if (!campApi) {
             try {
-                const mod = await import('./koinonia-campaigns.js?v=231');
+                const mod = await import('./koinonia-campaigns.js?v=232');
                 campApi = (mod && (mod.default || mod.KoinoniaCampaigns))
                     || (typeof window !== 'undefined' ? window.KoinoniaCampaigns : null);
             } catch (_err) {
@@ -11722,10 +11762,16 @@ const EmberHavenEngine = {
                         <button type="button" class="eh-btn-primary" data-eh-open-public-coop="1">⚓ Launch 2–4P Builders Co-Op</button>
                         <button type="button" class="eh-btn-secondary" data-ember-haven-action="close-sheet">Continue Exploring</button>
                     `
-                    : `
-                        <button type="button" class="eh-btn-primary" data-eh-portal-jump="${escapeHtml(portalTarget)}">${escapeHtml(ctaLabel)}</button>
-                        <button type="button" class="eh-btn-secondary" data-ember-haven-action="close-sheet">Continue Exploring</button>
-                    `));
+                    : (slugLower === 'home_sanctuary'
+                        ? `
+                            <button type="button" class="eh-btn-primary" data-eh-open-ember-gallery="1">🖼️ Open Ember Gallery</button>
+                            <button type="button" class="eh-btn-secondary" data-eh-portal-jump="${escapeHtml(portalTarget)}">${escapeHtml(ctaLabel)}</button>
+                            <button type="button" class="eh-btn-secondary" data-ember-haven-action="close-sheet">Continue Exploring</button>
+                        `
+                        : `
+                            <button type="button" class="eh-btn-primary" data-eh-portal-jump="${escapeHtml(portalTarget)}">${escapeHtml(ctaLabel)}</button>
+                            <button type="button" class="eh-btn-secondary" data-ember-haven-action="close-sheet">Continue Exploring</button>
+                        `)));
 
         this.sheetEl.innerHTML = `
             <div id="ehPlaceModal" data-eh-place-slug="${escapeHtml(place.slug || '')}" class="eh-sheet eh-sheet--wide" role="dialog" aria-modal="true" aria-label="${escapeHtml(place.name)}">
@@ -12364,7 +12410,7 @@ const EmberHavenEngine = {
                     aura: typeof ex.aura === 'string' ? ex.aura : 'none',
                     pinnedBadges: Array.isArray(ex.pinnedBadges) ? ex.pinnedBadges.slice(0, 3) : [],
                     hideBadges: Boolean(ex.hideBadges),
-                    roomPrivacy: typeof ex.roomPrivacy === 'string' ? ex.roomPrivacy : 'friends'
+                    roomPrivacy: typeof ex.roomPrivacy === 'string' && ex.roomPrivacy === 'community' ? 'community' : 'private'
                 };
                 const combinedLook = {
                     ...clean,
@@ -12702,7 +12748,7 @@ const EmberHavenEngine = {
         this.avatarState.errorMsg = '';
         this.avatarState.offlineNotice = '';
         this.avatarState.previewLockInfo = null;
-        const savedEx = this.avatarState.savedExtras || { headwear: 'none', backGear: 'none', aura: 'none', pinnedBadges: [], hideBadges: false, roomPrivacy: 'friends' };
+        const savedEx = this.avatarState.savedExtras || { headwear: 'none', backGear: 'none', aura: 'none', pinnedBadges: [], hideBadges: false, roomPrivacy: 'private' };
         this.avatarState.draft = {
             ...this.sanitizeAvatarConfigSafe(this.avatarState.saved),
             headwear: savedEx.headwear || 'none',
@@ -12777,7 +12823,7 @@ const EmberHavenEngine = {
     },
 
     cancelAvatarCustomization({ skipCloseSheet = false } = {}) {
-        const savedEx = this.avatarState.savedExtras || { headwear: 'none', backGear: 'none', aura: 'none', pinnedBadges: [], hideBadges: false, roomPrivacy: 'friends' };
+        const savedEx = this.avatarState.savedExtras || { headwear: 'none', backGear: 'none', aura: 'none', pinnedBadges: [], hideBadges: false, roomPrivacy: 'private' };
         const savedCfg = {
             ...this.sanitizeAvatarConfigSafe(this.avatarState.saved),
             headwear: savedEx.headwear || 'none',
@@ -12884,7 +12930,7 @@ const EmberHavenEngine = {
                         aura: data.extras.aura || 'none',
                         pinnedBadges: Array.isArray(data.extras.pinnedBadges) ? data.extras.pinnedBadges.slice(0, 3) : [],
                         hideBadges: Boolean(data.extras.hideBadges),
-                        roomPrivacy: data.extras.roomPrivacy || 'friends'
+                        roomPrivacy: data.extras.roomPrivacy === 'community' ? 'community' : 'private'
                     }
                     : { ...draftEx, headwear: payload.headwear, backGear: payload.backGear, aura: payload.aura, pinnedBadges: payload.pinnedBadges, hideBadges: payload.hideBadges };
                 const combinedSaved = {
@@ -13225,6 +13271,606 @@ const EmberHavenEngine = {
                     <button type="button" class="eh-btn-secondary eh-avatar-footer-btn" data-eh-avatar-reset="1" ${disabledAttr}>Reset</button>
                     <button type="button" class="eh-btn-secondary eh-avatar-footer-btn" data-eh-avatar-cancel="1" ${disabledAttr}>Cancel</button>
                     <button type="button" class="eh-btn-primary eh-avatar-footer-btn eh-avatar-footer-btn--save" data-eh-avatar-save="1" ${disabledAttr || (hasLockedPreview ? 'disabled' : '')}>${saving ? 'Saving…' : (hasLockedPreview ? 'Locked Preview' : 'Save Look')}</button>
+                </div>
+            </div>
+        `;
+    },
+
+    // ========================================================================
+    // v232 — EMBER GALLERY (WALL OF FAITH + DIGITAL KEEPSAKE SHELF)
+    //        & WELCOME-BACK GRACE REPORT
+    // ========================================================================
+    isSubgameOverlayActive() {
+        const checks = [
+            typeof KoinoniaSports !== 'undefined' && KoinoniaSports && typeof KoinoniaSports.isOpen === 'function' && KoinoniaSports.isOpen(),
+            typeof KoinoniaStoryRescue !== 'undefined' && KoinoniaStoryRescue && typeof KoinoniaStoryRescue.isOpen === 'function' && KoinoniaStoryRescue.isOpen(),
+            typeof KoinoniaObbyCore !== 'undefined' && KoinoniaObbyCore && typeof KoinoniaObbyCore.isOpen === 'function' && KoinoniaObbyCore.isOpen(),
+            typeof window !== 'undefined' && window.KoinoniaDawnbreak && typeof window.KoinoniaDawnbreak.isOpen === 'function' && window.KoinoniaDawnbreak.isOpen(),
+            typeof window !== 'undefined' && window.KoinoniaBuildersBay && typeof window.KoinoniaBuildersBay.isOpen === 'function' && window.KoinoniaBuildersBay.isOpen(),
+            typeof window !== 'undefined' && window.KoinoniaSummitTrials && typeof window.KoinoniaSummitTrials.isOpen === 'function' && window.KoinoniaSummitTrials.isOpen()
+        ];
+        return checks.some(Boolean);
+    },
+
+    async fetchEmberGallery(targetYouthId = null) {
+        const cleanTarget = Number(targetYouthId) > 0 ? Number(targetYouthId) : null;
+        this.galleryState.loading = true;
+        this.galleryState.targetYouthId = cleanTarget;
+        this.galleryState.errorMsg = '';
+        try {
+            const url = cleanTarget
+                ? `/api/koinonia/gallery?targetYouthId=${encodeURIComponent(String(cleanTarget))}`
+                : '/api/koinonia/gallery';
+            const res = await fetch(url, {
+                method: 'GET',
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin',
+                cache: 'no-store'
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok) {
+                this.galleryState.data = data;
+                this.galleryState.loaded = true;
+                this.galleryState.errorMsg = '';
+                if (data.isSelf && this.avatarState && this.avatarState.savedExtras) {
+                    const rp = data.roomPrivacy === 'community' ? 'community' : 'private';
+                    this.avatarState.savedExtras.roomPrivacy = rp;
+                    if (this.avatarState.draftExtras) this.avatarState.draftExtras.roomPrivacy = rp;
+                }
+            } else {
+                this.galleryState.data = null;
+                this.galleryState.errorMsg = (data && (data.message || data.error)) || 'Could not load Ember Gallery right now.';
+            }
+        } catch (_err) {
+            this.galleryState.errorMsg = 'Ember Gallery needs an internet connection to load your framed memories.';
+        } finally {
+            this.galleryState.loading = false;
+            if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehEmberGalleryModal')) {
+                this.renderEmberGalleryModal();
+            }
+        }
+    },
+
+    async openEmberGalleryModal(targetYouthId = null) {
+        this.audio.playSoftClick();
+        this.closeHudPopovers(false);
+        if (this.greetState && this.greetState.open) {
+            this.greetState.open = false;
+            this.renderHUD();
+        }
+        const isGuestPublic = Boolean(this.publicModeState && this.publicModeState.actorMode === 'guest');
+        this.galleryState.zoomedEventId = null;
+        this.galleryState.errorMsg = '';
+        if (isGuestPublic && !targetYouthId) {
+            this.galleryState.loading = false;
+            this.galleryState.data = {
+                ok: true,
+                isSelf: true,
+                ownerDisplayName: this.getLocalPlayerDisplayName(),
+                roomPrivacy: 'private',
+                wallOfFaith: [],
+                digitalKeepsakeShelf: [],
+                emptyCuriosityFrames: 3,
+                nextUpcomingEvent: null,
+                pastoralNote: 'Every Wall of Faith frame celebrates real-life gathering, grace, and fellowship — never a holiness score.'
+            };
+            this.renderEmberGalleryModal();
+            return;
+        }
+        this.galleryState.data = null;
+        this.galleryState.loading = true;
+        this.renderEmberGalleryModal();
+        await this.fetchEmberGallery(targetYouthId);
+    },
+
+    async selectGalleryFramePhoto(eventId, photoUrl) {
+        const eId = Number(eventId);
+        const url = String(photoUrl || '').trim();
+        if (!Number.isInteger(eId) || eId <= 0 || !url || this.galleryState.savingFrame) return;
+        this.galleryState.savingFrame = true;
+        this.galleryState.errorMsg = '';
+        if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehEmberGalleryModal')) {
+            this.renderEmberGalleryModal();
+        }
+        try {
+            const idempotencyKey = `fog-koinonia-frame-${eId}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+            const res = await fetch('/api/koinonia/gallery/frame', {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-Idempotency-Key': idempotencyKey
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify({ eventId: eId, photoUrl: url })
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok && data.frame) {
+                if (this.galleryState.data && Array.isArray(this.galleryState.data.wallOfFaith)) {
+                    this.galleryState.data.wallOfFaith = this.galleryState.data.wallOfFaith.map((f) => (
+                        Number(f.eventId) === eId ? { ...f, ...data.frame } : f
+                    ));
+                }
+                this.showToast('🖼️ Wall of Faith frame updated!');
+            } else {
+                this.galleryState.errorMsg = (data && (data.message || data.error)) || 'Could not update frame photo.';
+            }
+        } catch (_err) {
+            this.galleryState.errorMsg = 'Updating a framed photo requires an internet connection.';
+        } finally {
+            this.galleryState.savingFrame = false;
+            if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehEmberGalleryModal')) {
+                this.renderEmberGalleryModal();
+            }
+        }
+    },
+
+    async toggleGalleryRoomPrivacy(nextPrivacy) {
+        const clean = nextPrivacy === 'community' ? 'community' : 'private';
+        if (this.galleryState.savingPrivacy) return;
+        this.galleryState.savingPrivacy = true;
+        this.galleryState.errorMsg = '';
+        if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehEmberGalleryModal')) {
+            this.renderEmberGalleryModal();
+        }
+        try {
+            const idempotencyKey = `fog-koinonia-privacy-${clean}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+            const res = await fetch('/api/koinonia/avatar', {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-Idempotency-Key': idempotencyKey
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify({ roomPrivacy: clean })
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok) {
+                if (this.galleryState.data) this.galleryState.data.roomPrivacy = clean;
+                if (this.avatarState && this.avatarState.savedExtras) this.avatarState.savedExtras.roomPrivacy = clean;
+                if (this.avatarState && this.avatarState.draftExtras) this.avatarState.draftExtras.roomPrivacy = clean;
+                this.showToast(clean === 'community'
+                    ? '🌍 Ember Gallery is now Community Visible so friends can celebrate with you.'
+                    : '🔒 Ember Gallery is now Private (only visible to you).');
+            } else {
+                this.galleryState.errorMsg = (data && (data.message || data.error)) || 'Unable to update gallery privacy.';
+            }
+        } catch (_err) {
+            this.galleryState.errorMsg = 'Updating gallery privacy requires an internet connection.';
+        } finally {
+            this.galleryState.savingPrivacy = false;
+            if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehEmberGalleryModal')) {
+                this.renderEmberGalleryModal();
+            }
+        }
+    },
+
+    renderEmberGalleryModal() {
+        if (!this.sheetEl) return;
+        this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
+        this.sheetEl.hidden = false;
+
+        const data = this.galleryState.data;
+        const loading = Boolean(this.galleryState.loading);
+        const errMsg = this.galleryState.errorMsg || '';
+        const isSelf = !data || data.isSelf !== false;
+        const ownerName = data && data.ownerDisplayName ? data.ownerDisplayName : this.getLocalPlayerDisplayName();
+        const roomPrivacy = (data && data.roomPrivacy === 'community') ? 'community' : 'private';
+        const wallFrames = (data && Array.isArray(data.wallOfFaith)) ? data.wallOfFaith : [];
+        const keepsakes = (data && Array.isArray(data.digitalKeepsakeShelf)) ? data.digitalKeepsakeShelf : [];
+        const emptyCount = data ? (Number(data.emptyCuriosityFrames) || 0) : 3;
+        const nextEv = data && data.nextUpcomingEvent ? data.nextUpcomingEvent : null;
+        const zoomedId = Number(this.galleryState.zoomedEventId) || null;
+        const zoomedFrame = zoomedId ? wallFrames.find((f) => Number(f.eventId) === zoomedId) : null;
+
+        const headerControlsHtml = isSelf
+            ? `<div class="eh-gallery-controls-bar">
+                    <button type="button" class="eh-btn-secondary eh-gallery-ctrl-btn" data-eh-open-grace-report="1">✨ Grace Report</button>
+                    <div class="eh-gallery-privacy-group" role="group" aria-label="Room Privacy">
+                        <span class="eh-gallery-privacy-label">Gallery:</span>
+                        <button type="button" class="eh-gallery-privacy-btn ${roomPrivacy === 'private' ? 'is-active' : ''}" data-eh-gallery-privacy="private" aria-pressed="${roomPrivacy === 'private' ? 'true' : 'false'}" ${this.galleryState.savingPrivacy ? 'disabled' : ''}>🔒 Private</button>
+                        <button type="button" class="eh-gallery-privacy-btn ${roomPrivacy === 'community' ? 'is-active' : ''}" data-eh-gallery-privacy="community" aria-pressed="${roomPrivacy === 'community' ? 'true' : 'false'}" ${this.galleryState.savingPrivacy ? 'disabled' : ''}>🌍 Community Visible</button>
+                    </div>
+               </div>`
+            : `<div class="eh-gallery-controls-bar">
+                    <span class="eh-mirror-pill eh-mirror-pill--verified">🌍 Visiting Community Gallery</span>
+                    <button type="button" class="eh-btn-secondary eh-gallery-ctrl-btn" data-eh-open-ember-gallery="1">← My Ember Gallery</button>
+               </div>`;
+
+        let zoomHtml = '';
+        if (zoomedFrame) {
+            const zIsSteward = zoomedFrame.frameStyle === 'gold_steward';
+            const zPhotos = Array.isArray(zoomedFrame.availablePhotos) ? zoomedFrame.availablePhotos : [];
+            const zImgHtml = zoomedFrame.selectedPhotoUrl
+                ? `<img src="${escapeHtml(zoomedFrame.selectedPhotoUrl)}" alt="${escapeHtml(zoomedFrame.eventName)}" class="eh-gallery-zoom__img">`
+                : `<div class="eh-gallery-stamp eh-gallery-stamp--lg">
+                        <span class="eh-gallery-stamp__seal" aria-hidden="true">${escapeHtml((zoomedFrame.fallbackStamp && zoomedFrame.fallbackStamp.badgeIcon) || '🔥')}</span>
+                        <strong>${escapeHtml(zoomedFrame.eventName)}</strong>
+                        <span>${escapeHtml(zoomedFrame.eventDate || 'FOG Gathering')} · ${escapeHtml(zoomedFrame.siteName || 'FOG Center')}</span>
+                        <small>${escapeHtml((zoomedFrame.fallbackStamp && zoomedFrame.fallbackStamp.subtitle) || 'Verified Gathering Memory')}</small>
+                   </div>`;
+            const pickerStripHtml = (isSelf && zPhotos.length > 1)
+                ? `<div class="eh-gallery-picker" data-eh-gallery-photo-picker="1">
+                        <div class="eh-gallery-picker__head">🖼️ Pick Event Photo (${zPhotos.length} highlights)</div>
+                        <div class="eh-gallery-picker__strip">
+                            ${zPhotos.map((ph, idx) => {
+                                const isSel = ph.url === zoomedFrame.selectedPhotoUrl;
+                                return `<button type="button" class="eh-gallery-pick-thumb ${isSel ? 'is-selected' : ''}" data-eh-gallery-pick-photo="${escapeHtml(ph.url)}" data-eh-gallery-event-id="${Number(zoomedFrame.eventId)}" ${this.galleryState.savingFrame ? 'disabled' : ''} title="${escapeHtml(ph.caption || `Highlight ${idx + 1}`)}">
+                                    <img src="${escapeHtml(ph.url)}" alt="${escapeHtml(ph.caption || `Highlight ${idx + 1}`)}" loading="lazy">
+                                    <span>${isSel ? '✓ Framed' : (ph.source === 'poster' ? 'Poster' : `Photo ${idx + 1}`)}</span>
+                                </button>`;
+                            }).join('')}
+                        </div>
+                   </div>`
+                : '';
+            zoomHtml = `
+                <div id="ehGalleryZoomPanel" class="eh-gallery-zoom-panel ${zIsSteward ? 'eh-gallery-zoom-panel--steward' : 'eh-gallery-zoom-panel--gatherer'}">
+                    <div class="eh-gallery-zoom__head">
+                        <div>
+                            <span class="eh-gallery-frame-badge ${zIsSteward ? 'eh-gallery-frame-badge--steward' : 'eh-gallery-frame-badge--gatherer'}">${zIsSteward ? '🌟 Gold-Trimmed Steward Frame' : '🪵 Warm Oak Gatherer Frame'}</span>
+                            <h4>${escapeHtml(zoomedFrame.eventName)}</h4>
+                            <p>${escapeHtml(zoomedFrame.eventDate || '')}${zoomedFrame.siteName ? ` · ${escapeHtml(zoomedFrame.siteName)}` : ''}${zoomedFrame.servedRole ? ` · Served as ${escapeHtml(zoomedFrame.servedRole)}` : ''}</p>
+                        </div>
+                        <button type="button" class="eh-btn-secondary eh-gallery-ctrl-btn" data-eh-gallery-zoom-close="1">✕ Close View</button>
+                    </div>
+                    <div class="eh-gallery-zoom__media">${zImgHtml}</div>
+                    ${pickerStripHtml}
+                </div>
+            `;
+        }
+
+        let wallContentHtml = '';
+        if (loading) {
+            wallContentHtml = '<div class="eh-gallery-loading">🖼️ Arranging your sunlit Wall of Faith gallery…</div>';
+        } else if (errMsg) {
+            wallContentHtml = `<div class="eh-coop-error" role="alert">${escapeHtml(errMsg)}</div>`;
+        } else if (wallFrames.length > 0) {
+            wallContentHtml = `
+                <div class="eh-gallery-grid" data-eh-wall-of-faith="1">
+                    ${wallFrames.map((frame) => {
+                        const isSteward = frame.frameStyle === 'gold_steward';
+                        const photoCount = Array.isArray(frame.availablePhotos) ? frame.availablePhotos.length : 0;
+                        const mediaHtml = frame.selectedPhotoUrl
+                            ? `<img src="${escapeHtml(frame.selectedPhotoUrl)}" alt="${escapeHtml(frame.eventName)}" class="eh-gallery-frame__img" loading="lazy">`
+                            : `<div class="eh-gallery-stamp">
+                                    <span class="eh-gallery-stamp__seal" aria-hidden="true">${escapeHtml((frame.fallbackStamp && frame.fallbackStamp.badgeIcon) || '🔥')}</span>
+                                    <strong>${escapeHtml((frame.fallbackStamp && frame.fallbackStamp.title) || frame.eventName)}</strong>
+                                    <small>${escapeHtml((frame.fallbackStamp && frame.fallbackStamp.subtitle) || 'Commemorative Stamp')}</small>
+                               </div>`;
+                        return `
+                            <button type="button" class="eh-gallery-frame ${isSteward ? 'eh-gallery-frame--steward' : 'eh-gallery-frame--gatherer'}" data-eh-gallery-zoom-event="${Number(frame.eventId)}">
+                                <div class="eh-gallery-frame__mat">${mediaHtml}</div>
+                                <div class="eh-gallery-frame__plaque">
+                                    <div class="eh-gallery-frame__title">${escapeHtml(frame.eventName)}</div>
+                                    <div class="eh-gallery-frame__meta">${escapeHtml(frame.eventDate || 'FOG Gathering')}${frame.siteName ? ` · ${escapeHtml(frame.siteName)}` : ''}</div>
+                                    <div class="eh-gallery-frame__tags">
+                                        <span class="eh-gallery-frame-badge ${isSteward ? 'eh-gallery-frame-badge--steward' : 'eh-gallery-frame-badge--gatherer'}">${isSteward ? `🌟 ${escapeHtml(frame.servedRole)}` : '🪵 Gatherer Memory'}</span>
+                                        ${isSelf && photoCount > 1 ? `<span class="eh-gallery-frame-pick-hint">🖼️ ${photoCount} photos</span>` : ''}
+                                    </div>
+                                </div>
+                            </button>
+                        `;
+                    }).join('')}
+                </div>
+            `;
+        } else {
+            const slots = Math.max(1, Math.min(3, emptyCount || 3));
+            const curiosityHtml = Array.from({ length: slots }, (_, idx) => `
+                <div class="eh-gallery-curiosity-frame" data-eh-curiosity-frame="${idx + 1}">
+                    <span class="eh-gallery-curiosity-frame__icon" aria-hidden="true">${idx === 0 ? '✨' : (idx === 1 ? '🔥' : '🤝')}</span>
+                    <strong>${idx === 0 ? 'Your First Wall of Faith Memory' : (idx === 1 ? 'Gathering & Fellowship Frame' : 'Steward Serving Frame')}</strong>
+                    <p>${idx === 0
+                        ? 'Check in at our next real-life gathering to hang your first photo!'
+                        : 'Every FOG gathering you attend adds a warm framed keepsake here.'}</p>
+                </div>
+            `).join('');
+            const nextEvBannerHtml = nextEv
+                ? `<div class="eh-gallery-next-ev">
+                        <div>
+                            <strong>📅 Up Next: ${escapeHtml(nextEv.name)}</strong>
+                            <small>${escapeHtml(nextEv.eventDate || '')}${nextEv.timeLabel12h ? ` · ${escapeHtml(nextEv.timeLabel12h)}` : ''}${nextEv.venue ? ` · ${escapeHtml(nextEv.venue)}` : ''}</small>
+                        </div>
+                        <button type="button" class="eh-btn-primary eh-gallery-ctrl-btn" data-eh-open-upcoming-events="1">📅 Upcoming Events &amp; Pre-Register</button>
+                   </div>`
+                : `<div class="eh-gallery-next-ev">
+                        <div>
+                            <strong>📅 Ready for your next FOG gathering?</strong>
+                            <small>There is always a warm seat waiting for you — check upcoming events anytime.</small>
+                        </div>
+                        <button type="button" class="eh-btn-primary eh-gallery-ctrl-btn" data-eh-open-upcoming-events="1">📅 Upcoming Events &amp; Pre-Register</button>
+                   </div>`;
+            wallContentHtml = `
+                <div class="eh-gallery-curiosity-grid">${curiosityHtml}</div>
+                ${nextEvBannerHtml}
+            `;
+        }
+
+        const keepsakeShelfHtml = `
+            <section class="eh-keepsake-shelf" data-eh-keepsake-shelf="1" aria-label="Digital Keepsake Shelf">
+                <div class="eh-keepsake-shelf__head">
+                    <div>
+                        <h4>🪵 Digital Keepsake Shelf</h4>
+                        <p>Fun island game trophies (Story Rescue, Dawnbreak, Sports Fest, Summit Trials) — displayed humbly beside your higher-value Wall of Faith.</p>
+                    </div>
+                    <span class="eh-keepsake-tier-pill">Digital Keepsakes</span>
+                </div>
+                ${keepsakes.length > 0
+                    ? `<div class="eh-keepsake-grid">
+                            ${keepsakes.map((k) => `
+                                <div class="eh-keepsake-card ${k.claimed ? 'is-claimed' : (k.earned ? 'is-claimable' : 'is-locked')}">
+                                    <span class="eh-keepsake-card__icon" aria-hidden="true">${escapeHtml(k.icon || '🏅')}</span>
+                                    <div class="eh-keepsake-card__body">
+                                        <strong>${escapeHtml(k.name)}</strong>
+                                        <small>${k.claimed ? '✓ On Shelf' : (k.claimable ? '🎁 Ready to Claim' : `${Number(k.progress) || 0} / ${Number(k.target) || 1} ${escapeHtml(k.unitLabel || '')}`)}</small>
+                                    </div>
+                                </div>
+                            `).join('')}
+                       </div>`
+                    : '<p class="eh-mirror-muted">Complete island adventures to place compact digital keepsakes along this wooden shelf.</p>'}
+            </section>
+        `;
+
+        this.sheetEl.innerHTML = `
+            <div id="ehEmberGalleryModal" class="eh-sheet eh-sheet--wide eh-sheet--gallery" role="dialog" aria-modal="true" aria-label="Ember Gallery and Wall of Faith">
+                <div class="eh-sheet__head eh-gallery-head">
+                    <div class="eh-sheet__title-wrap">
+                        <img src="/img/logo.png" alt="FOG Portal" class="eh-brand-logo eh-brand-logo--sm">
+                        <div>
+                            <div class="eh-brand-pill__micro">EMBER GALLERY · WALL OF FAITH</div>
+                            <h3>🖼️ ${isSelf ? 'My Ember Gallery' : `${escapeHtml(ownerName)}’s Ember Gallery`}</h3>
+                            <p>Celebrating real-life gatherings, grace, and faithfulness together</p>
+                        </div>
+                    </div>
+                    <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close Ember Gallery">✕</button>
+                </div>
+                <div class="eh-sheet__body" data-scrollable="1">
+                    ${headerControlsHtml}
+                    ${zoomHtml}
+                    <section class="eh-gallery-wall" aria-label="Wall of Faith">
+                        <div class="eh-gallery-wall__head">
+                            <div>
+                                <h4>🔥 Wall of Faith</h4>
+                                <p>Verified FOG gatherings framed in warm oak — and gold-trimmed frames for events where you served.</p>
+                            </div>
+                            <span class="eh-mirror-pill eh-mirror-pill--gold">${wallFrames.length} ${wallFrames.length === 1 ? 'Frame' : 'Frames'}</span>
+                        </div>
+                        ${wallContentHtml}
+                    </section>
+                    ${keepsakeShelfHtml}
+                    <div class="eh-blessings-note">💛 ${escapeHtml((data && data.pastoralNote) || 'Every Wall of Faith frame celebrates real-life gathering, grace, and fellowship — never a holiness score.')}</div>
+                </div>
+            </div>
+        `;
+    },
+
+    async fetchGraceReport({ autoOpenIfDue = false } = {}) {
+        if (this.graceReportState.loading) return;
+        this.graceReportState.loading = true;
+        this.graceReportState.errorMsg = '';
+        try {
+            const res = await fetch('/api/koinonia/grace-report', {
+                method: 'GET',
+                headers: { Accept: 'application/json' },
+                credentials: 'same-origin',
+                cache: 'no-store'
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok) {
+                this.graceReportState.data = data;
+                this.graceReportState.loaded = true;
+                this.graceReportState.errorMsg = '';
+                if (autoOpenIfDue && data.shouldAutoOpen === true && !this.graceReportState.autoChecked) {
+                    this.graceReportState.autoChecked = true;
+                    const busy = !this.isOpenFlag
+                        || this.mode !== 'sanctuary'
+                        || Boolean(this.sheetEl && !this.sheetEl.hidden)
+                        || Boolean(this.briefingEl && !this.briefingEl.hidden)
+                        || Boolean(this.avatarState && this.avatarState.open)
+                        || this.isSubgameOverlayActive();
+                    if (!busy) {
+                        this.renderGraceReportModal();
+                    }
+                }
+            } else {
+                this.graceReportState.errorMsg = (data && (data.message || data.error)) || 'Could not load Welcome-Back Grace Report.';
+            }
+        } catch (_err) {
+            this.graceReportState.errorMsg = 'Grace Report needs an internet connection to refresh.';
+        } finally {
+            this.graceReportState.loading = false;
+            if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehGraceReportModal')) {
+                this.renderGraceReportModal();
+            }
+        }
+    },
+
+    async openGraceReportModal() {
+        this.audio.playSoftClick();
+        this.closeHudPopovers(false);
+        this.graceReportState.errorMsg = '';
+        this.renderGraceReportModal();
+        await this.fetchGraceReport({ autoOpenIfDue: false });
+    },
+
+    async dismissGraceReportModal({ openGalleryAfter = false } = {}) {
+        if (this.graceReportState.dismissing) return;
+        this.graceReportState.dismissing = true;
+        try {
+            const res = await fetch('/api/koinonia/grace-report/dismiss', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify({})
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok && this.graceReportState.data) {
+                this.graceReportState.data.shouldAutoOpen = false;
+                this.graceReportState.data.graceReportSeenAt = data.graceReportSeenAt || new Date().toISOString();
+            }
+        } catch (_err) {
+            // Non-blocking dismiss
+        } finally {
+            this.graceReportState.dismissing = false;
+            if (openGalleryAfter) {
+                void this.openEmberGalleryModal(null);
+            } else {
+                this.closeSheet();
+            }
+        }
+    },
+
+    async claimRewardsFromGraceReport() {
+        if (this.graceReportState.claiming) return;
+        this.graceReportState.claiming = true;
+        if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehGraceReportModal')) {
+            this.renderGraceReportModal();
+        }
+        try {
+            await this.claimUnlockMilestone({ claimAll: true });
+            await this.fetchGraceReport({ autoOpenIfDue: false });
+        } finally {
+            this.graceReportState.claiming = false;
+            if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehGraceReportModal')) {
+                this.renderGraceReportModal();
+            }
+        }
+    },
+
+    renderGraceReportModal() {
+        if (!this.sheetEl) return;
+        this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
+        this.sheetEl.hidden = false;
+
+        const data = this.graceReportState.data;
+        const loading = Boolean(this.graceReportState.loading && !data);
+        const errMsg = this.graceReportState.errorMsg || '';
+        const rl = (data && data.realLifeHighlights) || {};
+        const play = (data && data.koinoniaPlayRecap) || {};
+        const nextEv = (data && data.nextWeekSpotlight) || null;
+
+        const recentEvents = Array.isArray(rl.recentEvents) ? rl.recentEvents : [];
+        const realLifeUnlocks = Array.isArray(rl.realLifeUnlocks) ? rl.realLifeUnlocks : [];
+        const recentPlays = Array.isArray(play.recentPlays) ? play.recentPlays : [];
+        const unclaimedCount = Number(play.unclaimedRewardsCount) || 0;
+
+        const section1Html = `
+            <section class="eh-grace-section eh-grace-section--reallife" aria-label="Real-Life Highlights and Unlocks">
+                <div class="eh-grace-section__head">
+                    <h4>1. Real-Life Highlights &amp; Unlocks</h4>
+                    <span class="eh-mirror-pill eh-mirror-pill--gold">Top Spotlight</span>
+                </div>
+                <div class="eh-grace-stats-row">
+                    <div class="eh-grace-stat">
+                        <strong>${Number(rl.totalAttendedEvents) || 0}</strong>
+                        <span>Gatherings Attended</span>
+                    </div>
+                    <div class="eh-grace-stat">
+                        <strong>${Number(rl.totalServedEvents) || 0}</strong>
+                        <span>Events Served</span>
+                    </div>
+                    <div class="eh-grace-stat">
+                        <strong>${Number(rl.newFramedPhotosCount) || 0}</strong>
+                        <span>Wall Frames Added</span>
+                    </div>
+                    <div class="eh-grace-stat">
+                        <strong>+${Number(rl.realLifeLifePointsEarned) || 0}</strong>
+                        <span>Real-Life LP</span>
+                    </div>
+                </div>
+                ${recentEvents.length > 0
+                    ? `<div class="eh-grace-event-strip">
+                            ${recentEvents.slice(0, 4).map((ev) => `
+                                <div class="eh-grace-event-chip ${ev.frameStyle === 'gold_steward' ? 'is-steward' : ''}">
+                                    ${ev.photoUrl ? `<img src="${escapeHtml(ev.photoUrl)}" alt="${escapeHtml(ev.eventName)}" class="eh-grace-event-chip__thumb" loading="lazy">` : `<span class="eh-grace-event-chip__stamp" aria-hidden="true">${ev.frameStyle === 'gold_steward' ? '🌟' : '🔥'}</span>`}
+                                    <div class="eh-grace-event-chip__copy">
+                                        <strong>${escapeHtml(ev.eventName)}</strong>
+                                        <small>${escapeHtml(ev.eventDate || '')}${ev.servedRole ? ` · Served (${escapeHtml(ev.servedRole)})` : ''}</small>
+                                    </div>
+                                </div>
+                            `).join('')}
+                       </div>`
+                    : ''}
+                ${realLifeUnlocks.length > 0
+                    ? `<div class="eh-grace-badges-wrap">
+                            ${realLifeUnlocks.slice(0, 6).map((b) => `<span class="eh-mirror-badge eh-mirror-badge--gold">${escapeHtml(b.icon || '✨')} ${escapeHtml(b.name)}</span>`).join('')}
+                       </div>`
+                    : ''}
+                <p class="eh-grace-encouragement">💛 ${escapeHtml(rl.encouragementCopy || 'There is always a warm seat waiting for you at our next real-life gathering — no pressure, just grace and fellowship.')}</p>
+            </section>
+        `;
+
+        const section2Html = `
+            <section class="eh-grace-section" aria-label="Koinonia Play Recap">
+                <div class="eh-grace-section__head">
+                    <h4>2. Koinonia Play Recap</h4>
+                    <span class="eh-mirror-pill">✨ ${Number(play.sparksTotal) || 0} Sparks</span>
+                </div>
+                ${unclaimedCount > 0
+                    ? `<div class="eh-grace-claim-callout">
+                            <span>🎁 You have <strong>${unclaimedCount}</strong> ready-to-claim ${unclaimedCount === 1 ? 'reward' : 'rewards'} waiting!</span>
+                            <button type="button" class="eh-btn-primary eh-gallery-ctrl-btn" data-eh-grace-claim-rewards="1" ${this.graceReportState.claiming ? 'disabled' : ''}>${this.graceReportState.claiming ? 'Claiming…' : `🎁 Claim Rewards (${unclaimedCount})`}</button>
+                       </div>`
+                    : ''}
+                ${recentPlays.length > 0
+                    ? `<div class="eh-grace-play-list">
+                            ${recentPlays.slice(0, 4).map((p) => `
+                                <div class="eh-grace-play-row">
+                                    <span aria-hidden="true">${escapeHtml(p.icon || '🎮')}</span>
+                                    <strong>${escapeHtml(p.label)}</strong>
+                                    <small>${escapeHtml(p.detail || '')}</small>
+                                </div>
+                            `).join('')}
+                       </div>`
+                    : `<p class="eh-mirror-muted">${escapeHtml(play.summaryCopy || 'Try Bible Story Rescue, Dawnbreak, Sports Fest, or Summit Trials anytime for fellowship fun!')}</p>`}
+            </section>
+        `;
+
+        const section3Html = `
+            <section class="eh-grace-section eh-grace-section--nextweek" aria-label="Next Week in Real Life">
+                <div class="eh-grace-section__head">
+                    <h4>3. Next Week in Real Life</h4>
+                    <span class="eh-mirror-pill eh-mirror-pill--verified">${nextEv && nextEv.alreadyPreRegistered ? '✓ Pre-Registered' : 'Upcoming Gathering'}</span>
+                </div>
+                ${nextEv
+                    ? `<div class="eh-grace-spotlight-card">
+                            ${nextEv.posterUrl ? `<img src="${escapeHtml(nextEv.posterUrl)}" alt="${escapeHtml(nextEv.name)}" class="eh-grace-spotlight__poster" loading="lazy">` : '<div class="eh-grace-spotlight__poster eh-grace-spotlight__poster--fallback" aria-hidden="true">🔥</div>'}
+                            <div class="eh-grace-spotlight__body">
+                                <strong>${escapeHtml(nextEv.name)}</strong>
+                                <div class="eh-grace-spotlight__meta">📅 ${escapeHtml(nextEv.eventDate || '')}${nextEv.timeLabel12h ? ` · 🕒 ${escapeHtml(nextEv.timeLabel12h)}` : ''}</div>
+                                <div class="eh-grace-spotlight__meta">📍 ${escapeHtml(nextEv.venue || nextEv.siteName || 'FOG Center')}</div>
+                                <p class="eh-grace-spotlight__teaser">✨ ${escapeHtml(nextEv.unlockTeaser || 'Pre-register & check in to unlock Promise Keeper + your next Wall of Faith photo!')}</p>
+                                <button type="button" class="eh-btn-primary eh-gallery-ctrl-btn" data-eh-open-upcoming-events="1">${nextEv.alreadyPreRegistered ? '📅 View Event Details' : '🎟️ 1-Tap Pre-Register / View Event'}</button>
+                            </div>
+                       </div>`
+                    : `<div class="eh-grace-spotlight-empty">
+                            <p>Check the Events tab to see our next FOG gathering and save your seat with one tap.</p>
+                            <button type="button" class="eh-btn-secondary eh-gallery-ctrl-btn" data-eh-open-upcoming-events="1">📅 View Upcoming Events</button>
+                       </div>`}
+            </section>
+        `;
+
+        this.sheetEl.innerHTML = `
+            <div id="ehGraceReportModal" class="eh-sheet eh-sheet--wide eh-sheet--grace-report" role="dialog" aria-modal="true" aria-label="Welcome-Back Grace Report">
+                <div class="eh-sheet__head eh-grace-head">
+                    <div class="eh-sheet__title-wrap">
+                        <img src="/img/logo.png" alt="FOG Portal" class="eh-brand-logo eh-brand-logo--sm">
+                        <div>
+                            <div class="eh-brand-pill__micro">WELCOME BACK · GRACE REPORT</div>
+                            <h3>✨ Welcome Back, ${escapeHtml(this.getLocalPlayerDisplayName())}!</h3>
+                            <p>Celebrating real-life gatherings, joyful play, and what’s up next</p>
+                        </div>
+                    </div>
+                    <button type="button" class="eh-sheet__close" data-eh-grace-dismiss="1" aria-label="Dismiss Grace Report">✕</button>
+                </div>
+                <div class="eh-sheet__body" data-scrollable="1">
+                    ${loading ? '<div class="eh-gallery-loading">✨ Preparing your Welcome-Back Grace Report…</div>' : ''}
+                    ${errMsg ? `<div class="eh-coop-error" role="alert">${escapeHtml(errMsg)}</div>` : ''}
+                    ${!loading ? `${section1Html}${section2Html}${section3Html}` : ''}
+                </div>
+                <div class="eh-sheet__footer eh-grace-footer">
+                    <button type="button" class="eh-btn-secondary" data-eh-grace-open-gallery="1">🖼️ Open Ember Gallery</button>
+                    <button type="button" class="eh-btn-primary" data-eh-grace-dismiss="1" ${this.graceReportState.dismissing ? 'disabled' : ''}>${this.graceReportState.dismissing ? 'Opening Island…' : 'Continue to Island'}</button>
                 </div>
             </div>
         `;
@@ -14497,8 +15143,71 @@ const EmberHavenEngine = {
                     this.clearLockedPreviewItems();
                     return;
                 }
+                if (target.closest('[data-eh-open-ember-gallery]')) {
+                    void this.openEmberGalleryModal(null);
+                    return;
+                }
+                const visitGalleryBtn = target.closest('[data-eh-visit-gallery]');
+                if (visitGalleryBtn) {
+                    const targetId = Number(visitGalleryBtn.getAttribute('data-eh-visit-gallery'));
+                    if (Number.isInteger(targetId) && targetId > 0) {
+                        void this.openEmberGalleryModal(targetId);
+                    }
+                    return;
+                }
+                const galleryPrivacyBtn = target.closest('[data-eh-gallery-privacy]');
+                if (galleryPrivacyBtn) {
+                    const nextPriv = galleryPrivacyBtn.getAttribute('data-eh-gallery-privacy');
+                    if (nextPriv === 'private' || nextPriv === 'community') {
+                        void this.toggleGalleryRoomPrivacy(nextPriv);
+                    }
+                    return;
+                }
+                const zoomFrameBtn = target.closest('[data-eh-gallery-zoom-event]');
+                if (zoomFrameBtn) {
+                    const evId = Number(zoomFrameBtn.getAttribute('data-eh-gallery-zoom-event'));
+                    if (Number.isInteger(evId) && evId > 0) {
+                        this.audio.playSoftClick();
+                        this.galleryState.zoomedEventId = evId;
+                        this.renderEmberGalleryModal();
+                    }
+                    return;
+                }
+                if (target.closest('[data-eh-gallery-zoom-close]')) {
+                    this.audio.playSoftClick();
+                    this.galleryState.zoomedEventId = null;
+                    this.renderEmberGalleryModal();
+                    return;
+                }
+                const pickPhotoBtn = target.closest('[data-eh-gallery-pick-photo]');
+                if (pickPhotoBtn) {
+                    const pUrl = pickPhotoBtn.getAttribute('data-eh-gallery-pick-photo') || '';
+                    const evId = Number(pickPhotoBtn.getAttribute('data-eh-gallery-event-id'));
+                    if (pUrl && Number.isInteger(evId) && evId > 0) {
+                        void this.selectGalleryFramePhoto(evId, pUrl);
+                    }
+                    return;
+                }
+                if (target.closest('[data-eh-open-grace-report]')) {
+                    void this.openGraceReportModal();
+                    return;
+                }
+                if (target.closest('[data-eh-grace-dismiss]')) {
+                    void this.dismissGraceReportModal({ openGalleryAfter: false });
+                    return;
+                }
+                if (target.closest('[data-eh-grace-open-gallery]')) {
+                    void this.dismissGraceReportModal({ openGalleryAfter: true });
+                    return;
+                }
+                if (target.closest('[data-eh-grace-claim-rewards]')) {
+                    void this.claimRewardsFromGraceReport();
+                    return;
+                }
                 if (target.closest('[data-eh-open-upcoming-events]')) {
-                    this.cancelAvatarCustomization({ skipCloseSheet: false });
+                    if (this.avatarState && this.avatarState.open) {
+                        this.cancelAvatarCustomization({ skipCloseSheet: false });
+                    }
                     this.close();
                     if (typeof window !== 'undefined' && typeof window.switchTab === 'function') {
                         window.switchTab('eventsTab');
