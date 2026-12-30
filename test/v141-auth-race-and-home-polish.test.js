@@ -414,8 +414,8 @@ test('v141 (3): Home Manila Date Eyebrow, Context-Aware Footer Help & FAQ Link, 
         'fog-home.js must preserve zero inline event handlers'
     );
 
-    // 5. fog-portal-v232 cache-busting alignment across public/sw.js and public/index.html
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v232'"), 'sw.js must bump CACHE_NAME to fog-portal-v232');
+    // 5. fog-portal-v233 cache-busting alignment across public/sw.js and public/index.html
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v233'"), 'sw.js must bump CACHE_NAME to fog-portal-v233');
     assert.ok(sw.includes('/js/app.js?v=13.42'), 'sw.js must precache /js/app.js?v=13.42');
     assert.ok(sw.includes('/js/fog-home.js?v=158'), 'sw.js must precache /js/fog-home.js?v=158');
     assert.ok(sw.includes('/css/fog-home.css?v=156'), 'sw.js must precache /css/fog-home.css?v=156');

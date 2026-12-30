@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=232';
+} from './ember-haven-chapters.js?v=233';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -63,38 +63,38 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=232';
+} from './koinonia-world-map.js?v=233';
 import {
     loadTorchLabsLandmark
-} from './koinonia-glb-loader.js?v=232';
+} from './koinonia-glb-loader.js?v=233';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=232';
+} from './koinonia-postcard.js?v=233';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=232';
+} from './koinonia-sports.js?v=233';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=232';
+} from './koinonia-story-rescue.js?v=233';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=232';
+} from './koinonia-obby-core.js?v=233';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=232';
+} from './koinonia-alpha-session1.js?v=233';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=232';
+} from './koinonia-alpha-session2.js?v=233';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=232';
+} from './koinonia-scenic-horizon.js?v=233';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=232';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=232';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=232';
-import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=232';
+} from './koinonia-alpha-hub.js?v=233';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=233';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=233';
+import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=233';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -7567,6 +7567,10 @@ const EmberHavenEngine = {
             const stBoostMin = stInfo ? Number(stInfo.specialBoostMin || 0) : 0;
             const stBoostLabel = stInfo ? String(stInfo.specialBoostLabel || '') : '';
             const stMode = stInfo ? String(stInfo.scheduleMode || 'daily') : 'daily';
+            const stSquadChatMode = stInfo && stInfo.squadChatMode ? String(stInfo.squadChatMode) : 'off';
+            const stSquadChatMinEvents = stInfo && Number.isFinite(Number(stInfo.squadChatMinEvents))
+                ? Math.max(1, Math.min(10, Math.floor(Number(stInfo.squadChatMinEvents))))
+                : 1;
             const activeCats = Array.isArray(mirrorData && mirrorData.categories) ? mirrorData.categories : [];
             const managedPlaces = Array.isArray(this.placesState.leaderPlaces) && this.placesState.leaderPlaces.length > 0
                 ? this.placesState.leaderPlaces
@@ -7631,6 +7635,35 @@ const EmberHavenEngine = {
                         </div>
                         <button type="submit" class="eh-btn-primary" ${this.mirrorState.savingSettings ? 'disabled' : ''}>
                             ${this.mirrorState.savingSettings ? 'Saving…' : '💾 Save Screen-Time Policy'}
+                        </button>
+                    </form>
+                    <form id="ehSquadChatPolicyForm" class="eh-leader-form eh-squad-chat-policy-card" data-eh-squad-chat-policy-form="1">
+                        <div class="eh-squad-chat-policy-card__head">
+                            <strong>💬 Co-Op Squad Chat Policy</strong>
+                            <span class="eh-squad-chat-policy-card__badge">${stSquadChatMode === 'off' ? 'OFF · Callouts Only' : (stSquadChatMode === 'adults_only' ? `18+ · ${stSquadChatMinEvents}+ Events` : `Verified All · ${stSquadChatMinEvents}+ Events`)}</span>
+                        </div>
+                        <p class="eh-chapter-card__sub">Control room-only Squad Chat across Dawnbreak Co-Op, Sports Fest, and Summit Live Races. Tactical Callouts stay available to all players; Squad Chat messages are ephemeral (never saved to the database) and gated by verified face-to-face FOG check-ins.</p>
+                        ${this.mirrorState.squadChatError ? `<div class="eh-coop-error">${escapeHtml(this.mirrorState.squadChatError)}</div>` : ''}
+                        <div class="eh-leader-form__grid">
+                            <label class="eh-leader-field">
+                                <span>Squad Chat Mode</span>
+                                <select name="squad_chat_mode" data-eh-squad-chat-mode="1">
+                                    <option value="off" ${stSquadChatMode === 'off' ? 'selected' : ''}>OFF (Tactical Callouts Only)</option>
+                                    <option value="adults_only" ${stSquadChatMode === 'adults_only' ? 'selected' : ''}>18+ Only (In-Person Verified)</option>
+                                    <option value="verified_all" ${stSquadChatMode === 'verified_all' ? 'selected' : ''}>All In-Person Verified</option>
+                                </select>
+                            </label>
+                            <label class="eh-leader-field">
+                                <span>Face-to-Face Check-In Threshold (1–10 events)</span>
+                                <input type="number" name="squad_chat_min_events" data-eh-squad-chat-min-events="1" min="1" max="10" value="${stSquadChatMinEvents}" required>
+                            </label>
+                        </div>
+                        <div class="eh-squad-chat-presets" role="group" aria-label="Quick Check-In Threshold Presets">
+                            <span class="eh-squad-chat-presets__label">Quick Pick:</span>
+                            ${[1, 2, 3, 5].map((n) => `<button type="button" class="eh-squad-chat-preset-btn ${stSquadChatMinEvents === n ? 'is-active' : ''}" data-eh-squad-chat-preset="${n}">${n} ${n === 1 ? 'Event' : 'Events'}</button>`).join('')}
+                        </div>
+                        <button type="submit" class="eh-btn-primary" ${this.mirrorState.savingSquadChatPolicy ? 'disabled' : ''}>
+                            ${this.mirrorState.savingSquadChatPolicy ? 'Saving…' : '💬 Save Co-Op Squad Chat Policy'}
                         </button>
                     </form>
                 `;
@@ -9219,6 +9252,38 @@ const EmberHavenEngine = {
         }
     },
 
+    async submitSquadChatPolicyForm(formEl) {
+        if (!formEl || this.mirrorState.savingSquadChatPolicy) return;
+        const fd = new FormData(formEl);
+        const squadChatMode = String(fd.get('squad_chat_mode') || 'off').trim().toLowerCase();
+        const squadChatMinEvents = Math.max(1, Math.min(10, Math.floor(Number(fd.get('squad_chat_min_events') || 1))));
+        this.mirrorState.savingSquadChatPolicy = true;
+        this.mirrorState.squadChatError = '';
+        this.renderCampaignModal();
+        try {
+            const res = await fetch('/api/koinonia/settings/policy', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify({ squadChatMode, squadChatMinEvents })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data && data.ok) {
+                await this.fetchMirrorData();
+                this.showToast('💬 Co-Op Squad Chat policy updated!');
+            } else {
+                this.mirrorState.squadChatError = (data && data.error) || 'Could not save Co-Op Squad Chat policy.';
+            }
+        } catch (_err) {
+            this.mirrorState.squadChatError = 'Saving Co-Op Squad Chat policy requires an internet connection.';
+        } finally {
+            this.mirrorState.savingSquadChatPolicy = false;
+            if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehCampaignModal')) {
+                this.renderCampaignModal();
+            }
+        }
+    },
+
     async submitNewCategoryForm(formEl) {
         if (!formEl || this.mirrorState.savingCategory) return;
         const fd = new FormData(formEl);
@@ -10750,7 +10815,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=232');
+                const mod = await import('./koinonia-sports-fest.js?v=233');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -10999,7 +11064,7 @@ const EmberHavenEngine = {
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=232');
+                const mod = await import('./koinonia-builders-bay.js?v=233');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -11574,7 +11639,7 @@ const EmberHavenEngine = {
             : null;
         if (!dbApi) {
             try {
-                const mod = await import('./koinonia-dawnbreak-3d.js?v=232');
+                const mod = await import('./koinonia-dawnbreak-3d.js?v=233');
                 dbApi = (mod && (mod.default || mod.KoinoniaDawnbreak3D))
                     || (typeof window !== 'undefined' ? window.KoinoniaDawnbreak3D : null);
             } catch (_err) {
@@ -11620,7 +11685,7 @@ const EmberHavenEngine = {
             : null;
         if (!campApi) {
             try {
-                const mod = await import('./koinonia-campaigns.js?v=232');
+                const mod = await import('./koinonia-campaigns.js?v=233');
                 campApi = (mod && (mod.default || mod.KoinoniaCampaigns))
                     || (typeof window !== 'undefined' ? window.KoinoniaCampaigns : null);
             } catch (_err) {
@@ -15061,6 +15126,20 @@ const EmberHavenEngine = {
                     }
                     return;
                 }
+                const chatPresetBtn = target.closest('[data-eh-squad-chat-preset]');
+                if (chatPresetBtn) {
+                    this.audio.playSoftClick();
+                    const n = Math.max(1, Math.min(10, Math.floor(Number(chatPresetBtn.getAttribute('data-eh-squad-chat-preset') || 1))));
+                    const form = chatPresetBtn.closest('[data-eh-squad-chat-policy-form]');
+                    const input = form && form.querySelector('[data-eh-squad-chat-min-events="1"]');
+                    if (input) input.value = String(n);
+                    if (form) {
+                        form.querySelectorAll('[data-eh-squad-chat-preset]').forEach((b) => {
+                            b.classList.toggle('is-active', Number(b.getAttribute('data-eh-squad-chat-preset')) === n);
+                        });
+                    }
+                    return;
+                }
                 const togglePlaceBtn = target.closest('[data-eh-toggle-place-active]');
                 if (togglePlaceBtn) {
                     this.audio.playSoftClick();
@@ -15996,6 +16075,9 @@ const EmberHavenEngine = {
             } else if (form.matches('[data-eh-screentime-form]')) {
                 e.preventDefault();
                 void this.submitScreenTimeSettingsForm(form);
+            } else if (form.matches('[data-eh-squad-chat-policy-form]')) {
+                e.preventDefault();
+                void this.submitSquadChatPolicyForm(form);
             } else if (form.matches('[data-eh-category-form]')) {
                 e.preventDefault();
                 void this.submitNewCategoryForm(form);

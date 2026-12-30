@@ -53,6 +53,9 @@ const {
     SCREENTIME_MAX_LIMIT,
     SCREENTIME_MAX_BOOST_MIN,
     SCREENTIME_ALLOWED_MODES,
+    SQUAD_CHAT_ALLOWED_MODES,
+    SQUAD_CHAT_MIN_EVENTS_MIN,
+    SQUAD_CHAT_MIN_EVENTS_MAX,
     ACTIVITY_GROUP_KEYS,
     EXTERNAL_PARTICIPATION_ROLES,
     EXTERNAL_ACTIVITY_DAILY_CAP,
@@ -83,6 +86,10 @@ const {
     PLACE_PORTAL_TARGETS,
     computeScreenTimeState
 } = require('../lib/koinonia-schema');
+
+const {
+    invalidateSquadChatPolicyCache
+} = require('../lib/koinonia-coop-chat');
 
 const {
     computeMemberUnlockState,
@@ -952,6 +959,12 @@ function serializeScreenTimeSettingsRow(row) {
     const specialBoostLabel = String((row && row.special_boost_label) || '');
     const specialBoostUntil = row && row.special_boost_until ? String(row.special_boost_until) : null;
     const scheduleMode = String((row && row.schedule_mode) || 'daily');
+    const rawSquadChatMode = String((row && row.squad_chat_mode) || 'off').trim().toLowerCase();
+    const squadChatMode = SQUAD_CHAT_ALLOWED_MODES.has(rawSquadChatMode) ? rawSquadChatMode : 'off';
+    const rawSquadMin = Number(row && row.squad_chat_min_events);
+    const squadChatMinEvents = Number.isFinite(rawSquadMin)
+        ? Math.max(SQUAD_CHAT_MIN_EVENTS_MIN, Math.min(SQUAD_CHAT_MIN_EVENTS_MAX, Math.floor(rawSquadMin)))
+        : 1;
     return {
         enabled,
         publicTimeLimitEnabled,
@@ -970,6 +983,10 @@ function serializeScreenTimeSettingsRow(row) {
         special_boost_until: specialBoostUntil,
         scheduleMode,
         schedule_mode: scheduleMode,
+        squadChatMode,
+        squad_chat_mode: squadChatMode,
+        squadChatMinEvents,
+        squad_chat_min_events: squadChatMinEvents,
         updatedAt: row && row.updated_at ? String(row.updated_at) : null
     };
 }
@@ -3073,6 +3090,29 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 }
             }
 
+            let nextSquadChatMode = current.squadChatMode;
+            const rawSquadChatMode = body.squadChatMode !== undefined ? body.squadChatMode : body.squad_chat_mode;
+            if (rawSquadChatMode !== undefined) {
+                const cleanChatMode = String(rawSquadChatMode || '').trim().toLowerCase();
+                if (!SQUAD_CHAT_ALLOWED_MODES.has(cleanChatMode)) {
+                    return res.status(400).json({ ok: false, error: 'squadChatMode must be "off", "adults_only", or "verified_all".' });
+                }
+                nextSquadChatMode = cleanChatMode;
+            }
+
+            let nextSquadChatMinEvents = current.squadChatMinEvents;
+            const rawSquadChatMinEvents = body.squadChatMinEvents !== undefined ? body.squadChatMinEvents : body.squad_chat_min_events;
+            if (rawSquadChatMinEvents !== undefined) {
+                const parsedMin = parseStrictIntInRange(rawSquadChatMinEvents, SQUAD_CHAT_MIN_EVENTS_MIN, SQUAD_CHAT_MIN_EVENTS_MAX);
+                if (parsedMin === null) {
+                    return res.status(400).json({
+                        ok: false,
+                        error: `squadChatMinEvents must be an integer between ${SQUAD_CHAT_MIN_EVENTS_MIN} and ${SQUAD_CHAT_MIN_EVENTS_MAX}.`
+                    });
+                }
+                nextSquadChatMinEvents = parsedMin;
+            }
+
             const updatedBy = parsePositiveInt(req.auth && (req.auth.userId || req.auth.youthId));
             await dbRun(
                 db,
@@ -3086,6 +3126,8 @@ function mountKoinoniaRoutes(app, deps = {}) {
                      special_boost_label = ?,
                      special_boost_until = ?,
                      schedule_mode = ?,
+                     squad_chat_mode = ?,
+                     squad_chat_min_events = ?,
                      updated_by = ?,
                      updated_at = ?
                  WHERE id = 1`,
@@ -3099,10 +3141,13 @@ function mountKoinoniaRoutes(app, deps = {}) {
                     nextBoostLabel,
                     nextBoostUntil,
                     nextScheduleMode,
+                    nextSquadChatMode,
+                    nextSquadChatMinEvents,
                     updatedBy,
                     nowTs
                 ]
             );
+            invalidateSquadChatPolicyCache(db);
 
             const youthId = resolveAuthenticatedYouthId(req) || 0;
             const { settingsRow, screenTime } = await loadScreenTimeForMember(youthId, req.auth, nowTs);
@@ -3113,7 +3158,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 logActivity(
                     actor,
                     'KOINONIA_SCREENTIME_SETTINGS',
-                    `Updated Koinonia screen-time: enabled=${settings.enabled}, weekday=${settings.weekdayLimitMin}m, weekend=${settings.weekendLimitMin}m, boost=+${settings.specialBoostMin}m`
+                    `Updated Koinonia screen-time: enabled=${settings.enabled}, weekday=${settings.weekdayLimitMin}m, weekend=${settings.weekendLimitMin}m, boost=+${settings.specialBoostMin}m, squadChat=${settings.squadChatMode}/${settings.squadChatMinEvents}`
                 );
             }
 
@@ -3125,6 +3170,121 @@ function mountKoinoniaRoutes(app, deps = {}) {
         } catch (err) {
             console.error('[KOINONIA] PUT /settings/screentime failed:', err && err.message ? err.message : err);
             return res.status(500).json({ ok: false, error: 'Unable to update screen-time settings.' });
+        }
+    });
+
+    // -----------------------------------------------------------------------
+    // GET /api/koinonia/settings/policy (v233 Co-Op Squad Chat Policy)
+    // -----------------------------------------------------------------------
+    app.get('/api/koinonia/settings/policy', requireAuth, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const nowTs = getNowTs();
+            const settingsRow = await ensureScreenTimeSettingsRow(db, nowTs);
+            const settings = serializeScreenTimeSettingsRow(settingsRow);
+            const canManagePolicy = Boolean(canManageKoinoniaSettings(req.auth) || hasFeatureAdminPermission(req.auth));
+            return res.status(200).json({
+                ok: true,
+                policy: {
+                    squadChatMode: settings.squadChatMode,
+                    squadChatMinEvents: settings.squadChatMinEvents,
+                    updatedAt: settings.updatedAt
+                },
+                squadChatMode: settings.squadChatMode,
+                squadChatMinEvents: settings.squadChatMinEvents,
+                canManagePolicy
+            });
+        } catch (err) {
+            console.error('[KOINONIA] GET /settings/policy failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to load Koinonia policy settings.' });
+        }
+    });
+
+    // -----------------------------------------------------------------------
+    // PUT /api/koinonia/settings/policy (v233 Leader / Admin RBAC)
+    // -----------------------------------------------------------------------
+    app.put('/api/koinonia/settings/policy', requireAuth, idempotencyGuard, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const allowed = Boolean(canManageKoinoniaSettings(req.auth) || hasFeatureAdminPermission(req.auth));
+            if (!allowed) {
+                return res.status(403).json({
+                    ok: false,
+                    code: 'FORBIDDEN',
+                    error: 'Only authorized leaders and admins can update Co-Op Squad Chat policy.'
+                });
+            }
+
+            const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
+            const nowTs = getNowTs();
+            const currentRow = await ensureScreenTimeSettingsRow(db, nowTs);
+            const current = serializeScreenTimeSettingsRow(currentRow);
+
+            let nextSquadChatMode = current.squadChatMode;
+            const rawMode = body.squadChatMode !== undefined ? body.squadChatMode : body.squad_chat_mode;
+            if (rawMode !== undefined) {
+                const cleanMode = String(rawMode || '').trim().toLowerCase();
+                if (!SQUAD_CHAT_ALLOWED_MODES.has(cleanMode)) {
+                    return res.status(400).json({
+                        ok: false,
+                        error: 'squadChatMode must be one of "off", "adults_only", or "verified_all".'
+                    });
+                }
+                nextSquadChatMode = cleanMode;
+            }
+
+            let nextSquadChatMinEvents = current.squadChatMinEvents;
+            const rawMinEvents = body.squadChatMinEvents !== undefined ? body.squadChatMinEvents : body.squad_chat_min_events;
+            if (rawMinEvents !== undefined) {
+                const parsedMin = parseStrictIntInRange(rawMinEvents, SQUAD_CHAT_MIN_EVENTS_MIN, SQUAD_CHAT_MIN_EVENTS_MAX);
+                if (parsedMin === null) {
+                    return res.status(400).json({
+                        ok: false,
+                        error: `squadChatMinEvents must be an integer between ${SQUAD_CHAT_MIN_EVENTS_MIN} and ${SQUAD_CHAT_MIN_EVENTS_MAX}.`
+                    });
+                }
+                nextSquadChatMinEvents = parsedMin;
+            }
+
+            const updatedBy = parsePositiveInt(req.auth && (req.auth.userId || req.auth.youthId));
+            await dbRun(
+                db,
+                `UPDATE koinonia_screentime_settings
+                 SET squad_chat_mode = ?,
+                     squad_chat_min_events = ?,
+                     updated_by = ?,
+                     updated_at = ?
+                 WHERE id = 1`,
+                [nextSquadChatMode, nextSquadChatMinEvents, updatedBy, nowTs]
+            );
+            invalidateSquadChatPolicyCache(db);
+
+            const refreshedRow = await ensureScreenTimeSettingsRow(db, nowTs);
+            const refreshed = serializeScreenTimeSettingsRow(refreshedRow);
+
+            if (typeof logActivity === 'function') {
+                const actor = (req.auth && req.auth.username) || `user:${updatedBy || 0}`;
+                logActivity(
+                    actor,
+                    'KOINONIA_SQUAD_CHAT_POLICY',
+                    `Updated Co-Op Squad Chat policy: mode=${refreshed.squadChatMode}, minEvents=${refreshed.squadChatMinEvents}`
+                );
+            }
+
+            return res.status(200).json({
+                ok: true,
+                policy: {
+                    squadChatMode: refreshed.squadChatMode,
+                    squadChatMinEvents: refreshed.squadChatMinEvents,
+                    updatedAt: refreshed.updatedAt
+                },
+                squadChatMode: refreshed.squadChatMode,
+                squadChatMinEvents: refreshed.squadChatMinEvents,
+                canManagePolicy: true
+            });
+        } catch (err) {
+            console.error('[KOINONIA] PUT /settings/policy failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to update Co-Op Squad Chat policy.' });
         }
     });
 

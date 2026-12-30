@@ -13815,3 +13815,215 @@ body.eh-body-locked {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
+
+/* ==========================================================================
+   v233 — Two-Layer Co-Op Tactical Callouts, Squad Chat Drawer & Leader Policy
+   ========================================================================== */
+.k-callout-section {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    width: 100%;
+}
+.k-callout-section + .k-callout-section {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid rgba(255, 255, 255, 0.16);
+}
+.k-callout-label {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #FDE68A;
+}
+.k-callout-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.k-callout-chip {
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.92), rgba(234, 88, 12, 0.92)) !important;
+    color: #FFFBEB !important;
+    border: 1px solid rgba(254, 243, 199, 0.45) !important;
+    font-weight: 700;
+}
+.k-squad-chat-drawer {
+    position: fixed;
+    right: 12px;
+    bottom: 84px;
+    width: min(330px, calc(100vw - 24px));
+    max-height: min(320px, 48vh);
+    display: flex;
+    flex-direction: column;
+    background: rgba(15, 23, 42, 0.94);
+    color: #F8FAFC;
+    border: 1px solid rgba(251, 191, 36, 0.35);
+    border-radius: 16px;
+    box-shadow: 0 14px 36px rgba(2, 6, 23, 0.48);
+    backdrop-filter: blur(10px);
+    z-index: 13650;
+    overflow: hidden;
+    pointer-events: auto;
+}
+.k-squad-chat-drawer[hidden] {
+    display: none !important;
+}
+.k-squad-chat-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 12px;
+    background: rgba(30, 41, 59, 0.92);
+    border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+    font-size: 13px;
+}
+.k-squad-chat-head-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.k-squad-chat-mute-btn {
+    border: 1px solid rgba(251, 191, 36, 0.38);
+    background: rgba(15, 23, 42, 0.8);
+    color: #FEF3C7;
+    border-radius: 999px;
+    padding: 4px 9px;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.k-squad-chat-mute-btn.is-muted {
+    background: rgba(185, 28, 28, 0.85);
+    border-color: rgba(252, 165, 165, 0.65);
+}
+.k-squad-chat-close-btn {
+    border: none;
+    background: rgba(51, 65, 85, 0.8);
+    color: #F8FAFC;
+    width: 26px;
+    height: 26px;
+    border-radius: 999px;
+    font-size: 13px;
+    cursor: pointer;
+}
+.k-squad-chat-log {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 190px;
+    font-size: 12.5px;
+    line-height: 1.38;
+}
+.k-squad-chat-msg {
+    background: rgba(30, 41, 59, 0.72);
+    padding: 6px 9px;
+    border-radius: 10px;
+    word-break: break-word;
+}
+.k-squad-chat-msg strong {
+    color: #FCD34D;
+}
+.k-squad-chat-empty {
+    color: #94A3B8;
+    font-size: 12px;
+    text-align: center;
+    padding: 12px 6px;
+}
+.k-squad-chat-compose {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 10px;
+    border-top: 1px solid rgba(148, 163, 184, 0.22);
+    background: rgba(15, 23, 42, 0.96);
+}
+.k-squad-chat-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    background: rgba(30, 41, 59, 0.92);
+    color: #F8FAFC;
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    border-radius: 10px;
+    padding: 7px 10px;
+    font-size: 13px;
+}
+.k-squad-chat-send {
+    flex: 0 0 auto;
+    background: linear-gradient(135deg, #F59E0B, #EA580C);
+    color: #FFFBEB;
+    border: none;
+    border-radius: 10px;
+    padding: 7px 12px;
+    font-size: 12.5px;
+    font-weight: 800;
+    cursor: pointer;
+}
+.k-squad-chat-lock-card {
+    padding: 12px 14px;
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: #FEF3C7;
+}
+.k-squad-chat-lock-card p {
+    margin: 0 0 8px;
+}
+.k-squad-chat-lock-card p:last-child {
+    margin-bottom: 0;
+}
+.k-squad-chat-lock-hint {
+    color: #CBD5E1;
+    font-size: 12px;
+}
+.eh-squad-chat-policy-card {
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid rgba(217, 119, 6, 0.24);
+}
+.eh-squad-chat-policy-card__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 4px;
+}
+.eh-squad-chat-policy-card__badge {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: #FEF3C7;
+    color: #9A3412;
+    border: 1px solid #FDBA74;
+}
+.eh-squad-chat-presets {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.eh-squad-chat-presets__label {
+    font-size: 12px;
+    font-weight: 600;
+    color: #78716C;
+}
+.eh-squad-chat-preset-btn {
+    border: 1px solid #D6D3D1;
+    background: #FFFFFF;
+    color: #292524;
+    border-radius: 999px;
+    padding: 4px 10px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.eh-squad-chat-preset-btn.is-active {
+    background: #EA580C;
+    border-color: #C2410C;
+    color: #FFFFFF;
+}

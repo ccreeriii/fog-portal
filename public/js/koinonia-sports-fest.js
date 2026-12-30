@@ -17,9 +17,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=232';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=232';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=232';
+import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=233';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=233';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=233';
 
 const OVERLAY_ID = 'koinoniaSportsFestOverlay';
 
@@ -32,6 +32,16 @@ export const SPORTS_PRESET_CHEERS = Object.freeze([
     '👏',
     '🔥',
     '🙌'
+]);
+
+export const SPORTS_TACTICAL_CALLOUTS = Object.freeze([
+    'Mine!',
+    'Yours!',
+    'Lob it!',
+    'Watch the line!',
+    'Nice save!',
+    'Ready!',
+    'Rematch?'
 ]);
 
 export const SPORTS_FEST_CATALOG = Object.freeze([
@@ -2550,6 +2560,10 @@ const KoinoniaSportsFest = {
     mpState: {
         lobbyOpen: false,
         cheerTrayOpen: false,
+        squadChatOpen: false,
+        squadChatMuted: false,
+        squadChatEligibility: { eligible: false, mode: 'off', minEvents: 1, attendedCount: 0, remainingEvents: 1, reasonCode: 'SQUAD_CHAT_DISABLED' },
+        chatMessages: [],
         connected: false,
         reconnecting: false,
         pingMs: null,
@@ -2727,7 +2741,10 @@ const KoinoniaSportsFest = {
             this.mpState.reconnecting = false;
             this.mpState.room = null;
             this.mpState.pingMs = null;
+            this.mpState.squadChatOpen = false;
+            this.mpState.chatMessages = [];
             this.wsReconnectAttempt = 0;
+            this.renderSquadChatDrawer();
             this.updatePingMs(null);
             this.updateReconnectPill(false);
             if (this.engine && typeof this.engine.setLiveMultiplayerState === 'function') {
@@ -2848,6 +2865,10 @@ const KoinoniaSportsFest = {
             return;
         }
         if (type === 'error') {
+            if (msg.eligibility) {
+                this.mpState.squadChatEligibility = msg.eligibility;
+                if (this.mpState.squadChatOpen) this.renderSquadChatDrawer();
+            }
             this.mpState.statusNote = String(msg.error || 'Unable to complete room action.');
             this.updateLobbyDom();
             return;
@@ -2857,6 +2878,7 @@ const KoinoniaSportsFest = {
                 this.mpState.room = msg.room;
                 if (msg.selfActorKey) this.mpState.selfActorKey = msg.selfActorKey;
                 if (msg.selfTeam) this.mpState.selfTeam = msg.selfTeam;
+                if (msg.squadChatEligibility) this.mpState.squadChatEligibility = msg.squadChatEligibility;
                 this.mpState.statusNote = type === 'match_started' ? 'Match Live!' : `Room ${msg.room.code} ready`;
                 if (this.engine) {
                     this.engine.setLiveMultiplayerState({
@@ -2874,6 +2896,7 @@ const KoinoniaSportsFest = {
                     this.setLobbyOpen(false);
                 }
                 this.updateLobbyDom();
+                if (this.mpState.squadChatOpen) this.renderSquadChatDrawer();
             }
             return;
         }
@@ -2951,6 +2974,41 @@ const KoinoniaSportsFest = {
                 fb.textContent = `📣 ${cheerText}`;
                 fb.hidden = false;
             }
+            return;
+        }
+        if (type === 'tactical_callout') {
+            const calloutText = `${String(msg.displayName || 'Friend')}: ${String(msg.callout || '')}`;
+            const fb = this.overlayEl && this.overlayEl.querySelector('[data-ksf-feedback]');
+            if (fb) {
+                fb.textContent = `⚡ ${calloutText}`;
+                fb.hidden = false;
+            }
+            if (typeof triggerControlFeedback === 'function') triggerControlFeedback('interact');
+            return;
+        }
+        if (type === 'squad_chat') {
+            this.mpState.chatMessages.push({
+                id: msg.id || String(Date.now()),
+                actorKey: msg.actorKey || '',
+                displayName: msg.displayName || 'Friend',
+                color: msg.color || 'gold',
+                text: msg.text || '',
+                serverTs: msg.serverTs || Date.now()
+            });
+            if (this.mpState.chatMessages.length > 30) {
+                this.mpState.chatMessages.splice(0, this.mpState.chatMessages.length - 30);
+            }
+            if (!this.mpState.squadChatMuted) {
+                if (this.mpState.squadChatOpen) {
+                    this.renderSquadChatDrawer();
+                } else {
+                    const fb = this.overlayEl && this.overlayEl.querySelector('[data-ksf-feedback]');
+                    if (fb) {
+                        fb.textContent = `💬 ${String(msg.displayName || 'Friend')}: ${String(msg.text || '')}`;
+                        fb.hidden = false;
+                    }
+                }
+            }
         }
     },
 
@@ -2966,6 +3024,86 @@ const KoinoniaSportsFest = {
                 fb.hidden = false;
             }
         }
+    },
+
+    sendTacticalCallout(callout) {
+        if (!SPORTS_TACTICAL_CALLOUTS.includes(callout)) return;
+        this.setCheerTrayOpen(false);
+        if (this.mpState.connected && this.mpState.room) {
+            this.sendWs({ type: 'tactical_callout', callout });
+        } else {
+            const fb = this.overlayEl && this.overlayEl.querySelector('[data-ksf-feedback]');
+            if (fb) {
+                fb.textContent = `⚡ ${callout}`;
+                fb.hidden = false;
+            }
+        }
+    },
+
+    sendSquadChat(rawText) {
+        if (!this.mpState.room || !this.mpState.squadChatEligibility || !this.mpState.squadChatEligibility.eligible) return false;
+        const clean = String(rawText == null ? '' : rawText).replace(/[\x00-\x1F\x7F]/g, ' ').replace(/\s+/g, ' ').trim();
+        if (!clean || clean.length > 100) return false;
+        return this.sendWs({ type: 'squad_chat', text: clean });
+    },
+
+    renderSquadChatDrawer() {
+        if (!this.overlayEl) return;
+        const drawer = this.overlayEl.querySelector('[data-ksf-squad-chat-drawer="1"]');
+        if (!drawer) return;
+        if (!this.mpState.squadChatOpen || !this.mpState.room) {
+            drawer.hidden = true;
+            drawer.innerHTML = '';
+            return;
+        }
+        const elig = this.mpState.squadChatEligibility || { eligible: false, mode: 'off', minEvents: 1, attendedCount: 0, remainingEvents: 1, reasonCode: 'SQUAD_CHAT_DISABLED' };
+        let bodyHtml = '';
+        if (elig.eligible) {
+            const listHtml = this.mpState.squadChatMuted
+                ? '<div class="k-squad-chat-empty">🔇 Room chat is muted for this session. Tap Unmute to view messages.</div>'
+                : (this.mpState.chatMessages.length > 0
+                    ? this.mpState.chatMessages.map((m) => `<div class="k-squad-chat-msg"><strong>${escapeHtml(m.displayName || 'Friend')}:</strong> <span>${escapeHtml(m.text || '')}</span></div>`).join('')
+                    : '<div class="k-squad-chat-empty">Ephemeral room chat — messages vanish when the room closes.</div>');
+            bodyHtml = `
+                <div class="k-squad-chat-log" data-ksf-squad-chat-log="1">${listHtml}</div>
+                <div class="k-squad-chat-compose">
+                    <input type="text" class="k-squad-chat-input" data-ksf-squad-chat-input="1" maxlength="100" placeholder="Message squad (max 100 chars)..." autocomplete="off" aria-label="Squad Chat Message">
+                    <button type="button" class="k-squad-chat-send" data-ksf-squad-chat-send="1">Send</button>
+                </div>
+            `;
+        } else if (elig.reasonCode === 'FACE_TO_FACE_REQUIRED') {
+            bodyHtml = `
+                <div class="k-squad-chat-lock-card">
+                    <p>🔒 Squad Chat unlocks after attending <strong>${Number(elig.minEvents) || 1}</strong> face-to-face FOG gathering(s)! Progress: <strong>${Number(elig.attendedCount) || 0} / ${Number(elig.minEvents) || 1}</strong> — Join our next gathering in person to unlock!</p>
+                    <p class="k-squad-chat-lock-hint">Meanwhile, tap <strong>⚡ Tactical Callouts</strong> (📣) for instant 1-tap play calls!</p>
+                </div>
+            `;
+        } else {
+            const lockCopy = elig.reasonCode === 'SQUAD_CHAT_ADULTS_ONLY'
+                ? '🔒 Squad Chat is currently set to 18+ verified members.'
+                : (elig.reasonCode === 'GUEST_CHAT_LOCKED'
+                    ? '🔒 Sign in with a verified FOG member account to unlock Squad Chat.'
+                    : '🔒 Squad Chat is currently turned off by ministry leaders.');
+            bodyHtml = `
+                <div class="k-squad-chat-lock-card">
+                    <p>${escapeHtml(lockCopy)}</p>
+                    <p class="k-squad-chat-lock-hint">Use <strong>⚡ Tactical Callouts</strong> (📣) for instant zero-lag court calls!</p>
+                </div>
+            `;
+        }
+        drawer.innerHTML = `
+            <div class="k-squad-chat-head">
+                <strong>💬 Squad Chat</strong>
+                <div class="k-squad-chat-head-actions">
+                    ${elig.eligible ? `<button type="button" class="k-squad-chat-mute-btn${this.mpState.squadChatMuted ? ' is-muted' : ''}" data-ksf-squad-chat-mute="1">${this.mpState.squadChatMuted ? '🔊 Unmute' : '🔇 Mute Room Chat'}</button>` : ''}
+                    <button type="button" class="k-squad-chat-close-btn" data-ksf-squad-chat-close="1" aria-label="Close Squad Chat">✕</button>
+                </div>
+            </div>
+            ${bodyHtml}
+        `;
+        drawer.hidden = false;
+        const logEl = drawer.querySelector('[data-ksf-squad-chat-log="1"]');
+        if (logEl) logEl.scrollTop = logEl.scrollHeight;
     },
 
     updateLobbyDom() {
@@ -3008,6 +3146,7 @@ const KoinoniaSportsFest = {
                 ${this.mpState.statusNote ? `<div class="kst-note">${escapeHtml(this.mpState.statusNote)}</div>` : ''}
                 <div class="kst-actions">
                     <button type="button" class="kst-btn kst-btn--secondary" data-ksf-mp-ready="1">✅ Toggle Ready</button>
+                    <button type="button" class="kst-btn kst-btn--secondary" data-ksf-squad-chat-toggle="1">💬 Squad</button>
                     ${isHost ? `<button type="button" class="kst-btn kst-btn--primary" data-ksf-mp-start="1">▶ Start Match</button>` : ''}
                     <button type="button" class="kst-btn kst-btn--ghost" data-ksf-mp-leave="1">Leave Room</button>
                 </div>
@@ -3256,11 +3395,46 @@ const KoinoniaSportsFest = {
             }
             if (target.closest('[data-ksf-toggle-cheers]')) {
                 this.setCheerTrayOpen(!this.mpState.cheerTrayOpen);
+                if (this.mpState.cheerTrayOpen && this.mpState.squadChatOpen) {
+                    this.mpState.squadChatOpen = false;
+                    this.renderSquadChatDrawer();
+                }
+                return;
+            }
+            const calloutBtn = target.closest('[data-ksf-callout]');
+            if (calloutBtn) {
+                this.sendTacticalCallout(calloutBtn.getAttribute('data-ksf-callout') || '');
                 return;
             }
             const cheerBtn = target.closest('[data-ksf-cheer]');
             if (cheerBtn) {
                 this.sendPresetCheer(cheerBtn.getAttribute('data-ksf-cheer') || '');
+                return;
+            }
+            if (target.closest('[data-ksf-squad-chat-toggle]')) {
+                this.mpState.squadChatOpen = !this.mpState.squadChatOpen;
+                if (this.mpState.squadChatOpen && this.mpState.cheerTrayOpen) {
+                    this.setCheerTrayOpen(false);
+                }
+                this.renderSquadChatDrawer();
+                return;
+            }
+            if (target.closest('[data-ksf-squad-chat-close]')) {
+                this.mpState.squadChatOpen = false;
+                this.renderSquadChatDrawer();
+                return;
+            }
+            if (target.closest('[data-ksf-squad-chat-mute]')) {
+                this.mpState.squadChatMuted = !this.mpState.squadChatMuted;
+                this.renderSquadChatDrawer();
+                return;
+            }
+            if (target.closest('[data-ksf-squad-chat-send]')) {
+                const inp = this.overlayEl && this.overlayEl.querySelector('[data-ksf-squad-chat-input="1"]');
+                if (inp) {
+                    const sent = this.sendSquadChat(inp.value);
+                    if (sent) inp.value = '';
+                }
                 return;
             }
             if (target.closest('[data-ksf-zoom-out]')) {
@@ -3872,7 +4046,17 @@ const KoinoniaSportsFest = {
         const supportsMp = Boolean(meta.supportsMultiplayer);
         const showPingBadge = Boolean(this.opts && this.opts.showPingBadge);
         const cheerTrayHtml = supportsMp
-            ? `<div class="ksf-cheer-tray" data-ksf-cheer-tray="1" hidden>${SPORTS_PRESET_CHEERS.map((c) => `<button type="button" class="ksf-cheer-chip" data-ksf-cheer="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join('')}</div>`
+            ? `<div class="ksf-cheer-tray" data-ksf-cheer-tray="1" hidden>
+                <div class="k-callout-section">
+                    <div class="k-callout-label">⚡ Tactical Callouts</div>
+                    <div class="k-callout-row">${SPORTS_TACTICAL_CALLOUTS.map((co) => `<button type="button" class="ksf-cheer-chip k-callout-chip" data-ksf-callout="${escapeHtml(co)}">${escapeHtml(co)}</button>`).join('')}</div>
+                </div>
+                <div class="k-callout-section">
+                    <div class="k-callout-label">📣 Preset Cheers</div>
+                    <div class="k-callout-row">${SPORTS_PRESET_CHEERS.map((c) => `<button type="button" class="ksf-cheer-chip" data-ksf-cheer="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join('')}</div>
+                </div>
+            </div>
+            <div class="k-squad-chat-drawer" data-ksf-squad-chat-drawer="1" hidden></div>`
             : '';
 
         const guide = this.getSportGuide(meta.slug);
@@ -3889,7 +4073,8 @@ const KoinoniaSportsFest = {
                             ${showPingBadge ? `<span class="ksf-ping-chip ksf-ping-chip--good" data-ksf-ping-chip="1" hidden>-- ms</span>` : ''}
                             <span class="kbb-pill kbb-pill--timer" data-ksf-score="1">0 pts</span>
                             ${supportsMp ? `<button type="button" class="kbb-hud-btn" data-ksf-open-mp="1" aria-label="Live Multiplayer Lobby" title="Live Multiplayer">🌐</button>` : ''}
-                            ${supportsMp ? `<button type="button" class="kbb-hud-btn" data-ksf-toggle-cheers="1" aria-label="Preset Sports Cheers" title="Preset Cheers">📣</button>` : ''}
+                            ${supportsMp ? `<button type="button" class="kbb-hud-btn" data-ksf-toggle-cheers="1" aria-label="Tactical Callouts and Preset Cheers" title="Callouts &amp; Cheers">📣</button>` : ''}
+                            ${supportsMp ? `<button type="button" class="kbb-hud-btn" data-ksf-squad-chat-toggle="1" aria-label="Squad Chat" title="Squad Chat">💬</button>` : ''}
                             <button type="button" class="kbb-hud-btn" data-ksf-open-guide="1" aria-label="Goal &amp; How to Play" title="Goal &amp; How to Play">❓</button>
                             <button type="button" class="kbb-hud-btn" data-ksf-close="1" aria-label="Exit Sport">✕</button>
                         </div>
@@ -3956,6 +4141,7 @@ const exportedApi = {
     isOpen: () => KoinoniaSportsFest.isOpen(),
     SPORTS_FEST_CATALOG,
     SPORTS_PRESET_CHEERS,
+    SPORTS_TACTICAL_CALLOUTS,
     createSportsFestEngine,
     formatSportTimeMs
 };

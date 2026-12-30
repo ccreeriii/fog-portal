@@ -29,9 +29,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=232';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=232';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading, getManilaTimeOfDayPalette, createLiveRoomSync } from './koinonia-main-map-rig.js?v=232';
+import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=233';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=233';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading, getManilaTimeOfDayPalette, createLiveRoomSync } from './koinonia-main-map-rig.js?v=233';
 import {
     createProceduralPBRTextureSet,
     applyHighContrastCitadelLighting,
@@ -63,7 +63,7 @@ import {
     createFriendlyIslandDogs,
     createStorybookSurfaceMaps,
     applyStorybookIslandAtmosphereAndTrim
-} from './koinonia-visual-pbr.js?v=232';
+} from './koinonia-visual-pbr.js?v=233';
 
 function _getPbrApi() {
     const winPbr = (typeof window !== 'undefined' && window.KoinoniaVisualPBR) ? window.KoinoniaVisualPBR : null;
@@ -114,6 +114,17 @@ const DAWNBREAK_COOP_PRESET_CHEERS = Object.freeze([
     '💛'
 ]);
 const DAWNBREAK_COOP_PRESET_CHEER_SET = Object.freeze(new Set(DAWNBREAK_COOP_PRESET_CHEERS));
+const DAWNBREAK_TACTICAL_CALLOUTS = Object.freeze([
+    'Step on your pad!',
+    'Wait for me!',
+    'Grab your color ring!',
+    'On my way!',
+    'Ready!',
+    "Let's pick #1!",
+    'Hold on!',
+    'Nice teamwork!'
+]);
+const DAWNBREAK_TACTICAL_CALLOUT_SET = Object.freeze(new Set(DAWNBREAK_TACTICAL_CALLOUTS));
 const DAWNBREAK_COOP_SLOT_COLORS = Object.freeze({
     gold: Object.freeze({ hex: 0xF59E0B, css: '#F59E0B', label: 'Gold' }),
     coral: Object.freeze({ hex: 0xFB7185, css: '#FB7185', label: 'Coral' }),
@@ -2056,6 +2067,10 @@ export class DawnbreakMissionEngine {
             lastPingSentAt: 0,
             pingMs: null,
             cheerTrayOpen: false,
+            squadChatOpen: false,
+            squadChatMuted: false,
+            squadChatEligibility: { eligible: false, mode: 'off', minEvents: 1, attendedCount: 0, remainingEvents: 1, reasonCode: 'SQUAD_CHAT_DISABLED' },
+            chatMessages: [],
             posBroadcastAt: 0,
             tetherBroadcastAt: 0,
             lastOnPlate: false,
@@ -8558,6 +8573,9 @@ export class DawnbreakMissionEngine {
             </button>`;
         }).join('');
 
+        const tacticalButtonsHtml = DAWNBREAK_TACTICAL_CALLOUTS.map((co) =>
+            `<button type="button" class="kdb-cheer-chip k-callout-chip" data-kdb-send-callout="${escapeHtml(co)}">${escapeHtml(co)}</button>`
+        ).join('');
         const cheerButtonsHtml = DAWNBREAK_COOP_PRESET_CHEERS.map((ch) =>
             `<button type="button" class="kdb-cheer-chip" data-kdb-send-cheer="${escapeHtml(ch)}">${escapeHtml(ch)}</button>`
         ).join('');
@@ -8593,7 +8611,8 @@ export class DawnbreakMissionEngine {
                     </div>
                 </div>
                 <div class="kdb-hud-actions" data-no-orbit="1">
-                    <button type="button" class="kdb-icon-btn" data-kdb-cheer-toggle="1" aria-label="Preset Cheers" title="Preset Cheers" hidden>📣</button>
+                    <button type="button" class="kdb-icon-btn" data-kdb-cheer-toggle="1" aria-label="Tactical Callouts and Preset Cheers" title="Callouts &amp; Cheers" hidden>📣</button>
+                    <button type="button" class="kdb-icon-btn kdb-squad-chat-btn" data-kdb-squad-chat-toggle="1" aria-label="Squad Chat" title="Squad Chat" hidden>💬</button>
                     <button type="button" class="kdb-icon-btn" data-kdb-zoom="-0.15" aria-label="Zoom In">＋</button>
                     <button type="button" class="kdb-icon-btn" data-kdb-zoom="0.15" aria-label="Zoom Out">−</button>
                     <button type="button" class="kdb-icon-btn" data-kdb-zoom-reset="1" aria-label="Reset Camera">🔭</button>
@@ -8603,7 +8622,17 @@ export class DawnbreakMissionEngine {
                 </div>
             </div>
             <div class="kdb-reconnect-pill" data-kdb-reconnect-pill="1" role="status" aria-live="polite" hidden>🔄 Reconnecting...</div>
-            <div class="kdb-cheer-tray" data-kdb-cheer-tray="1" data-no-orbit="1" hidden>${cheerButtonsHtml}</div>
+            <div class="kdb-cheer-tray" data-kdb-cheer-tray="1" data-no-orbit="1" hidden>
+                <div class="k-callout-section">
+                    <div class="k-callout-label">⚡ Tactical Callouts</div>
+                    <div class="k-callout-row">${tacticalButtonsHtml}</div>
+                </div>
+                <div class="k-callout-section">
+                    <div class="k-callout-label">📣 Preset Cheers</div>
+                    <div class="k-callout-row">${cheerButtonsHtml}</div>
+                </div>
+            </div>
+            <div class="k-squad-chat-drawer" data-kdb-squad-chat-drawer="1" data-no-orbit="1" hidden></div>
             <div class="kdb-minimap-wrap" data-kdb-minimap-wrap="1" data-no-orbit="1" hidden>
                 <canvas class="kdb-minimap-canvas" data-kdb-minimap-canvas="1" width="144" height="144" aria-label="Mini-Map Radar"></canvas>
             </div>
@@ -8882,6 +8911,9 @@ export class DawnbreakMissionEngine {
                 this.coopState.roomCode = null;
                 this.coopState.status = 'idle';
                 this.coopState.roomPlayers = [];
+                this.coopState.chatMessages = [];
+                this.coopState.squadChatOpen = false;
+                this._renderSquadChatDrawer();
                 this._renderLobbyPanel();
                 return;
             }
@@ -8901,6 +8933,19 @@ export class DawnbreakMissionEngine {
                 this.coopState.cheerTrayOpen = !this.coopState.cheerTrayOpen;
                 const tray = this.overlayEl.querySelector('[data-kdb-cheer-tray="1"]');
                 if (tray) tray.hidden = !this.coopState.cheerTrayOpen;
+                if (this.coopState.cheerTrayOpen && this.coopState.squadChatOpen) {
+                    this.coopState.squadChatOpen = false;
+                    this._renderSquadChatDrawer();
+                }
+                return;
+            }
+            const calloutBtn = target.closest('[data-kdb-send-callout]');
+            if (calloutBtn) {
+                const co = calloutBtn.getAttribute('data-kdb-send-callout');
+                this.sendTacticalCallout(co);
+                this.coopState.cheerTrayOpen = false;
+                const tray = this.overlayEl.querySelector('[data-kdb-cheer-tray="1"]');
+                if (tray) tray.hidden = true;
                 return;
             }
             const cheerBtn = target.closest('[data-kdb-send-cheer]');
@@ -8910,6 +8955,35 @@ export class DawnbreakMissionEngine {
                 this.coopState.cheerTrayOpen = false;
                 const tray = this.overlayEl.querySelector('[data-kdb-cheer-tray="1"]');
                 if (tray) tray.hidden = true;
+                return;
+            }
+            if (target.closest('[data-kdb-squad-chat-toggle]')) {
+                this.coopState.squadChatOpen = !this.coopState.squadChatOpen;
+                if (this.coopState.squadChatOpen && this.coopState.cheerTrayOpen) {
+                    this.coopState.cheerTrayOpen = false;
+                    const tray = this.overlayEl.querySelector('[data-kdb-cheer-tray="1"]');
+                    if (tray) tray.hidden = true;
+                }
+                this._renderSquadChatDrawer();
+                return;
+            }
+            if (target.closest('[data-kdb-squad-chat-close]')) {
+                this.coopState.squadChatOpen = false;
+                this._renderSquadChatDrawer();
+                return;
+            }
+            if (target.closest('[data-kdb-squad-chat-mute]')) {
+                this.coopState.squadChatMuted = !this.coopState.squadChatMuted;
+                this._renderSquadChatDrawer();
+                this.showToast(this.coopState.squadChatMuted ? '🔇 Room chat muted for this session.' : '🔊 Room chat unmuted.', 1.8);
+                return;
+            }
+            if (target.closest('[data-kdb-squad-chat-send]')) {
+                const inp = this.overlayEl.querySelector('[data-kdb-squad-chat-input="1"]');
+                if (inp) {
+                    const sent = this.sendSquadChat(inp.value);
+                    if (sent) inp.value = '';
+                }
                 return;
             }
             if (target.closest('[data-kdb-guide]')) {
@@ -9175,6 +9249,11 @@ export class DawnbreakMissionEngine {
             if (lobby) { lobby.hidden = true; lobby.innerHTML = ''; }
             const cheerToggle = this.overlayEl.querySelector('[data-kdb-cheer-toggle="1"]');
             if (cheerToggle) cheerToggle.hidden = true;
+            const chatToggle = this.overlayEl.querySelector('[data-kdb-squad-chat-toggle="1"]');
+            if (chatToggle) chatToggle.hidden = true;
+            this.coopState.squadChatOpen = false;
+            this.coopState.chatMessages = [];
+            this._renderSquadChatDrawer();
             const coopHud = this.overlayEl.querySelector('[data-kdb-coop-hud="1"]');
             if (coopHud) coopHud.hidden = true;
             const scoreStrip = this.overlayEl.querySelector('[data-kdb-coop-score-strip="1"]');
@@ -9222,6 +9301,8 @@ export class DawnbreakMissionEngine {
             if (lobby) { lobby.hidden = true; lobby.innerHTML = ''; }
             const cheerToggle = this.overlayEl.querySelector('[data-kdb-cheer-toggle="1"]');
             if (cheerToggle) cheerToggle.hidden = false;
+            const chatToggle = this.overlayEl.querySelector('[data-kdb-squad-chat-toggle="1"]');
+            if (chatToggle) chatToggle.hidden = false;
         }
 
         this._spawnCoopObstacles();
@@ -9248,6 +9329,83 @@ export class DawnbreakMissionEngine {
         this._sendCoopWs({ type: 'preset_cheer', cheer: clean });
         this.showToast(`📣 ${this.displayName}: ${clean}`, 2.0);
         return true;
+    }
+
+    sendTacticalCallout(callout) {
+        const clean = typeof callout === 'string' ? callout.trim() : '';
+        if (!DAWNBREAK_TACTICAL_CALLOUT_SET.has(clean)) return false;
+        this._sendCoopWs({ type: 'tactical_callout', callout: clean });
+        this.showToast(`⚡ ${this.displayName}: ${clean}`, 2.2);
+        return true;
+    }
+
+    sendSquadChat(rawText) {
+        const cs = this.coopState;
+        if (!cs || !cs.squadChatEligibility || !cs.squadChatEligibility.eligible) return false;
+        const clean = String(rawText == null ? '' : rawText).replace(/[\x00-\x1F\x7F]/g, ' ').replace(/\s+/g, ' ').trim();
+        if (!clean || clean.length > 100) return false;
+        return this._sendCoopWs({ type: 'squad_chat', text: clean });
+    }
+
+    _renderSquadChatDrawer() {
+        if (!this.overlayEl) return;
+        const drawer = this.overlayEl.querySelector('[data-kdb-squad-chat-drawer="1"]');
+        if (!drawer) return;
+        const cs = this.coopState;
+        if (!cs.squadChatOpen || !cs.roomCode) {
+            drawer.hidden = true;
+            drawer.innerHTML = '';
+            return;
+        }
+        const elig = cs.squadChatEligibility || { eligible: false, mode: 'off', minEvents: 1, attendedCount: 0, remainingEvents: 1, reasonCode: 'SQUAD_CHAT_DISABLED' };
+        let bodyHtml = '';
+        if (elig.eligible) {
+            const listHtml = cs.squadChatMuted
+                ? '<div class="k-squad-chat-empty">🔇 Room chat is muted for this session. Tap Unmute to view messages.</div>'
+                : (cs.chatMessages.length > 0
+                    ? cs.chatMessages.map((m) => `<div class="k-squad-chat-msg"><strong>${escapeHtml(m.displayName || 'Crew')}:</strong> <span>${escapeHtml(m.text || '')}</span></div>`).join('')
+                    : '<div class="k-squad-chat-empty">Ephemeral room chat — messages vanish when the room closes.</div>');
+            bodyHtml = `
+                <div class="k-squad-chat-log" data-kdb-squad-chat-log="1">${listHtml}</div>
+                <div class="k-squad-chat-compose">
+                    <input type="text" class="k-squad-chat-input" data-kdb-squad-chat-input="1" maxlength="100" placeholder="Message squad (max 100 chars)..." autocomplete="off" aria-label="Squad Chat Message">
+                    <button type="button" class="k-squad-chat-send" data-kdb-squad-chat-send="1">Send</button>
+                </div>
+            `;
+        } else if (elig.reasonCode === 'FACE_TO_FACE_REQUIRED') {
+            bodyHtml = `
+                <div class="k-squad-chat-lock-card">
+                    <p>🔒 Squad Chat unlocks after attending <strong>${Number(elig.minEvents) || 1}</strong> face-to-face FOG gathering(s)! Progress: <strong>${Number(elig.attendedCount) || 0} / ${Number(elig.minEvents) || 1}</strong> — Join our next gathering in person to unlock!</p>
+                    <p class="k-squad-chat-lock-hint">Meanwhile, tap <strong>⚡ Tactical Callouts</strong> (📣) for instant 1-tap teamwork!</p>
+                </div>
+            `;
+        } else {
+            const lockCopy = elig.reasonCode === 'SQUAD_CHAT_ADULTS_ONLY'
+                ? '🔒 Squad Chat is currently set to 18+ verified members.'
+                : (elig.reasonCode === 'GUEST_CHAT_LOCKED'
+                    ? '🔒 Sign in with a verified FOG member account to unlock Squad Chat.'
+                    : '🔒 Squad Chat is currently turned off by ministry leaders.');
+            bodyHtml = `
+                <div class="k-squad-chat-lock-card">
+                    <p>${escapeHtml(lockCopy)}</p>
+                    <p class="k-squad-chat-lock-hint">Use <strong>⚡ Tactical Callouts</strong> (📣) for instant zero-lag squad coordination!</p>
+                </div>
+            `;
+        }
+
+        drawer.innerHTML = `
+            <div class="k-squad-chat-head">
+                <strong>💬 Squad Chat</strong>
+                <div class="k-squad-chat-head-actions">
+                    ${elig.eligible ? `<button type="button" class="k-squad-chat-mute-btn${cs.squadChatMuted ? ' is-muted' : ''}" data-kdb-squad-chat-mute="1">${cs.squadChatMuted ? '🔊 Unmute' : '🔇 Mute Room Chat'}</button>` : ''}
+                    <button type="button" class="k-squad-chat-close-btn" data-kdb-squad-chat-close="1" aria-label="Close Squad Chat">✕</button>
+                </div>
+            </div>
+            ${bodyHtml}
+        `;
+        drawer.hidden = false;
+        const logEl = drawer.querySelector('[data-kdb-squad-chat-log="1"]');
+        if (logEl) logEl.scrollTop = logEl.scrollHeight;
     }
 
     upsertRemoteTeammate(peer) {
@@ -9879,6 +10037,7 @@ export class DawnbreakMissionEngine {
                     <div class="kdb-lobby-roster">${rosterHtml}</div>
                     <div class="kdb-lobby-actions">
                         <button type="button" class="kdb-btn-secondary" data-kdb-toggle-ready="1">✅ Ready Up</button>
+                        <button type="button" class="kdb-btn-chip" data-kdb-squad-chat-toggle="1">💬 Squad</button>
                         ${cs.isHost ? '<button type="button" class="kdb-btn-primary" data-kdb-start-coop="1">▶ Start Squad Run</button>' : '<span class="kdb-lobby-wait">Waiting for host to start...</span>'}
                     </div>
                     <button type="button" class="kdb-btn-ghost" data-kdb-exit="1">← Back to Dawnbreak Map</button>
@@ -10003,6 +10162,7 @@ export class DawnbreakMissionEngine {
         const t = msg.type;
         if (t === 'welcome') {
             cs.selfActorKey = msg.actorKey || cs.selfActorKey;
+            if (msg.squadChatEligibility) cs.squadChatEligibility = msg.squadChatEligibility;
             return;
         }
         if (t === 'pong') {
@@ -10011,6 +10171,10 @@ export class DawnbreakMissionEngine {
             return;
         }
         if (t === 'error') {
+            if (msg.eligibility) {
+                cs.squadChatEligibility = msg.eligibility;
+                if (cs.squadChatOpen) this._renderSquadChatDrawer();
+            }
             this.showToast(`⚠️ ${msg.error || msg.code || 'Squad notice'}`, 2.4);
             return;
         }
@@ -10024,6 +10188,7 @@ export class DawnbreakMissionEngine {
             if (msg.selfActorKey) cs.selfActorKey = msg.selfActorKey;
             if (msg.selfColor) cs.selfColor = msg.selfColor;
             if (msg.selfTeam) cs.selfTeam = msg.selfTeam;
+            if (msg.squadChatEligibility) cs.squadChatEligibility = msg.squadChatEligibility;
             cs.isHost = room.hostActorKey === cs.selfActorKey;
             if (room.scores) cs.scores = { ...cs.scores, ...room.scores };
 
@@ -10040,6 +10205,7 @@ export class DawnbreakMissionEngine {
                 }
             }
             if (this.lobbyOpen) this._renderLobbyPanel();
+            if (cs.squadChatOpen) this._renderSquadChatDrawer();
             this._refreshCoopHudDom();
             return;
         }
@@ -10127,6 +10293,32 @@ export class DawnbreakMissionEngine {
         if (t === 'preset_cheer') {
             if (msg.actorKey !== cs.selfActorKey && msg.cheer) {
                 this.showToast(`📣 ${msg.displayName || 'Crew'}: ${msg.cheer}`, 2.2);
+            }
+            return;
+        }
+        if (t === 'tactical_callout') {
+            if (msg.actorKey !== cs.selfActorKey && msg.callout) {
+                this.showToast(`⚡ ${msg.displayName || 'Crew'}: ${msg.callout}`, 2.4);
+                if (typeof triggerControlFeedback === 'function') triggerControlFeedback('interact');
+            }
+            return;
+        }
+        if (t === 'squad_chat') {
+            cs.chatMessages.push({
+                id: msg.id || String(Date.now()),
+                actorKey: msg.actorKey || '',
+                displayName: msg.displayName || 'Crew',
+                color: msg.color || 'gold',
+                text: msg.text || '',
+                serverTs: msg.serverTs || Date.now()
+            });
+            if (cs.chatMessages.length > 30) cs.chatMessages.splice(0, cs.chatMessages.length - 30);
+            if (!cs.squadChatMuted) {
+                if (cs.squadChatOpen) {
+                    this._renderSquadChatDrawer();
+                } else if (msg.actorKey !== cs.selfActorKey) {
+                    this.showToast(`💬 ${msg.displayName || 'Crew'}: ${msg.text || ''}`, 2.4);
+                }
             }
         }
     }
@@ -10218,6 +10410,8 @@ export class DawnbreakMissionEngine {
         cs.connected = false;
         cs.reconnecting = false;
         cs.active = false;
+        cs.chatMessages = [];
+        cs.squadChatOpen = false;
         for (const ak of Array.from(cs.remotePeers.keys())) {
             this.removeRemoteTeammate(ak);
         }
@@ -10429,6 +10623,7 @@ export const KoinoniaDawnbreak3D = {
     DawnbreakMissionEngine,
     DAWNBREAK_COOP_WS_PATH,
     DAWNBREAK_COOP_PRESET_CHEERS,
+    DAWNBREAK_TACTICAL_CALLOUTS,
     DAWNBREAK_COOP_SLOT_COLORS,
     DAWNBREAK_TETHER_MAX_SPREAD,
     BIOME_META,
