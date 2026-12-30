@@ -2511,6 +2511,109 @@ body.eh-body-locked {
     padding-bottom: 8px;
 }
 
+/* v227 — Leader Controls: TorchLabs 3D Assets Inspector Tab */
+.eh-assets3d-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: #FAF8F5;
+    border: 1px solid #EAE3DA;
+}
+.eh-assets3d-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 0.78rem;
+    color: #1C1917;
+}
+.eh-assets3d-budgets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+.eh-assets3d-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: #FFFBEB;
+    border: 1px solid #FDE68A;
+    color: #92400E;
+    font-size: 0.71rem;
+    font-weight: 700;
+}
+.eh-assets3d-cli {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 9px;
+    border-radius: 9px;
+    background: #1C1917;
+    color: #FEF3C7;
+    font-size: 0.71rem;
+    overflow-x: auto;
+}
+.eh-assets3d-cli code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    white-space: nowrap;
+}
+.eh-assets3d-section-title {
+    font-size: 0.75rem;
+    font-weight: 800;
+    color: #44403C;
+    margin-top: 2px;
+}
+.eh-assets3d-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+.eh-assets3d-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 9px;
+    border-radius: 9px;
+    background: #FFFFFF;
+    border: 1px solid #EAE3DA;
+}
+.eh-assets3d-row__meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+.eh-assets3d-row__meta strong {
+    font-size: 0.76rem;
+    color: #1C1917;
+}
+.eh-assets3d-row__meta small {
+    font-size: 0.7rem;
+    color: #78716C;
+}
+.eh-assets3d-pill {
+    flex-shrink: 0;
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-size: 0.69rem;
+    font-weight: 700;
+    background: #F5F5F4;
+    color: #57534E;
+}
+.eh-assets3d-pill--active {
+    background: #DCFCE7;
+    color: #166534;
+}
+.eh-assets3d-pill--fail {
+    background: #FEE2E2;
+    color: #991B1B;
+}
+
 /* ==========================================================================
    v167 — Open-Map District Quick-Jump Bar, Landmark Inspector (#ehPlaceModal)
    & Leader Island Places Controls (Warm Minimalist Tokens)

@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "release": "v227",
+  "budgets": {
+    "maxFileBytes": 358400,
+    "maxTriangles": 8000,
+    "maxMaterials": 6,
+    "maxTextureDimension": 512,
+    "maxMeshes": 32,
+    "maxNodes": 64,
+    "allowedExtensions": [".glb"],
+    "allowExternalUris": false
+  },
+  "slots": [
+    {
+      "slug": "harbor_chapel",
+      "label": "Harbor Chapel",
+      "districtSlug": "ministry_harbor",
+      "targetScale": 1.0,
+      "maxTriangles": 8000,
+      "enabled": false,
+      "file": null
+    },
+    {
+      "slug": "coastal_lighthouse",
+      "label": "Coastal Lighthouse",
+      "districtSlug": "outreach_lighthouse",
+      "targetScale": 1.0,
+      "maxTriangles": 8000,
+      "enabled": false,
+      "file": null
+    },
+    {
+      "slug": "nipa_cottage",
+      "label": "Nipa Cottage",
+      "districtSlug": "youth_hangout_cove",
+      "targetScale": 1.0,
+      "maxTriangles": 6000,
+      "enabled": false,
+      "file": null
+    },
+    {
+      "slug": "sports_pavilion",
+      "label": "Sports Pavilion",
+      "districtSlug": "sports-fest-grounds",
+      "targetScale": 1.0,
+      "maxTriangles": 8000,
+      "enabled": false,
+      "file": null
+    },
+    {
+      "slug": "campfire_hearth",
+      "label": "Campfire Hearth",
+      "districtSlug": "home_sanctuary",
+      "targetScale": 1.0,
+      "maxTriangles": 6000,
+      "enabled": false,
+      "file": null
+    },
+    {
+      "slug": "harbor_sailboat",
+      "label": "Harbor Sailboat",
+      "districtSlug": "alpha_youth_pier",
+      "targetScale": 1.0,
+      "maxTriangles": 5000,
+      "enabled": false,
+      "file": null
+    },
+    {
+      "slug": "welcome_arch",
+      "label": "Welcome Arch",
+      "districtSlug": "saturday_gig_plaza",
+      "targetScale": 1.0,
+      "maxTriangles": 6000,
+      "enabled": false,
+      "file": null
+    }
+  ]
+}

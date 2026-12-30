@@ -3,7 +3,7 @@
 /**
  * FOG Portal v221 — Lightweight In-Memory WebSocket Sports Room Engine,
  * Coastal Pickleball (Solo + Live 1v1/2v2), Upgraded Live Beach Volley (2v2/3v3),
- * Tester Ping HUD, Leader Online Roster Real-Name Fix & fog-portal-v226 Parity
+ * Tester Ping HUD, Leader Online Roster Real-Name Fix & fog-portal-v227 Parity
  * test/v221-ws-sports-pickleball-and-live-volley.test.js
  */
 
@@ -726,9 +726,9 @@ test('v221 — 3. 3D Node VM runtime for Coastal Pickleball (Solo + Kitchen rule
 
     // 3C. v221 SW precache, FAQ parity, zero stale ?v=220, Leader Roster real-name rendering & v189 CSS guardrail
     const sw = fs.readFileSync(path.join(repoRoot, 'public', 'sw.js'), 'utf8');
-    assert.match(sw, /const CACHE_NAME = 'fog-portal-v226';/);
+    assert.match(sw, /const CACHE_NAME = 'fog-portal-v227';/);
     assert.equal(sw.includes('?v=220'), false, 'Zero stale ?v=220 in sw.js');
-    assert.equal(FAQ_ASSET_VERSION, '226');
+    assert.equal(FAQ_ASSET_VERSION, '227');
 
     const eh3d = fs.readFileSync(path.join(repoRoot, 'public', 'js', 'ember-haven-3d.js'), 'utf8');
     assert.equal(eh3d.includes('?v=220'), false, 'Zero stale ?v=220 in ember-haven-3d.js');

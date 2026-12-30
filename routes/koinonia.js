@@ -21,6 +21,10 @@
  */
 
 const {
+    scanTorchLabsAssetsDirectory
+} = require('../lib/koinonia-glb-validator');
+
+const {
     getManilaDateKey,
     getManilaTimestamp,
     computeLanternLevel,
@@ -3674,6 +3678,28 @@ function mountKoinoniaRoutes(app, deps = {}) {
             return dbAll(db, sqlFallback, params);
         }
     }
+
+    app.get('/api/koinonia/torchlabs/assets', requireAuth, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            if (!hasFeatureAdminPermission(req.auth)) {
+                return res.status(403).json({
+                    ok: false,
+                    code: 'FORBIDDEN',
+                    error: 'Koinonia Feature Access permission required to inspect TorchLabs 3D assets.'
+                });
+            }
+            const report = scanTorchLabsAssetsDirectory();
+            return res.status(200).json({
+                ok: true,
+                budgets: report.budgets,
+                slots: report.slots,
+                files: report.files
+            });
+        } catch (_err) {
+            return res.status(500).json({ ok: false, error: 'Unable to inspect TorchLabs 3D assets.' });
+        }
+    });
 
     app.get('/api/koinonia/moderation/testers', requireAuth, async (req, res) => {
         setPrivateNoStoreHeaders(res);

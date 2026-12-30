@@ -1379,10 +1379,12 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
     const emberPoints = new THREE.Points(emberGeo, emberMat);
     islandGroup.add(emberPoints);
 
-    // 10. Dynamic Mount Groups (Landmarks & Lushness Meadow)
+    // 10. Dynamic Mount Groups (Landmarks, Lushness Meadow & v227 TorchLabs Sandboxed .glb Overrides)
     const lushnessMountGroup = new THREE.Group();
     const landmarkMountGroup = new THREE.Group();
-    islandGroup.add(lushnessMountGroup, landmarkMountGroup);
+    const torchLabsMountGroup = new THREE.Group();
+    torchLabsMountGroup.name = 'TorchLabsGlbMountGroup';
+    islandGroup.add(lushnessMountGroup, landmarkMountGroup, torchLabsMountGroup);
 
     // 11. v225 Storybook 3D Atmosphere & Trim (coastal cliff skirt, beach rim, plaza catenary string lights,
     //     soft radial contact shadow discs, animated waterfall cascade, bobbing harbor sailboat & outer palm islets)
@@ -1407,6 +1409,27 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
         }
     }
 
+    const torchLabsAssets = {
+        mountGroup: torchLabsMountGroup,
+        activeSlots: new Map(),
+        disposed: false,
+        dispose() {
+            this.disposed = true;
+            for (const entry of this.activeSlots.values()) {
+                if (entry && Array.isArray(entry.hiddenChildren)) {
+                    for (let i = 0; i < entry.hiddenChildren.length; i += 1) {
+                        entry.hiddenChildren[i].visible = true;
+                    }
+                }
+                if (entry && entry.handle && typeof entry.handle.dispose === 'function') {
+                    try { entry.handle.dispose(); } catch (_e) {}
+                }
+            }
+            this.activeSlots.clear();
+            disposeObjectTree(this.mountGroup);
+        }
+    };
+
     const worldCtx = {
         scene,
         islandGroup,
@@ -1415,6 +1438,7 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
         waterfall,
         storybookMaps,
         storybookTrim,
+        torchLabsAssets,
         pineCrowns,
         pineCoords,
         palmFrondsInst,
@@ -1446,6 +1470,9 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
             customFinials: []
         },
         dispose() {
+            if (this.torchLabsAssets && typeof this.torchLabsAssets.dispose === 'function') {
+                try { this.torchLabsAssets.dispose(); } catch (_e) {}
+            }
             if (this.storybookTrim && typeof this.storybookTrim.dispose === 'function') {
                 try { this.storybookTrim.dispose(); } catch (_e) {}
                 this.storybookTrim = null;
@@ -1469,6 +1496,147 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
     };
 
     return worldCtx;
+}
+
+const TORCHLABS_SLOT_DISTRICT_FALLBACK = Object.freeze({
+    harbor_chapel: 'ministry_harbor',
+    coastal_lighthouse: 'outreach_lighthouse',
+    nipa_cottage: 'youth_hangout_cove',
+    sports_pavilion: 'sports-fest-grounds',
+    campfire_hearth: 'home_sanctuary',
+    harbor_sailboat: 'alpha_youth_pier',
+    welcome_arch: 'saturday_gig_plaza'
+});
+
+/**
+ * v227 — Optional, non-blocking TorchLabs .glb Landmark Override Hook for Main Island.
+ * Checks /models/torchlabs/manifest.json ONLY when online & non-eco (or explicit opts),
+ * swaps any enabled validated .glb slot cleanly while preserving v225 Storybook procedural
+ * landmarks for all disabled/missing/invalid slots, and tracks GPU disposal inside worldCtx.
+ */
+export function mountTorchLabsGlbOverrides(worldCtx, {
+    manifestUrl = '/models/torchlabs/manifest.json',
+    manifest = null,
+    graphicsMode = 'standard',
+    allowInEco = false,
+    fetchFn = null,
+    loadLandmarkFn = null,
+    onFallback = null
+} = {}) {
+    return (async () => {
+        const summary = { ok: true, mounted: [], fallbacks: [] };
+        if (!worldCtx || !worldCtx.torchLabsAssets || worldCtx.torchLabsAssets.disposed) {
+            return summary;
+        }
+        const loaderFn = typeof loadLandmarkFn === 'function'
+            ? loadLandmarkFn
+            : ((typeof window !== 'undefined' && window.KoinoniaGlbLoader && typeof window.KoinoniaGlbLoader.loadTorchLabsLandmark === 'function')
+                ? window.KoinoniaGlbLoader.loadTorchLabsLandmark
+                : null);
+        if (typeof loaderFn !== 'function') {
+            return summary;
+        }
+
+        const mode = String(graphicsMode || 'standard').toLowerCase();
+        if (mode === 'eco' && !allowInEco) {
+            return summary;
+        }
+
+        const activeFetch = typeof fetchFn === 'function'
+            ? fetchFn
+            : (typeof globalThis !== 'undefined' && typeof globalThis.fetch === 'function' ? globalThis.fetch.bind(globalThis) : null);
+
+        if (!manifest) {
+            if (!activeFetch) return summary;
+            if (typeof navigator !== 'undefined' && navigator && navigator.onLine === false) {
+                return summary;
+            }
+            try {
+                const res = await activeFetch(manifestUrl, { credentials: 'same-origin', cache: 'no-cache' });
+                if (!res || !res.ok) return summary;
+                manifest = await res.json();
+            } catch (_err) {
+                return summary;
+            }
+        }
+
+        if (!manifest || !Array.isArray(manifest.slots) || worldCtx.torchLabsAssets.disposed) {
+            return summary;
+        }
+
+        const enabledSlots = manifest.slots.filter((s) => s && s.enabled === true && typeof s.file === 'string' && s.file.trim().length > 0);
+        if (enabledSlots.length === 0) {
+            return summary;
+        }
+
+        for (let i = 0; i < enabledSlots.length; i += 1) {
+            if (worldCtx.torchLabsAssets.disposed) break;
+            const slot = enabledSlots[i];
+            const districtSlug = String(slot.districtSlug || TORCHLABS_SLOT_DISTRICT_FALLBACK[slot.slug] || '').trim();
+            const existingGroup = districtSlug && worldCtx.landmarkGroupsBySlug
+                ? worldCtx.landmarkGroupsBySlug.get(districtSlug) || null
+                : null;
+
+            const loaded = await loaderFn(THREE, {
+                slotSlug: slot.slug,
+                manifestUrl,
+                manifest,
+                graphicsMode: mode,
+                allowInEco,
+                fetchFn: activeFetch,
+                fallbackBuilder: () => existingGroup,
+                onFallback
+            });
+
+            if (worldCtx.torchLabsAssets.disposed) {
+                if (loaded && loaded.source === 'glb' && typeof loaded.dispose === 'function') {
+                    try { loaded.dispose(); } catch (_e) {}
+                }
+                break;
+            }
+
+            if (loaded && loaded.source === 'glb' && loaded.group) {
+                const prev = worldCtx.torchLabsAssets.activeSlots.get(slot.slug);
+                if (prev && prev.handle && typeof prev.handle.dispose === 'function') {
+                    try { prev.handle.dispose(); } catch (_e) {}
+                }
+
+                const hiddenChildren = [];
+                if (existingGroup && Array.isArray(existingGroup.children)) {
+                    for (let c = 0; c < existingGroup.children.length; c += 1) {
+                        const child = existingGroup.children[c];
+                        const keepVisible = Boolean(
+                            (child && child.isSprite) ||
+                            (child && child.userData && (child.userData.isSelectionRing || child.userData.isSignSprite))
+                        );
+                        if (!keepVisible && child && child.visible !== false) {
+                            child.visible = false;
+                            hiddenChildren.push(child);
+                        }
+                    }
+                    existingGroup.add(loaded.group);
+                } else {
+                    worldCtx.torchLabsAssets.mountGroup.add(loaded.group);
+                }
+
+                worldCtx.torchLabsAssets.activeSlots.set(slot.slug, {
+                    slotSlug: slot.slug,
+                    districtSlug,
+                    file: loaded.file,
+                    handle: loaded,
+                    hiddenChildren
+                });
+                summary.mounted.push(slot.slug);
+            } else {
+                summary.fallbacks.push({
+                    slotSlug: slot.slug,
+                    reason: loaded ? loaded.fallbackReason : 'fallback'
+                });
+            }
+        }
+
+        return summary;
+    })();
 }
 
 // ============================================================================
@@ -2659,6 +2827,15 @@ export function syncArchipelagoLandmarks(worldCtx, {
     hasUpcomingLiveEvent = false
 } = {}) {
     if (!worldCtx || !worldCtx.landmarkMountGroup) return;
+
+    if (worldCtx.torchLabsAssets && worldCtx.torchLabsAssets.activeSlots) {
+        for (const entry of worldCtx.torchLabsAssets.activeSlots.values()) {
+            if (entry && entry.handle && typeof entry.handle.dispose === 'function') {
+                try { entry.handle.dispose(); } catch (_e) {}
+            }
+        }
+        worldCtx.torchLabsAssets.activeSlots.clear();
+    }
 
     // Cleanly dispose previous landmark & lushness meshes
     while (worldCtx.landmarkMountGroup.children.length > 0) {

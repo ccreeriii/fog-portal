@@ -32,12 +32,13 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=226';
+} from './ember-haven-chapters.js?v=227';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
     getDistrictChipLabel,
     createArchipelagoWorld,
+    mountTorchLabsGlbOverrides,
     syncArchipelagoLandmarks,
     updateArchipelagoWorld,
     pickArchipelagoLandmark,
@@ -62,35 +63,38 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=226';
+} from './koinonia-world-map.js?v=227';
+import {
+    loadTorchLabsLandmark
+} from './koinonia-glb-loader.js?v=227';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=226';
+} from './koinonia-postcard.js?v=227';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=226';
+} from './koinonia-sports.js?v=227';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=226';
+} from './koinonia-story-rescue.js?v=227';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=226';
+} from './koinonia-obby-core.js?v=227';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=226';
+} from './koinonia-alpha-session1.js?v=227';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=226';
+} from './koinonia-alpha-session2.js?v=227';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=226';
+} from './koinonia-scenic-horizon.js?v=227';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=226';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=226';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=226';
-import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=226';
+} from './koinonia-alpha-hub.js?v=227';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=227';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=227';
+import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=227';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -1587,6 +1591,30 @@ const EmberHavenEngine = {
     canManageTestCrew() { return Boolean(this.featureAccessState && this.featureAccessState.canManageFeatures); },
     canSubmitTesterNote() { return Boolean(this.featureAccessState && this.featureAccessState.canSubmitFeedback); },
     canViewOnlineRoster() { return Boolean(this.featureAccessState && this.featureAccessState.canViewOnlineRoster); },
+    async fetchTorchLabsAssets() {
+        if (!this.torchLabsAssetsState) {
+            this.torchLabsAssetsState = { loading: false, loaded: false, budgets: null, slots: [], files: [], errorMsg: '' };
+        }
+        this.torchLabsAssetsState.loading = true;
+        this.torchLabsAssetsState.errorMsg = '';
+        try {
+            const res = await fetch('/api/koinonia/torchlabs/assets', { credentials: 'same-origin', cache: 'no-store' });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok) {
+                this.torchLabsAssetsState.budgets = data.budgets || null;
+                this.torchLabsAssetsState.slots = Array.isArray(data.slots) ? data.slots : [];
+                this.torchLabsAssetsState.files = Array.isArray(data.files) ? data.files : [];
+                this.torchLabsAssetsState.loaded = true;
+            } else {
+                this.torchLabsAssetsState.errorMsg = (data && data.error) || 'Unable to load TorchLabs 3D assets.';
+            }
+        } catch (_err) {
+            this.torchLabsAssetsState.errorMsg = 'Network error loading TorchLabs 3D assets.';
+        } finally {
+            this.torchLabsAssetsState.loading = false;
+            if (this.sheetEl && this.sheetEl.querySelector('#ehCampaignModal')) this.renderCampaignModal();
+        }
+    },
     async fetchTestCrewData(query = '') {
         if (!this.testCrewState) this.testCrewState = { loading: false, query: '', testers: [], candidates: [], feedback: [], errorMsg: '' };
         this.testCrewState.loading = true;
@@ -3205,6 +3233,13 @@ const EmberHavenEngine = {
             communityGoalUnlocked: goalUnlocked,
             hasUpcomingLiveEvent
         });
+        if (typeof mountTorchLabsGlbOverrides === 'function') {
+            const gfxMode = (this.settings && this.settings.ecoGraphics) ? 'eco' : 'standard';
+            void mountTorchLabsGlbOverrides(ctx.worldCtx, {
+                graphicsMode: gfxMode,
+                loadLandmarkFn: loadTorchLabsLandmark
+            });
+        }
     },
 
     syncSanctuaryRelics() {
@@ -7339,7 +7374,7 @@ const EmberHavenEngine = {
         const canManageAnyLeaderControl = Boolean(
             cs.canManagePacing || (stInfo && stInfo.canManageSettings) || this.placesState.canManagePlaces || (this.featureAccessState && this.featureAccessState.canManageFeatures)
         );
-        const activeLeaderTab = ['pacing', 'screentime', 'categories', 'places', 'features', 'moderation', 'testers'].includes(this.leaderTab)
+        const activeLeaderTab = ['pacing', 'screentime', 'categories', 'places', 'features', 'moderation', 'testers', 'assets3d'].includes(this.leaderTab)
             ? this.leaderTab
             : 'pacing';
 
@@ -7530,6 +7565,66 @@ const EmberHavenEngine = {
                     <div class="eh-feature-list" style="margin-bottom:12px;">${tc.loading ? '<p class="eh-chapter-card__sub">Loading Test Crew…</p>' : (testersHtml || '<p class="eh-chapter-card__sub">No Test Crew members added yet.</p>')}</div>
                     <strong style="display:block;font-size:12.5px;margin-bottom:6px;">📥 Tester Feedback Inbox (${tc.feedback.length})</strong>
                     <div class="eh-feature-list">${fbHtml || '<p class="eh-chapter-card__sub">No tester notes yet.</p>'}</div>`;
+            } else if (activeLeaderTab === 'assets3d' && this.canManageTestCrew()) {
+                const aSt = this.torchLabsAssetsState || (this.torchLabsAssetsState = { loading: false, loaded: false, budgets: null, slots: [], files: [], errorMsg: '' });
+                if (!aSt.loading && !aSt._fetchedOnce) { aSt._fetchedOnce = true; void this.fetchTorchLabsAssets(); }
+                const aErr = aSt.errorMsg ? `<div class="eh-coop-error">${escapeHtml(aSt.errorMsg)}</div>` : '';
+                const b = aSt.budgets || { maxFileBytes: 358400, maxTriangles: 8000, maxMaterials: 6, maxTextureDimension: 512 };
+                const maxKb = Math.round((Number(b.maxFileBytes) || 358400) / 1024);
+                const maxTris = Number(b.maxTriangles) || 8000;
+                const maxMats = Number(b.maxMaterials) || 6;
+                const maxTex = Number(b.maxTextureDimension) || 512;
+                const cliCmd = 'node scripts/validate-torchlabs-glb.js public/models/torchlabs/your-model.glb';
+                const slotsRowsHtml = (Array.isArray(aSt.slots) ? aSt.slots : []).map((sl) => {
+                    const isGlb = sl.status === 'active_glb';
+                    const badgeCls = isGlb ? 'eh-assets3d-pill eh-assets3d-pill--active' : 'eh-assets3d-pill';
+                    const badgeTxt = isGlb ? `✅ Active .glb (${sl.file || ''})` : '🌿 Procedural Storybook';
+                    return `<div class="eh-assets3d-row">
+                        <div class="eh-assets3d-row__meta">
+                            <strong>${escapeHtml(sl.label || sl.slug)}</strong>
+                            <small><code>${escapeHtml(sl.slug)}</code> · max ${Number(sl.maxTriangles || maxTris).toLocaleString('en-US')} tris</small>
+                        </div>
+                        <span class="${badgeCls}">${escapeHtml(badgeTxt)}</span>
+                    </div>`;
+                }).join('');
+                const filesRowsHtml = (Array.isArray(aSt.files) ? aSt.files : []).map((f) => {
+                    const st = f.stats || {};
+                    const kb = ((Number(st.fileBytes) || 0) / 1024).toFixed(2);
+                    const tris = Number(st.triangleCount) || 0;
+                    const mats = Number(st.materialCount) || 0;
+                    const statusBadge = f.ok
+                        ? '<span class="eh-assets3d-pill eh-assets3d-pill--active">✅ PASS</span>'
+                        : '<span class="eh-assets3d-pill eh-assets3d-pill--fail">❌ FAIL</span>';
+                    return `<div class="eh-assets3d-row">
+                        <div class="eh-assets3d-row__meta">
+                            <strong>📦 ${escapeHtml(f.fileName)}</strong>
+                            <small>${escapeHtml(kb)} KB · ${tris.toLocaleString('en-US')} tris · ${mats} mat${mats === 1 ? '' : 's'}</small>
+                        </div>
+                        ${statusBadge}
+                    </div>`;
+                }).join('');
+                leaderBodyHtml = `${aErr}
+                    <div class="eh-assets3d-card" data-eh-assets3d-panel="1">
+                        <div class="eh-assets3d-head">
+                            <strong>📱 Mobile 60 FPS .glb Budgets (Auto Procedural Fallback)</strong>
+                            <button type="button" class="eh-btn-secondary eh-btn-sm" data-eh-refresh-assets3d="1" ${aSt.loading ? 'disabled' : ''}>${aSt.loading ? 'Scanning…' : '🔄 Refresh'}</button>
+                        </div>
+                        <div class="eh-assets3d-budgets">
+                            <span class="eh-assets3d-chip">📦 &le; ${maxKb} KB</span>
+                            <span class="eh-assets3d-chip">🔺 &le; ${maxTris.toLocaleString('en-US')} tris</span>
+                            <span class="eh-assets3d-chip">🎨 &le; ${maxMats} materials</span>
+                            <span class="eh-assets3d-chip">🖼️ &le; ${maxTex}px textures</span>
+                            <span class="eh-assets3d-chip">🔒 .glb only · Zero external URIs</span>
+                        </div>
+                        <div class="eh-assets3d-cli">
+                            <code>${escapeHtml(cliCmd)}</code>
+                            <button type="button" class="eh-btn-secondary eh-btn-sm" data-eh-copy-glb-cli="1">📋 Copy CLI</button>
+                        </div>
+                        <div class="eh-assets3d-section-title">🏝️ Whitelisted Landmark Slots (${(aSt.slots || []).length})</div>
+                        <div class="eh-assets3d-list">${aSt.loading && !aSt.loaded ? '<p class="eh-chapter-card__sub">Loading slots…</p>' : (slotsRowsHtml || '<p class="eh-chapter-card__sub">No slots found in manifest.</p>')}</div>
+                        <div class="eh-assets3d-section-title">📂 Validated .glb Files in public/models/torchlabs/ (${(aSt.files || []).length})</div>
+                        <div class="eh-assets3d-list">${aSt.loading && !aSt.loaded ? '<p class="eh-chapter-card__sub">Validating .glb files…</p>' : (filesRowsHtml || '<p class="eh-chapter-card__sub">No .glb files found yet.</p>')}</div>
+                    </div>`;
             } else if (activeLeaderTab === 'places') {
                 const placeErr = this.placesState.errorMsg
                     ? `<div class="eh-coop-error">${escapeHtml(this.placesState.errorMsg)}</div>`
@@ -7642,6 +7737,7 @@ const EmberHavenEngine = {
                         <button type="button" class="eh-leader-tab ${activeLeaderTab === 'features' ? 'eh-leader-tab--active' : ''}" data-eh-leader-tab="features">🎛️ Feature Access</button>
                         ${this.canModeratePlayerIgns() ? `<button type="button" class="eh-leader-tab ${activeLeaderTab === 'moderation' ? 'eh-leader-tab--active' : ''}" data-eh-leader-tab="moderation">🛡️ IGN Shield</button>` : ''}
                         ${this.canManageTestCrew() ? `<button type="button" class="eh-leader-tab ${activeLeaderTab === 'testers' ? 'eh-leader-tab--active' : ''}" data-eh-leader-tab="testers">🧪 Test Crew</button>` : ''}
+                        ${this.canManageTestCrew() ? `<button type="button" class="eh-leader-tab ${activeLeaderTab === 'assets3d' ? 'eh-leader-tab--active' : ''}" data-eh-leader-tab="assets3d">🎨 3D Assets</button>` : ''}
                     </div>
                     ${leaderBodyHtml}
                 </div>
@@ -10461,7 +10557,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=226');
+                const mod = await import('./koinonia-sports-fest.js?v=227');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -10710,7 +10806,7 @@ const EmberHavenEngine = {
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=226');
+                const mod = await import('./koinonia-builders-bay.js?v=227');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -11285,7 +11381,7 @@ const EmberHavenEngine = {
             : null;
         if (!dbApi) {
             try {
-                const mod = await import('./koinonia-dawnbreak-3d.js?v=226');
+                const mod = await import('./koinonia-dawnbreak-3d.js?v=227');
                 dbApi = (mod && (mod.default || mod.KoinoniaDawnbreak3D))
                     || (typeof window !== 'undefined' ? window.KoinoniaDawnbreak3D : null);
             } catch (_err) {
@@ -11331,7 +11427,7 @@ const EmberHavenEngine = {
             : null;
         if (!campApi) {
             try {
-                const mod = await import('./koinonia-campaigns.js?v=226');
+                const mod = await import('./koinonia-campaigns.js?v=227');
                 campApi = (mod && (mod.default || mod.KoinoniaCampaigns))
                     || (typeof window !== 'undefined' ? window.KoinoniaCampaigns : null);
             } catch (_err) {
@@ -13723,6 +13819,8 @@ const EmberHavenEngine = {
                     this.renderCampaignModal();
                     if (this.leaderTab === 'places') {
                         void this.fetchPlacesData({ includeInactive: true });
+                    } else if (this.leaderTab === 'assets3d') {
+                        void this.fetchTorchLabsAssets();
                     }
                     return;
                 }
@@ -14093,6 +14191,20 @@ const EmberHavenEngine = {
                 const unlockBtn = target.closest('[data-eh-unlock-ign]');
                 if (unlockBtn) { void this.unlockPlayerIgn(unlockBtn.getAttribute('data-eh-actor-type') || '', unlockBtn.getAttribute('data-eh-target-id') || ''); return; }
                 if (target.closest('[data-eh-refresh-igns]')) { void this.fetchIgnModerationList(); return; }
+                if (target.closest('[data-eh-refresh-assets3d]')) { void this.fetchTorchLabsAssets(); return; }
+                if (target.closest('[data-eh-copy-glb-cli]')) {
+                    const cliCmd = 'node scripts/validate-torchlabs-glb.js public/models/torchlabs/your-model.glb';
+                    if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                        navigator.clipboard.writeText(cliCmd).then(() => {
+                            this.showToast('📋 Validator CLI command copied!');
+                        }).catch(() => {
+                            this.showToast('CLI: ' + cliCmd);
+                        });
+                    } else {
+                        this.showToast('CLI: ' + cliCmd);
+                    }
+                    return;
+                }
                 if (target.closest('[data-eh-open-tester-note]')) { this.openTesterNoteModal(); return; }
                 const addTesterBtn = target.closest('[data-eh-add-tester]');
                 if (addTesterBtn) {
