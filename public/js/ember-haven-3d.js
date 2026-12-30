@@ -12201,7 +12201,7 @@ const EmberHavenEngine = {
                             </span>
                             <input type="checkbox" class="eh-privacy-switch" data-eh-pref-toggle="share_first_name_only" ${firstNameOnlyOn ? 'checked' : ''} ${savingAttr}>
                         </label>
-                        ${!isGuest ? `
+                        ${!isGuestActor ? `
                         <label class="eh-privacy-toggle-row">
                             <span class="eh-privacy-toggle-row__text">
                                 <strong>🛡️ Hide My Badges &amp; Counts</strong>
