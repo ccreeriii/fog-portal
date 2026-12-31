@@ -21,8 +21,8 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=243';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, getManilaTimeOfDayPalette, buildMainMapScenicBase, createLiveRoomSync } from './koinonia-main-map-rig.js?v=243';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=244';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, getManilaTimeOfDayPalette, buildMainMapScenicBase, createLiveRoomSync } from './koinonia-main-map-rig.js?v=244';
 
 function safeSampleOceanWaveHeight(x = 0, z = 0, elapsed = 0, opts = null) {
     if (typeof window !== 'undefined' && window.KoinoniaScenicHorizon && typeof window.KoinoniaScenicHorizon.sampleOceanWaveHeight === 'function') {

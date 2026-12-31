@@ -2,7 +2,7 @@
 
 /**
  * FOG Portal v224 — Sports Wave 2: 3v3 Crew Showdowns (Penalty Kick & Hoops)
- * & 3D Beach Tennis (Solo / 1v1 / 2v2) + Leader Online Roster + fog-portal-v243 Parity
+ * & 3D Beach Tennis (Solo / 1v1 / 2v2) + Leader Online Roster + fog-portal-v244 Parity
  * test/v224-sports-wave2-3v3-showdowns-and-beach-tennis.test.js
  */
 
@@ -720,7 +720,7 @@ function createMockDom() {
     };
 }
 
-test('v224 — 3. Node VM 3D Runtime: Beach Tennis (custom avatar + 60 frames + lobby pause + Sand Ace + dispose), Penalty Kick 3v3 & Hoops 3v3 Showdown hooks + fog-portal-v243 parity', () => {
+test('v224 — 3. Node VM 3D Runtime: Beach Tennis (custom avatar + 60 frames + lobby pause + Sand Ace + dispose), Penalty Kick 3v3 & Hoops 3v3 Showdown hooks + fog-portal-v244 parity', () => {
     const sfSrc = stripEsm(fs.readFileSync(path.join(repoRoot, 'public', 'js', 'koinonia-sports-fest.js'), 'utf8'));
     const spSrc = stripEsm(fs.readFileSync(path.join(repoRoot, 'public', 'js', 'koinonia-sports.js'), 'utf8'));
 
@@ -864,10 +864,10 @@ test('v224 — 3. Node VM 3D Runtime: Beach Tennis (custom avatar + 60 frames + 
 
     // 3D. v224 SW precache parity, FAQ_ASSET_VERSION = '224', zero stale ?v=223, Sports Hub badges & v189 CSS guardrail
     const sw = fs.readFileSync(path.join(repoRoot, 'public', 'sw.js'), 'utf8');
-    assert.match(sw, /const CACHE_NAME = 'fog-portal-v243';/);
+    assert.match(sw, /const CACHE_NAME = 'fog-portal-v244';/);
     assert.equal(sw.includes('?v=223'), false, 'Zero stale ?v=223 in sw.js');
-    assert.equal(FAQ_ASSET_VERSION, '243');
-    assert.ok(renderFaqPageHtml().includes('Synced · v243'));
+    assert.equal(FAQ_ASSET_VERSION, '244');
+    assert.ok(renderFaqPageHtml().includes('Synced · v244'));
 
     const eh3d = fs.readFileSync(path.join(repoRoot, 'public', 'js', 'ember-haven-3d.js'), 'utf8');
     assert.equal(eh3d.includes('?v=223'), false, 'Zero stale ?v=223 in ember-haven-3d.js');

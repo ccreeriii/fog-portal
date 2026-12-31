@@ -263,6 +263,6 @@ test('v210 - Start/Spawn Respawn Pad & Interactive Themed Checkpoint Prompts', a
         const tailCss = css.slice(css.indexOf('v210 — Interactive Themed Checkpoint Prompts'));
         assert.ok(tailCss.includes('font-size: 16px;'), 'Step prompt input must use 16px font for iOS Safari');
         assert.equal(tailCss.includes('margin-left: auto'), false, 'Must respect v189 landscape dock guard');
-        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v243'"));
+        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v244'"));
     });
 });

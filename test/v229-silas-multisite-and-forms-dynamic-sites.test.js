@@ -3,7 +3,7 @@
 /**
  * FOG Portal v229 — Silas AI v2 Multi-Site & Community Affiliation Analytics +
  * FOG Forms Dynamic Active Sites Option Source + Exact 31 Koinonia Tables &
- * fog-portal-v243 Precache Parity
+ * fog-portal-v244 Precache Parity
  * test/v229-silas-multisite-and-forms-dynamic-sites.test.js
  */
 
@@ -784,7 +784,7 @@ test('v229 (2): FOG Forms Dynamic active_sites Hydration (Auth & Public), Strict
 // =========================================================================
 // 3. PARITY, FAQ SYNC, v189 CSS GUARDRAIL & EXACT 31 KOINONIA TABLES PROOF
 // =========================================================================
-test('v229 (3): fog-portal-v243 Parity, FAQ Sync, Zero Stale ?v=228 Refs, v189 CSS Guardrail & Exact 31 Koinonia Tables', async () => {
+test('v229 (3): fog-portal-v244 Parity, FAQ Sync, Zero Stale ?v=228 Refs, v189 CSS Guardrail & Exact 31 Koinonia Tables', async () => {
     const isolated = await createIsolatedApplication();
     try {
         // Exact 31 koinonia_* SQLite tables (ZERO new tables!)
@@ -805,7 +805,7 @@ test('v229 (3): fog-portal-v243 Parity, FAQ Sync, Zero Stale ?v=228 Refs, v189 C
     const faqJs = fs.readFileSync(path.join(ROOT, 'public', 'faq', 'faq.js'), 'utf8');
     const ehCss = fs.readFileSync(path.join(ROOT, 'public', 'css', 'ember-haven-3d.css'), 'utf8');
 
-    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v243';"), 'public/sw.js must use fog-portal-v243');
+    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v244';"), 'public/sw.js must use fog-portal-v244');
     assert.equal(sw.includes('?v=228'), false, 'public/sw.js must have zero stale ?v=228 refs');
     assert.equal(indexHtml.includes('?v=228'), false, 'public/index.html must have zero stale ?v=228 refs');
     assert.equal(playHtml.includes('?v=228'), false, 'public/play.html must have zero stale ?v=228 refs');
@@ -817,9 +817,9 @@ test('v229 (3): fog-portal-v243 Parity, FAQ Sync, Zero Stale ?v=228 Refs, v189 C
         assert.equal(src.includes('?v=228'), false, `public/js/${fileName} must have zero stale ?v=228 refs`);
     }
 
-    assert.equal(FAQ_ASSET_VERSION, '243', 'FAQ_ASSET_VERSION must be 229');
-    assert.ok(faqJs.includes('?v=243'), 'public/faq/faq.js must reference ?v=243');
-    assert.ok(faqHtml.includes('Synced · v243'), 'public/faq/index.html must show Synced · v243');
+    assert.equal(FAQ_ASSET_VERSION, '244', 'FAQ_ASSET_VERSION must be 229');
+    assert.ok(faqJs.includes('?v=244'), 'public/faq/faq.js must reference ?v=244');
+    assert.ok(faqHtml.includes('Synced · v244'), 'public/faq/index.html must show Synced · v244');
     assert.ok(faqHtml.includes('Dynamic Active FOG Sites'), 'FAQ must document FOG Forms Dynamic Active Sites');
     assert.ok(faqHtml.includes('Multi-Site &amp; Community Affiliation'), 'FAQ must document Silas AI v2 Multi-Site Analytics');
     assert.equal(faqHtml, renderFaqPageHtml({ authenticated: false }), 'public/faq/index.html must match renderFaqPageHtml() byte-for-byte');

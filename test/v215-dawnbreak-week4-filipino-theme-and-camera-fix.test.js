@@ -3,7 +3,7 @@
 /**
  * FOG Portal v215 — Day 7 Camera Clear LOS Fix, Filipino Coastal Archipelago 3D Overhaul,
  * Dawnbreak Week 4 Grand Finale (Days 22–30, ~2x Expanded Scale & 90 Unique Prompts),
- * & fog-portal-v243 Precache / SQLite Parity
+ * & fog-portal-v244 Precache / SQLite Parity
  * test/v215-dawnbreak-week4-filipino-theme-and-camera-fix.test.js
  */
 
@@ -635,13 +635,13 @@ test('v215 — Day 7 Camera Clear LOS Fix, Filipino Archipelago 3D Overhaul & Da
             assert.equal(taglishPattern.test(combined), false, `Day ${d.day} catalog text must remain 100% International English (zero Taglish)`);
         }
 
-        // 3d. SW fog-portal-v243 precache parity, FAQ_ASSET_VERSION = '223', zero stale ?v=214 imports & v189 CSS guard
+        // 3d. SW fog-portal-v244 precache parity, FAQ_ASSET_VERSION = '223', zero stale ?v=214 imports & v189 CSS guard
         const sw = fs.readFileSync(path.join(ROOT, 'public', 'sw.js'), 'utf8');
-        assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v243';"));
-        assert.ok(sw.includes("'/js/koinonia-visual-pbr.js?v=243'"));
-        assert.ok(sw.includes("'/js/koinonia-dawnbreak-3d.js?v=243'"));
+        assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v244';"));
+        assert.ok(sw.includes("'/js/koinonia-visual-pbr.js?v=244'"));
+        assert.ok(sw.includes("'/js/koinonia-dawnbreak-3d.js?v=244'"));
         assert.ok(sw.includes('staleWhileRevalidateStatic'));
-        assert.equal(FAQ_ASSET_VERSION, '243');
+        assert.equal(FAQ_ASSET_VERSION, '244');
 
         const jsDir = path.join(ROOT, 'public', 'js');
         const esmFiles = [
