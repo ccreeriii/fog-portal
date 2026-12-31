@@ -19,9 +19,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=242';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=242';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, stepAvatarHeading } from './koinonia-main-map-rig.js?v=242';
+import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=243';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=243';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, stepAvatarHeading } from './koinonia-main-map-rig.js?v=243';
 
 const OVERLAY_ID = 'koinoniaBuildersBayOverlay';
 
@@ -1592,9 +1592,23 @@ const KoinoniaBuildersBay = {
         void this.fetchMissionsAndBoard();
         if (this.uiState.room && this.uiState.room.code) {
             this.connectRoomStream(this.uiState.room.code);
-        } else if (this.opts.joinCode) {
-            this.uiState.joinCodeInput = String(this.opts.joinCode).trim().toUpperCase().slice(0, 4);
-            void this.joinRoom(this.uiState.joinCodeInput);
+            if (this.opts.skipPreGameLobby && typeof this.launchPlay === 'function') {
+                this.launchPlay('coop');
+            }
+        } else if (this.opts.autoJoinRoomCode || this.opts.joinCode) {
+            const rawCode = String(this.opts.autoJoinRoomCode || this.opts.joinCode).trim().toUpperCase();
+            const isHostRole = Boolean(this.opts.isHost || this.opts.partyRole === 'host');
+            this.uiState.joinCodeInput = rawCode.slice(0, 6);
+            this.uiState.isLocalHost = isHostRole;
+            if (this.opts.skipPreGameLobby) {
+                this.uiState.room = { code: rawCode, missionSlug: this.uiState.selectedMission, players: [] };
+                this.connectRoomStream(rawCode);
+                if (typeof this.launchPlay === 'function') {
+                    this.launchPlay('coop');
+                }
+            } else {
+                void this.joinRoom(this.uiState.joinCodeInput);
+            }
         }
     },
 

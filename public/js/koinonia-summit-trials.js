@@ -16,8 +16,8 @@
      100% delegated data-kst-* listeners, strict escapeHtml(), zero WebGL leaks.
    ========================================================================== */
 
-import { KoinoniaObbyEngine, formatSpeedrunMs } from './koinonia-obby-core.js?v=242';
-import { createMainMapCameraRig, resolveActivePlayerAvatarConfig, resolveActivePlayerDisplayName } from './koinonia-main-map-rig.js?v=242';
+import { KoinoniaObbyEngine, formatSpeedrunMs } from './koinonia-obby-core.js?v=243';
+import { createMainMapCameraRig, resolveActivePlayerAvatarConfig, resolveActivePlayerDisplayName } from './koinonia-main-map-rig.js?v=243';
 
 const OVERLAY_ID = 'koinoniaSummitTrialsOverlay';
 
@@ -491,11 +491,13 @@ export const KoinoniaSummitTrials = {
         this.mountOverlay();
         this.render();
         void this.fetchLeaderboard();
-        if (options && options.joinRoomCode) {
+        const rawAutoRoomCode = options && (options.autoJoinRoomCode || options.joinRoomCode);
+        if (rawAutoRoomCode) {
             this.startSelectedCourse();
             if (KoinoniaObbyEngine && typeof KoinoniaObbyEngine.connectSummitRaceWs === 'function') {
-                const internalCode = String(options.joinRoomCode).trim().toUpperCase();
-                if (options.isPartyHost) {
+                const internalCode = String(rawAutoRoomCode).trim().toUpperCase();
+                const isHostRole = Boolean(options.isPartyHost || options.partyRole === 'host');
+                if (isHostRole) {
                     KoinoniaObbyEngine.connectSummitRaceWs({
                         type: 'create_room',
                         courseSlug: this.state.selectedCourse,

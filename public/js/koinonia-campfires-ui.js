@@ -23,6 +23,9 @@
         activeCampfireId: null,
         queue: [],
         oversight: null,
+        quota: { createdCount: 0, maxCreated: 3, joinedCount: 0, maxJoined: 15 },
+        explainerOpen: false,
+        confirmDeleteId: null,
         capabilities: { isSteward: false, isOversight: false },
         selectedPresetName: 'Sunset Crew',
         selectedEmblem: 'flame',
@@ -92,6 +95,14 @@
         if (mineRes.ok && mineRes.data) {
             state.campfires = Array.isArray(mineRes.data.campfires) ? mineRes.data.campfires : [];
             state.capabilities = mineRes.data.capabilities || { isSteward: false, isOversight: false };
+            if (mineRes.data.quota && typeof mineRes.data.quota === 'object') {
+                state.quota = {
+                    createdCount: Number(mineRes.data.quota.createdCount) || 0,
+                    maxCreated: Number(mineRes.data.quota.maxCreated) || 3,
+                    joinedCount: Number(mineRes.data.quota.joinedCount) || state.campfires.length,
+                    maxJoined: Number(mineRes.data.quota.maxJoined) || 15
+                };
+            }
             if (state.campfires.length > 0 && !state.campfires.some((c) => c.id === state.activeCampfireId)) {
                 state.activeCampfireId = state.campfires[0].id;
             }
@@ -202,6 +213,23 @@
         if (state.callbacks && typeof state.callbacks.onGoalUpdated === 'function' && res.data.communityGoal) {
             state.callbacks.onGoalUpdated(res.data.communityGoal);
         }
+        await loadInitialData();
+    }
+
+    async function handleDeleteCampfire(campfireId) {
+        state.errorMsg = '';
+        state.statusMsg = '';
+        state.confirmDeleteId = null;
+        const res = await apiFetch(`/api/koinonia/campfires/${encodeURIComponent(campfireId)}`, {
+            method: 'DELETE'
+        });
+        if (!res.ok) {
+            state.errorMsg = (res.data && res.data.error) || 'Could not delete Campfire.';
+            render();
+            return;
+        }
+        state.statusMsg = '🗑️ Campfire deleted. You now have a free Campfire slot!';
+        state.activeCampfireId = null;
         await loadInitialData();
     }
 
@@ -381,6 +409,12 @@
                 <div class="kcf-footer-actions">
                     <button type="button" class="kcf-btn kcf-btn--secondary" data-kcf-launch-coop="1">⚓ Launch Builders Bay Co-Op</button>
                     <button type="button" class="kcf-btn kcf-btn--ghost" data-kcf-leave="${escapeHtml(cf.id)}">Leave Campfire</button>
+                    ${(cf.isCreator || state.capabilities.isOversight) ? (
+                        state.confirmDeleteId === cf.id
+                            ? `<button type="button" class="kcf-btn kcf-btn--danger" data-kcf-delete-confirm="${escapeHtml(cf.id)}">Confirm Delete</button>
+                               <button type="button" class="kcf-btn kcf-btn--ghost" data-kcf-delete-cancel="1">Cancel</button>`
+                            : `<button type="button" class="kcf-btn kcf-btn--ghost kcf-btn--danger-outline" data-kcf-delete-prompt="${escapeHtml(cf.id)}">🗑️ Delete Campfire</button>`
+                    ) : ''}
                 </div>
                 ${state.actorMode === 'guest' ? `
                 <div class="kst-guest-cta">
@@ -502,15 +536,26 @@
                     ? renderStewardQueueTab()
                     : (state.tab === 'oversight' ? renderOversightTab() : renderMyCampfiresTab())));
 
+        const q = state.quota || { createdCount: 0, maxCreated: 3, joinedCount: state.campfires.length, maxJoined: 15 };
         overlayEl.innerHTML = `
             <div class="kcf-sheet kcf-modal">
                 <div class="kcf-head">
                     <div>
-                        <span class="kcf-eyebrow">Community-Stewarded Friend Groups</span>
-                        <h2 class="kcf-title">🔥 Campfires</h2>
+                        <span class="kcf-eyebrow">Community-Stewarded Fellowship Groups</span>
+                        <div class="kcf-title-row">
+                            <h2 class="kcf-title">🔥 Campfires</h2>
+                            <button type="button" class="eh-campfire-explainer-btn" data-eh-campfire-explainer="1" aria-expanded="${state.explainerOpen ? 'true' : 'false'}" aria-label="What is a Campfire?" title="What is a Campfire?">?</button>
+                        </div>
+                        <div class="kcf-quota-line" data-kcf-quota="1">Created: <strong>${Number(q.createdCount) || 0} / ${Number(q.maxCreated) || 3}</strong> · Joined: <strong>${Number(q.joinedCount) || 0} / ${Number(q.maxJoined) || 15}</strong></div>
                     </div>
                     <button type="button" class="kcf-close" data-kcf-close="1" aria-label="Close">✕</button>
                 </div>
+
+                ${state.explainerOpen ? `
+                <div class="eh-campfire-explainer-popover" data-eh-campfire-explainer-popover="1" role="note">
+                    <strong>What is a Campfire?</strong>
+                    <p>Campfires are informal, welcoming fellowship &amp; play groups. Once a Campfire gathers actively in real life, leaders can convert it into a permanent official Fire Circle!</p>
+                </div>` : ''}
 
                 <div class="kcf-tabs" role="tablist">
                     <button type="button" class="kcf-tab ${state.tab === 'mine' ? 'is-active' : ''}" data-kcf-tab="mine">My Campfires (${state.campfires.length})</button>
@@ -589,6 +634,27 @@
                     cheerBtn.getAttribute('data-kcf-cheer-cf'),
                     cheerBtn.getAttribute('data-kcf-cheer-code')
                 );
+                return;
+            }
+            if (target.closest('[data-eh-campfire-explainer]')) {
+                state.explainerOpen = !state.explainerOpen;
+                render();
+                return;
+            }
+            const delPromptBtn = target.closest('[data-kcf-delete-prompt]');
+            if (delPromptBtn) {
+                state.confirmDeleteId = delPromptBtn.getAttribute('data-kcf-delete-prompt');
+                render();
+                return;
+            }
+            if (target.closest('[data-kcf-delete-cancel]')) {
+                state.confirmDeleteId = null;
+                render();
+                return;
+            }
+            const delConfirmBtn = target.closest('[data-kcf-delete-confirm]');
+            if (delConfirmBtn) {
+                void handleDeleteCampfire(delConfirmBtn.getAttribute('data-kcf-delete-confirm'));
                 return;
             }
             const leaveBtn = target.closest('[data-kcf-leave]');

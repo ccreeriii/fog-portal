@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=242';
+} from './ember-haven-chapters.js?v=243';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -63,38 +63,38 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=242';
+} from './koinonia-world-map.js?v=243';
 import {
     loadTorchLabsLandmark
-} from './koinonia-glb-loader.js?v=242';
+} from './koinonia-glb-loader.js?v=243';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=242';
+} from './koinonia-postcard.js?v=243';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=242';
+} from './koinonia-sports.js?v=243';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=242';
+} from './koinonia-story-rescue.js?v=243';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=242';
+} from './koinonia-obby-core.js?v=243';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=242';
+} from './koinonia-alpha-session1.js?v=243';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=242';
+} from './koinonia-alpha-session2.js?v=243';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=242';
+} from './koinonia-scenic-horizon.js?v=243';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=242';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=242';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=242';
-import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=242';
+} from './koinonia-alpha-hub.js?v=243';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=243';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=243';
+import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=243';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -5579,7 +5579,7 @@ const EmberHavenEngine = {
         }
     },
 
-    openCoopLobbyModal() {
+    openCoopLobbyModal(extraOpts = {}) {
         if (this.isRestModeActive()) {
             this.showToast('🌙 Starry Rest Mode is active — Co-Op mini-games rest until tomorrow’s Manila reset. My Journey & your Island stay open!');
             return;
@@ -5589,6 +5589,16 @@ const EmberHavenEngine = {
             return;
         }
         this.coopState.errorMsg = '';
+        const autoCode = extraOpts && (extraOpts.autoJoinRoomCode || extraOpts.joinRoomCode);
+        if (autoCode) {
+            const cleanCode = String(autoCode).trim().toUpperCase();
+            this.coopState.partyAutoJoinCode = cleanCode;
+            this.coopState.partyRole = (extraOpts && extraOpts.partyRole) || (extraOpts && extraOpts.isHost ? 'host' : 'member');
+            if (extraOpts && extraOpts.skipPreGameLobby && typeof this.connectCoopStream === 'function') {
+                this.coopState.room = this.coopState.room || { code: cleanCode, players: [] };
+                this.connectCoopStream(cleanCode);
+            }
+        }
         this.renderCoopLobbyModal();
     },
 
@@ -10918,7 +10928,7 @@ const EmberHavenEngine = {
         return this.sportsState.overview;
     },
 
-    launchFreeThrowHoops(challenge = null) {
+    launchFreeThrowHoops(challenge = null, extraOpts = {}) {
         this.audio.playSoftClick();
         this.closeSheet();
         this.stopLoop();
@@ -10934,6 +10944,8 @@ const EmberHavenEngine = {
 
         const activeAvatar = this.getActivePlayerAvatarConfig();
         const displayName = this.getLocalPlayerDisplayName();
+        const autoJoinCode = (extraOpts && (extraOpts.autoJoinRoomCode || extraOpts.joinRoomCode)) || null;
+        const skipLobby = Boolean(extraOpts && (extraOpts.skipPreGameLobby || autoJoinCode));
         KoinoniaSports.open({
             publicMode: isPublic,
             actorMode: (this.publicModeState && this.publicModeState.actorMode) || 'member',
@@ -10946,7 +10958,12 @@ const EmberHavenEngine = {
             personalBest,
             challenge: isPublic ? null : (challenge || null),
             overviewData: isPublic ? null : (overview || null),
-            openLobbyFirst: true,
+            autoJoinRoomCode: autoJoinCode,
+            joinRoomCode: autoJoinCode,
+            skipPreGameLobby: skipLobby,
+            partyRole: (extraOpts && extraOpts.partyRole) || null,
+            isPartyHost: Boolean(extraOpts && (extraOpts.isPartyHost || extraOpts.isHost)),
+            openLobbyFirst: !skipLobby,
             showPingBadge: Boolean(this.canSubmitTesterNote() || this.canViewOnlineRoster()),
             onPublicRoundComplete: (data) => {
                 if (data && data.communityGoal && this.publicModeState && this.publicModeState.worldLoop) {
@@ -12253,7 +12270,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=242');
+                const mod = await import('./koinonia-sports-fest.js?v=243');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -12268,10 +12285,15 @@ const EmberHavenEngine = {
         this.stopLoop();
         const activeAvatar = this.getActivePlayerAvatarConfig();
         const displayName = this.getLocalPlayerDisplayName();
+        const autoJoinCode = (extraOpts && (extraOpts.autoJoinRoomCode || extraOpts.joinRoomCode)) || null;
+        const skipLobby = Boolean(extraOpts && (extraOpts.skipPreGameLobby || autoJoinCode));
         sfApi.open({
             sportSlug,
-            joinRoomCode: (extraOpts && extraOpts.joinRoomCode) || null,
-            isPartyHost: Boolean(extraOpts && extraOpts.isPartyHost),
+            autoJoinRoomCode: autoJoinCode,
+            joinRoomCode: autoJoinCode,
+            skipPreGameLobby: skipLobby,
+            partyRole: (extraOpts && extraOpts.partyRole) || null,
+            isPartyHost: Boolean(extraOpts && (extraOpts.isPartyHost || extraOpts.isHost)),
             graphicsMode: (this.uiPrefs && this.uiPrefs.graphicsMode) || 'standard',
             avatar: activeAvatar,
             avatarConfig: activeAvatar,
@@ -12279,7 +12301,7 @@ const EmberHavenEngine = {
             muted: Boolean(this.audio && this.audio.muted),
             actorMode: (this.publicModeState && this.publicModeState.actorMode) || 'member',
             showPingBadge: Boolean(this.canSubmitTesterNote() || this.canViewOnlineRoster()),
-            openLobbyFirst: true,
+            openLobbyFirst: !skipLobby,
             onSportCompleted: (result) => {
                 if (result && result.communityGoal && this.publicModeState && this.publicModeState.worldLoop) {
                     this.publicModeState.worldLoop.communityGoal = result.communityGoal;
@@ -12373,7 +12395,15 @@ const EmberHavenEngine = {
             : '/play/join?return=/play';
 
         let ctaHtml = '';
-        if (isGuest) {
+        if (isGuest && feat.id) {
+            ctaHtml = `
+                <div class="eh-live-optional-cta">
+                    <button type="button" class="eh-btn-primary eh-btn-full" data-eh-guest-quick-prereg="${Number(feat.id)}" data-eh-guest-prereg-title="${escapeHtml(feat.title || 'Torchbearers Gathering')}">🎟️ Quick Pre-Register (No Account Needed)</button>
+                    <a href="${escapeHtml(joinHref)}" class="eh-btn-secondary eh-btn-full" style="text-decoration:none;text-align:center;margin-top:6px;">🌱 Interested? Learn How to Join &amp; Save Progress (Optional)</a>
+                    <small class="eh-live-optional-note">Free · Optional · Bring a friend or parent</small>
+                </div>
+            `;
+        } else if (isGuest) {
             ctaHtml = `
                 <div class="eh-live-optional-cta">
                     <a href="${escapeHtml(joinHref)}" class="eh-btn-primary eh-btn-full" style="text-decoration:none;text-align:center;">🌱 Interested? Learn How to Join &amp; Save Progress (Optional)</a>
@@ -12504,7 +12534,7 @@ const EmberHavenEngine = {
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=242');
+                const mod = await import('./koinonia-builders-bay.js?v=243');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -12521,7 +12551,10 @@ const EmberHavenEngine = {
         const displayName = this.getLocalPlayerDisplayName();
         buildersApi.open({
             onReturnPlayHub: () => { if (this.isOpenFlag) this.openPublicPlayHub(); },
+            autoJoinRoomCode: (extraOpts && extraOpts.autoJoinRoomCode) || prefillJoinCode || null,
             joinCode: prefillJoinCode || (this.publicModeState && this.publicModeState.joinCode) || '',
+            skipPreGameLobby: Boolean(extraOpts && extraOpts.skipPreGameLobby),
+            partyRole: (extraOpts && extraOpts.partyRole) || null,
             room: extraOpts && extraOpts.room ? extraOpts.room : null,
             isHost: Boolean(extraOpts && extraOpts.isHost),
             graphicsMode: (this.uiPrefs && this.uiPrefs.graphicsMode) || 'standard',
@@ -13078,10 +13111,27 @@ const EmberHavenEngine = {
     },
 
     async launchDawnbreakDay(dayNum, extraOpts = {}) {
-        const st = this.dawnbreakState;
-        const data = st && st.data;
-        const dayDef = data && Array.isArray(data.days) ? data.days.find((d) => d.day === Number(dayNum)) : null;
-        if (!dayDef || !dayDef.unlocked) {
+        const autoJoinCode = (extraOpts && (extraOpts.autoJoinRoomCode || extraOpts.roomCode || extraOpts.joinRoomCode)) || null;
+        const skipLobby = Boolean(extraOpts && (extraOpts.skipPreGameLobby || autoJoinCode));
+        let st = this.dawnbreakState;
+        let data = st && st.data;
+        if (!data || !Array.isArray(data.days) || data.days.length === 0) {
+            try {
+                const res = await fetch('/api/koinonia/public/season/dawnbreak', { credentials: 'same-origin', cache: 'no-store' });
+                const fetched = res.ok ? await res.json().catch(() => null) : null;
+                if (fetched && fetched.ok) {
+                    this.dawnbreakState = { ...(this.dawnbreakState || {}), data: fetched };
+                    st = this.dawnbreakState;
+                    data = fetched;
+                }
+            } catch (_err) {}
+        }
+        const parsedDay = Math.max(1, Math.min(30, Number(dayNum) || 1));
+        let dayDef = data && Array.isArray(data.days) ? data.days.find((d) => d.day === parsedDay) : null;
+        if (!dayDef && autoJoinCode) {
+            dayDef = (data && Array.isArray(data.days) && data.days[0]) || { day: parsedDay, title: `Day ${parsedDay}`, unlocked: true };
+        }
+        if (!dayDef || (!dayDef.unlocked && !autoJoinCode)) {
             this.showToast('🔒 Complete earlier days first to unlock this day.');
             return;
         }
@@ -13090,7 +13140,7 @@ const EmberHavenEngine = {
             : null;
         if (!dbApi) {
             try {
-                const mod = await import('./koinonia-dawnbreak-3d.js?v=242');
+                const mod = await import('./koinonia-dawnbreak-3d.js?v=243');
                 dbApi = (mod && (mod.default || mod.KoinoniaDawnbreak3D))
                     || (typeof window !== 'undefined' ? window.KoinoniaDawnbreak3D : null);
             } catch (_err) {
@@ -13105,18 +13155,21 @@ const EmberHavenEngine = {
         this.stopLoop();
         const activeAvatar = this.getActivePlayerAvatarConfig();
         const displayName = this.getLocalPlayerDisplayName();
-        const unlockedRoles = (data.progress && Array.isArray(data.progress.unlockedRoles)) ? data.progress.unlockedRoles : ['navigator'];
+        const unlockedRoles = (data && data.progress && Array.isArray(data.progress.unlockedRoles)) ? data.progress.unlockedRoles : ['navigator'];
         dbApi.open({
             dayDef,
             unlockedRoles,
-            joinRoomCode: (extraOpts && extraOpts.roomCode) || null,
+            autoJoinRoomCode: autoJoinCode,
+            joinRoomCode: autoJoinCode,
+            skipPreGameLobby: skipLobby,
+            partyRole: (extraOpts && extraOpts.partyRole) || null,
             coopMode: (extraOpts && extraOpts.mode) || 'coop',
-            isPartyHost: Boolean(extraOpts && extraOpts.isHost),
+            isPartyHost: Boolean(extraOpts && (extraOpts.isPartyHost || extraOpts.isHost)),
             graphicsMode: (this.uiPrefs && this.uiPrefs.graphicsMode) || 'standard',
             avatar: activeAvatar,
             avatarConfig: activeAvatar,
             displayName,
-            openLobbyFirst: true,
+            openLobbyFirst: !skipLobby,
             showPingBadge: Boolean(this.canSubmitTesterNote() || this.canViewOnlineRoster()),
             onComplete: (result) => {
                 if (result && result.communityGoal && this.publicModeState && this.publicModeState.worldLoop) {
@@ -13139,7 +13192,7 @@ const EmberHavenEngine = {
             : null;
         if (!campApi) {
             try {
-                const mod = await import('./koinonia-campaigns.js?v=242');
+                const mod = await import('./koinonia-campaigns.js?v=243');
                 campApi = (mod && (mod.default || mod.KoinoniaCampaigns))
                     || (typeof window !== 'undefined' ? window.KoinoniaCampaigns : null);
             } catch (_err) {
@@ -13402,8 +13455,10 @@ const EmberHavenEngine = {
                     : '<div class="eh-hub-ev__poster eh-hub-ev__poster--fallback" aria-hidden="true">📅</div>';
                 let actionHtml = '';
                 if (isPublicGuest) {
-                    const joinHref = `/play/join?return=/play&event=${encodeURIComponent(String(evId))}`;
-                    actionHtml = `<a href="${escapeHtml(joinHref)}" class="eh-btn-primary eh-btn-sm" style="text-decoration:none;">🎟️ Pre-Register &amp; Join</a>`;
+                    const guestDone = Boolean(this.guestPreRegDoneIds && this.guestPreRegDoneIds.has(evId));
+                    actionHtml = guestDone
+                        ? '<span class="eh-mirror-pill eh-mirror-pill--verified">✓ Pre-Registered!</span>'
+                        : `<button type="button" class="eh-btn-primary eh-btn-sm" data-eh-guest-quick-prereg="${evId}" data-eh-guest-prereg-title="${escapeHtml(ev.title || 'FOG Gathering')}">🎟️ Pre-Register</button>`;
                 } else if (ev.preRegistered) {
                     actionHtml = '<span class="eh-mirror-pill eh-mirror-pill--verified">✓ Pre-Registered!</span>';
                 } else {
@@ -13909,7 +13964,15 @@ const EmberHavenEngine = {
             }
             return;
         }
+        try {
+            if (typeof sessionStorage !== 'undefined') {
+                sessionStorage.setItem('fog_return_to_koinonia', '1');
+            }
+        } catch (_err) {}
         this.close();
+        if (typeof window.syncFogReturnToKoinoniaPill === 'function') {
+            window.syncFogReturnToKoinoniaPill();
+        }
         if (typeof window.switchTab === 'function') {
             if (key === 'events') {
                 window.switchTab('eventsTab');
@@ -16643,6 +16706,7 @@ const EmberHavenEngine = {
 
     async openEmberGalleryModal(targetYouthId = null) {
         this.audio.playSoftClick();
+        this.pushModalNavCurrent('ember_gallery');
         this.closeHudPopovers(false);
         if (this.greetState && this.greetState.open) {
             this.greetState.open = false;
@@ -17150,7 +17214,11 @@ const EmberHavenEngine = {
                                 <div class="eh-grace-spotlight__meta">📅 ${escapeHtml(nextEv.eventDate || '')}${nextEv.timeLabel12h ? ` · 🕒 ${escapeHtml(nextEv.timeLabel12h)}` : ''}</div>
                                 <div class="eh-grace-spotlight__meta">📍 ${escapeHtml(nextEv.venue || nextEv.siteName || 'FOG Center')}</div>
                                 <p class="eh-grace-spotlight__teaser">✨ ${escapeHtml(nextEv.unlockTeaser || 'Pre-register & check in to unlock Promise Keeper + your next Wall of Faith photo!')}</p>
-                                <button type="button" class="eh-btn-primary eh-gallery-ctrl-btn" data-eh-open-upcoming-events="1">${nextEv.alreadyPreRegistered ? '📅 View Event Details' : '🎟️ 1-Tap Pre-Register / View Event'}</button>
+                                ${nextEv.alreadyPreRegistered
+                                    ? '<span class="eh-mirror-pill eh-mirror-pill--verified">✓ Pre-Registered!</span>'
+                                    : (nextEv.id
+                                        ? `<button type="button" class="eh-btn-primary eh-gallery-ctrl-btn" data-eh-grace-prereg="${Number(nextEv.id)}" data-eh-grace-prereg-title="${escapeHtml(nextEv.name || 'FOG Gathering')}">🎟️ 1-Tap Pre-Register</button>`
+                                        : '<button type="button" class="eh-btn-primary eh-gallery-ctrl-btn" data-eh-open-upcoming-events="1">📅 View Upcoming Events</button>')}
                             </div>
                        </div>`
                     : `<div class="eh-grace-spotlight-empty">
@@ -18625,9 +18693,14 @@ const EmberHavenEngine = {
         if (st.pollTimerId || typeof setInterval !== 'function') return;
         st.pollTimerId = setInterval(() => {
             if (!this.isOpenFlag || this.pausedByVisibility) return;
+            if (typeof document !== 'undefined' && document.hidden) return;
             if (this.publicModeState && this.publicModeState.actorMode === 'guest') return;
+            if (!st.activeParty && !st.launchCountdown) {
+                this.stopPartyPollLoop();
+                return;
+            }
             void this.syncActivePartyState({ silent: true });
-        }, 9000);
+        }, 1200);
         if (typeof st.pollTimerId.unref === 'function') st.pollTimerId.unref();
     },
 
@@ -18698,7 +18771,7 @@ const EmberHavenEngine = {
         banner.innerHTML = `
             <div class="eh-party-invite-banner__copy">
                 <span class="eh-party-invite-banner__title">${escapeHtml(gameIcon)} <strong>${escapeHtml(invite.hostIgn || 'A friend')}</strong> invited you to <strong>${escapeHtml(gameName)}</strong>!</span>
-                <small>Tap Accept to join the live Party Room &amp; squad chat</small>
+                <small>Tap Accept to join the live Campfire Party &amp; chat</small>
             </div>
             <div class="eh-party-invite-banner__actions">
                 <button type="button" class="eh-party-invite-btn eh-party-invite-btn--accept" data-eh-party-accept="${escapeHtml(invite.partyId)}">✅ Accept</button>
@@ -18792,15 +18865,21 @@ const EmberHavenEngine = {
                     this.startPartyPollLoop();
                 } else if (!st.launchCountdown) {
                     st.activeParty = null;
+                    this.stopPartyPollLoop();
                     this.removeFloatingPartyPill();
                 }
                 if (Array.isArray(data.pendingInvites) && data.pendingInvites.length > 0 && !st.activeParty) {
                     this.showGamePartyInviteBanner(data.pendingInvites[0]);
                 }
-                if (data.pendingLaunch && data.pendingLaunch.partyId) {
-                    const launchKey = `${data.pendingLaunch.partyId}:${data.pendingLaunch.launchAt || ''}`;
+                const resolvedPendingLaunch = (data.pendingLaunch && data.pendingLaunch.partyId)
+                    ? data.pendingLaunch
+                    : (data.activeParty && (data.activeParty.status === 'starting' || data.activeParty.status === 'launched') && data.activeParty.launchPayload
+                        ? data.activeParty.launchPayload
+                        : null);
+                if (resolvedPendingLaunch && resolvedPendingLaunch.partyId) {
+                    const launchKey = `${resolvedPendingLaunch.partyId}:${resolvedPendingLaunch.launchAt || ''}`;
                     if (st.lastHandledLaunchKey !== launchKey) {
-                        this.handlePartyLaunchEvent(data.pendingLaunch);
+                        this.handlePartyLaunchEvent(resolvedPendingLaunch);
                     }
                 }
             }
@@ -19162,14 +19241,21 @@ const EmberHavenEngine = {
 
     async launchFromGameParty(launch) {
         if (!launch || !launch.gameMode) return;
+        this.stopPartyPollLoop();
         this.closeSheet(true);
         const mode = String(launch.gameMode).toLowerCase();
         const internalCode = String(launch.internalRoomCode || '').trim().toUpperCase();
         const myKey = this.getMyActorKey();
         const isHost = Boolean(myKey && launch.hostActorKey && myKey === launch.hostActorKey);
+        const partyRole = isHost ? 'host' : 'member';
 
         if (mode === 'builders_bay') {
-            await this.openPublicBuildersCoopModal(internalCode, { isHost });
+            await this.openPublicBuildersCoopModal(internalCode, {
+                isHost,
+                autoJoinRoomCode: internalCode,
+                skipPreGameLobby: true,
+                partyRole
+            });
             return;
         }
         if (mode === 'dawnbreak_coop' || mode === 'dawnbreak_clash') {
@@ -19179,8 +19265,12 @@ const EmberHavenEngine = {
                 : (dayMatch ? Math.max(1, Math.min(30, Number(dayMatch[1]))) : 1);
             await this.launchDawnbreakDay(dayNum, {
                 roomCode: internalCode,
+                autoJoinRoomCode: internalCode,
+                skipPreGameLobby: true,
+                partyRole,
                 mode: mode === 'dawnbreak_clash' ? 'clash_2v2' : 'coop',
-                isHost
+                isHost,
+                isPartyHost: isHost
             });
             return;
         }
@@ -19188,24 +19278,50 @@ const EmberHavenEngine = {
             this.openSummitTrials({
                 courseSlug: launch.courseSlug || 'sky-ridge-run',
                 tier: launch.subMode || 'casual',
+                autoJoinRoomCode: internalCode,
                 joinRoomCode: internalCode,
+                skipPreGameLobby: true,
+                partyRole,
                 isPartyHost: isHost
             });
             return;
         }
         if (mode === 'lantern_coop') {
-            if (typeof this.openCoopLobbyModal === 'function') this.openCoopLobbyModal();
+            if (typeof this.openCoopLobbyModal === 'function') {
+                this.openCoopLobbyModal({
+                    autoJoinRoomCode: internalCode,
+                    joinRoomCode: internalCode,
+                    skipPreGameLobby: true,
+                    partyRole,
+                    isHost
+                });
+            }
+            return;
+        }
+        if (mode === 'hoops_showdown') {
+            this.launchFreeThrowHoops(null, {
+                autoJoinRoomCode: internalCode,
+                joinRoomCode: internalCode,
+                skipPreGameLobby: true,
+                partyRole,
+                isPartyHost: isHost
+            });
             return;
         }
         const sportsMap = {
             pickleball: 'pickleball',
             beach_volley: 'volley-rally',
             beach_tennis: 'beach-tennis',
-            hoops_showdown: 'hoops',
             penalty_showdown: 'penalty-kick'
         };
         if (sportsMap[mode]) {
-            await this.openSportsFestGame(sportsMap[mode], { joinRoomCode: internalCode, isPartyHost: isHost });
+            await this.openSportsFestGame(sportsMap[mode], {
+                autoJoinRoomCode: internalCode,
+                joinRoomCode: internalCode,
+                skipPreGameLobby: true,
+                partyRole,
+                isPartyHost: isHost
+            });
         }
     },
 
@@ -19223,37 +19339,208 @@ const EmberHavenEngine = {
             .filter((p) => p && p.actorKey && !memberKeySet.has(p.actorKey));
         const selectedSet = new Set(Array.isArray(st.selectedInviteKeys) ? st.selectedInviteKeys : []);
         const countdown = st.launchCountdown;
+        const sigs = st._domSigs || (st._domSigs = {});
 
-        const countdownHtml = countdown
-            ? `<div class="eh-party-countdown-banner" data-eh-party-countdown="1" role="alert" aria-live="assertive">
-                    <div class="eh-party-countdown-banner__num">${Math.max(1, Number(countdown.remainingSec) || 1)}</div>
-                    <div class="eh-party-countdown-banner__copy">
-                        <strong>🚀 Starting ${escapeHtml(countdown.gameLabel || (party && party.gameLabel) || 'Game')}!</strong>
-                        <small>Pulling every squad member into the match together…</small>
+        // Mount the Party Room shell ONCE when opening; patch only changed inner nodes in-place (zero flicker!)
+        let modalEl = (!this.sheetEl.hidden && this.sheetEl.querySelector)
+            ? this.sheetEl.querySelector('#ehPartyRoomModal')
+            : null;
+
+        if (!modalEl) {
+            st._domSigs = {};
+            this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
+            this.sheetEl.hidden = false;
+            this.sheetEl.innerHTML = `
+                <div id="ehPartyRoomModal" class="eh-sheet eh-sheet--mirror eh-public-modal kpub-modal eh-party-room-modal" role="dialog" aria-modal="true" aria-label="Campfire Party Room">
+                    <div class="eh-sheet__head">
+                        <div>
+                            <span class="eh-eyebrow">Live Campfire Party · Zero Room Codes</span>
+                            <div class="eh-campfire-head-row">
+                                <h3 data-eh-party-title="1">🤝 Campfire Party</h3>
+                                <button type="button" class="eh-campfire-explainer-btn" data-eh-campfire-explainer="1" aria-expanded="false" aria-label="What is a Campfire?" title="What is a Campfire?">?</button>
+                            </div>
+                        </div>
+                        <div class="eh-party-head-actions" data-eh-party-head-actions="1"></div>
                     </div>
-                    <button type="button" class="eh-btn-secondary eh-btn-sm" data-eh-party-leave="1">🚪 Leave Party</button>
-               </div>`
-            : '';
-
-        const slotsHtml = members.map((m) => {
-            const bustSvg = renderAvatarPortraitSvgSafe(m.avatar || DEFAULT_AVATAR_CONFIG, { size: 46 });
-            const isMemberHost = m.role === 'host' || (party && m.actorKey === party.hostActorKey);
-            const stateBadge = m.state === 'joined'
-                ? '<span class="eh-party-slot__state eh-party-slot__state--joined">✅ Joined</span>'
-                : '<span class="eh-party-slot__state eh-party-slot__state--invited">⏳ Invited</span>';
-            return `
-                <div class="eh-party-slot ${m.state === 'joined' ? 'eh-party-slot--joined' : 'eh-party-slot--invited'}" data-eh-party-member="${escapeHtml(m.actorKey)}">
-                    <span class="eh-party-slot__avatar" aria-hidden="true">${bustSvg}</span>
-                    <div class="eh-party-slot__meta">
-                        <strong>${escapeHtml(m.ign || 'Friend')}${isMemberHost ? ' <span class="eh-party-host-badge">👑 Host</span>' : ''}</strong>
-                        ${stateBadge}
+                    <div class="eh-campfire-explainer-popover" data-eh-campfire-explainer-popover="1" role="note" hidden>
+                        <strong>What is a Campfire?</strong>
+                        <p>Campfires are informal, welcoming fellowship &amp; play groups. Once a Campfire gathers actively in real life, leaders can convert it into a permanent official Fire Circle!</p>
+                    </div>
+                    <div class="eh-sheet__body" data-scrollable="1">
+                        <div data-eh-party-error="1" hidden></div>
+                        <div data-eh-party-countdown="1" hidden></div>
+                        <div data-eh-party-active-wrap="1" hidden>
+                            <div class="eh-mirror-card eh-mirror-card--highlight">
+                                <div class="eh-mirror-card__head">
+                                    <h4 data-eh-party-count="1">🔥 Campfire Party</h4>
+                                    <span class="eh-mirror-pill eh-mirror-pill--verified" data-eh-party-status-pill="1">🟢 Open</span>
+                                </div>
+                                <div class="eh-party-slots-grid" data-eh-party-members="1"></div>
+                                <div class="eh-party-primary-row" data-eh-party-actions="1"></div>
+                            </div>
+                            <div data-eh-party-invite-picker="1"></div>
+                            <div data-eh-party-chat-wrap="1"></div>
+                        </div>
+                        <p class="eh-chapter-card__sub" data-eh-party-empty="1" hidden></p>
                     </div>
                 </div>
             `;
-        }).join('');
+            modalEl = this.sheetEl.querySelector('#ehPartyRoomModal');
+            this.syncRoamJoystickVisibility();
+        }
+        if (!modalEl) return;
 
-        const invitePickerHtml = isHost && !countdown
-            ? `<div class="eh-mirror-card">
+        const patchIfChanged = (key, sig, fn) => {
+            if (st._domSigs[key] === sig) return;
+            st._domSigs[key] = sig;
+            fn();
+        };
+
+        // 1. Title & Header Actions
+        const titleSig = `${(party && party.gameIcon) || '🤝'}|${(party && party.gameLabel) || 'Campfire Party'}`;
+        patchIfChanged('title', titleSig, () => {
+            const el = modalEl.querySelector('[data-eh-party-title]');
+            if (el) el.textContent = `${(party && party.gameIcon) || '🤝'} ${(party && party.gameLabel) || 'Campfire Party'}`;
+        });
+
+        const headActSig = `${Boolean(party && !countdown)}`;
+        patchIfChanged('headActions', headActSig, () => {
+            const el = modalEl.querySelector('[data-eh-party-head-actions]');
+            if (el) {
+                el.innerHTML = `
+                    ${party && !countdown ? '<button type="button" class="eh-btn-secondary eh-btn-xs" data-eh-party-minimize="1" title="Minimize &amp; Roam Island">— Minimize</button>' : ''}
+                    <button type="button" class="eh-sheet__close" data-eh-party-refresh="1" aria-label="Refresh Party">🔄</button>
+                `;
+            }
+        });
+
+        // 2. Error Banner
+        const errSig = String(st.errorMsg || '');
+        patchIfChanged('error', errSig, () => {
+            const el = modalEl.querySelector('[data-eh-party-error]');
+            if (!el) return;
+            if (errSig) {
+                el.hidden = false;
+                el.innerHTML = `<div class="eh-coop-error">${escapeHtml(errSig)}</div>`;
+            } else {
+                el.hidden = true;
+                el.innerHTML = '';
+            }
+        });
+
+        // 3. Countdown Banner (in-place digit update — zero flicker!)
+        const cdSec = countdown ? Math.max(1, Number(countdown.remainingSec) || 1) : 0;
+        const cdLabel = countdown ? (countdown.gameLabel || (party && party.gameLabel) || 'Game') : '';
+        const cdSig = countdown ? `${cdSec}|${cdLabel}` : 'none';
+        patchIfChanged('countdown', cdSig, () => {
+            const el = modalEl.querySelector('[data-eh-party-countdown]');
+            if (!el) return;
+            if (!countdown) {
+                el.hidden = true;
+                el.innerHTML = '';
+                return;
+            }
+            el.hidden = false;
+            const numNode = el.querySelector('.eh-party-countdown-banner__num');
+            if (numNode && el.getAttribute('data-cd-label') === cdLabel) {
+                numNode.textContent = String(cdSec);
+            } else {
+                el.setAttribute('data-cd-label', cdLabel);
+                el.innerHTML = `
+                    <div class="eh-party-countdown-banner" role="alert" aria-live="assertive">
+                        <div class="eh-party-countdown-banner__num">${cdSec}</div>
+                        <div class="eh-party-countdown-banner__copy">
+                            <strong>🚀 Starting ${escapeHtml(cdLabel)}!</strong>
+                            <small>Pulling every Campfire teammate into the match together…</small>
+                        </div>
+                        <button type="button" class="eh-btn-secondary eh-btn-sm" data-eh-party-leave="1">🚪 Leave Party</button>
+                    </div>
+                `;
+            }
+        });
+
+        const activeWrap = modalEl.querySelector('[data-eh-party-active-wrap]');
+        const emptyEl = modalEl.querySelector('[data-eh-party-empty]');
+        if (!party) {
+            if (activeWrap) activeWrap.hidden = true;
+            if (emptyEl) {
+                emptyEl.hidden = false;
+                emptyEl.textContent = st.loading
+                    ? 'Opening Campfire Party…'
+                    : 'Pick any game on Koinonia Island and tap Play with Friends to start a live Campfire Party!';
+            }
+            return;
+        }
+        if (activeWrap) activeWrap.hidden = false;
+        if (emptyEl) emptyEl.hidden = true;
+
+        // 4. Member Count & Status Pill
+        const countSig = `${joinedMembers.length}/${Number(party.maxPlayers) || 4}|${invitedMembers.length}|${party.status}`;
+        patchIfChanged('countStatus', countSig, () => {
+            const cEl = modalEl.querySelector('[data-eh-party-count]');
+            if (cEl) {
+                cEl.textContent = `🔥 Campfire Party (${joinedMembers.length}/${Number(party.maxPlayers) || 4}${invitedMembers.length > 0 ? ` · ${invitedMembers.length} invited` : ''})`;
+            }
+            const sEl = modalEl.querySelector('[data-eh-party-status-pill]');
+            if (sEl) {
+                sEl.textContent = (party.status === 'starting' || party.status === 'launched' || countdown) ? '🚀 Launching' : '🟢 Open';
+            }
+        });
+
+        // 5. Member Slots (patch ONLY when member list/state/host changes)
+        const membersSig = members.map((m) => `${m.actorKey}:${m.ign}:${m.role}:${m.state}:${party.hostActorKey}`).join(';');
+        patchIfChanged('members', membersSig, () => {
+            const el = modalEl.querySelector('[data-eh-party-members]');
+            if (!el) return;
+            el.innerHTML = members.map((m) => {
+                const bustSvg = renderAvatarPortraitSvgSafe(m.avatar || DEFAULT_AVATAR_CONFIG, { size: 46 });
+                const isMemberHost = m.role === 'host' || (party && m.actorKey === party.hostActorKey);
+                const stateBadge = m.state === 'joined'
+                    ? '<span class="eh-party-slot__state eh-party-slot__state--joined">✅ Joined</span>'
+                    : '<span class="eh-party-slot__state eh-party-slot__state--invited">⏳ Invited</span>';
+                return `
+                    <div class="eh-party-slot ${m.state === 'joined' ? 'eh-party-slot--joined' : 'eh-party-slot--invited'}" data-eh-party-member="${escapeHtml(m.actorKey)}">
+                        <span class="eh-party-slot__avatar" aria-hidden="true">${bustSvg}</span>
+                        <div class="eh-party-slot__meta">
+                            <strong>${escapeHtml(m.ign || 'Friend')}${isMemberHost ? ' <span class="eh-party-host-badge">👑 Host</span>' : ''}</strong>
+                            ${stateBadge}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        });
+
+        // 6. Primary Actions (Start / Waiting / Leave)
+        const actionsSig = `${isHost}|${Boolean(countdown)}|${Boolean(st.starting)}|${joinedMembers.length}|${party.hostIgn || ''}`;
+        patchIfChanged('actions', actionsSig, () => {
+            const el = modalEl.querySelector('[data-eh-party-actions]');
+            if (!el) return;
+            const startControlHtml = !countdown
+                ? (isHost
+                    ? `<button type="button" class="eh-btn-primary eh-party-start-btn" data-eh-party-start="1" ${st.starting || joinedMembers.length < 2 ? 'disabled' : ''}>
+                            ${st.starting ? 'Starting…' : (joinedMembers.length >= 2 ? `🚀 Start Game (${joinedMembers.length} Ready)` : '⏳ Waiting for a Friend to Join…')}
+                       </button>`
+                    : `<div class="eh-party-wait-pill">⏳ Ready! Waiting for Host <strong>${escapeHtml(party.hostIgn || 'Host')}</strong> to tap Start Game…</div>`)
+                : '';
+            el.innerHTML = `
+                ${startControlHtml}
+                ${!countdown ? '<button type="button" class="eh-btn-secondary eh-btn-sm" data-eh-party-leave="1">🚪 Leave Party</button>' : ''}
+            `;
+        });
+
+        // 7. Invite Picker (Host only, when not counting down)
+        const inviteSig = (isHost && !countdown)
+            ? `open|${Boolean(st.inviting)}|${Array.from(selectedSet).sort().join(',')}|${availableOnline.map((p) => `${p.actorKey}:${p.ign}:${p.location || p.activity || ''}`).join(';')}`
+            : 'hidden';
+        patchIfChanged('invitePicker', inviteSig, () => {
+            const el = modalEl.querySelector('[data-eh-party-invite-picker]');
+            if (!el) return;
+            if (!isHost || countdown) {
+                el.innerHTML = '';
+                return;
+            }
+            el.innerHTML = `
+                <div class="eh-mirror-card">
                     <div class="eh-mirror-card__head">
                         <h4>➕ Invite Online Friends</h4>
                         <span class="eh-mirror-pill eh-mirror-pill--verified">🟢 ${availableOnline.length} Available</span>
@@ -19272,7 +19559,7 @@ const EmberHavenEngine = {
                                     <span class="eh-lobby-player-card__check" aria-hidden="true">${sel ? '✅' : '＋'}</span>
                                 </button>`;
                             }).join('')
-                            : '<p class="eh-chapter-card__sub" style="margin:0;">All visible online friends are already in this Party Room (Incognito friends stay private).</p>'}
+                            : '<p class="eh-chapter-card__sub" style="margin:0;">All visible online friends are already in this Campfire Party (Incognito friends stay private).</p>'}
                     </div>
                     ${availableOnline.length > 0 ? `
                     <div class="eh-lobby-actions-row">
@@ -19280,93 +19567,80 @@ const EmberHavenEngine = {
                             ${st.inviting ? 'Inviting…' : `📨 Invite Friends (${selectedSet.size})`}
                         </button>
                     </div>` : ''}
-               </div>`
-            : '';
+                </div>
+            `;
+        });
 
+        // 8. Campfire Party Chat (mount form once, patch [data-eh-party-chat-list] in-place so typing never flickers!)
         const elig = st.chatEligibility || null;
         const chatMessages = Array.isArray(st.chatMessages) ? st.chatMessages : [];
-        let partyChatHtml = '';
-        if (elig && elig.eligible) {
-            const msgsHtml = chatMessages.length > 0
-                ? chatMessages.map((m) => `<div class="eh-lobby-chat-msg"><strong>${escapeHtml(m.displayName || 'Friend')}:</strong> <span>${escapeHtml(m.text || '')}</span></div>`).join('')
-                : '<p class="eh-chapter-card__sub" style="margin:0;">Verified Party Chat is open! Plan your game together.</p>';
-            partyChatHtml = `
-                <div class="eh-lobby-chat-card" data-eh-party-chat="1">
-                    <div class="eh-mirror-card__head">
-                        <h4>💬 Verified Party Chat</h4>
-                        <span class="eh-mirror-pill eh-mirror-pill--verified">Safe Shield</span>
-                    </div>
-                    ${st.chatErrorMsg ? `<div class="eh-coop-error">${escapeHtml(st.chatErrorMsg)}</div>` : ''}
-                    <div class="eh-lobby-chat-feed">${msgsHtml}</div>
-                    <form class="eh-lobby-chat-form" data-eh-party-chat-form="1">
-                        <input type="text" name="text" maxlength="100" placeholder="Chat with your party (max 100 chars)…" autocomplete="off" ${st.sendingChat ? 'disabled' : ''}>
-                        <button type="submit" class="eh-btn-primary eh-btn-sm" ${st.sendingChat ? 'disabled' : ''}>Send</button>
-                    </form>
-                </div>
-            `;
-        } else {
-            const lockedMsg = !elig || elig.reasonCode === 'SQUAD_CHAT_DISABLED'
-                ? 'Leader Squad Chat is currently set to Tactical Callouts Only — zero text input needed!'
-                : (elig.reasonCode === 'FACE_TO_FACE_REQUIRED'
-                    ? `Attend ${Math.max(1, Number(elig.remainingEvents) || 1)} more face-to-face FOG gathering${Number(elig.remainingEvents) === 1 ? '' : 's'} (${Number(elig.attendedCount) || 0}/${Number(elig.minEvents) || 1}) to unlock Verified Party Chat!`
-                    : (elig.reasonCode === 'SQUAD_CHAT_ADULTS_ONLY'
-                        ? 'Verified Party Chat is currently set to 18+ verified members.'
-                        : 'Check in at FOG gatherings to unlock Verified Party Chat!'));
-            partyChatHtml = `
-                <div class="eh-lobby-chat-card eh-lobby-chat-card--locked" data-eh-party-chat-locked="1">
-                    <div class="eh-mirror-card__head">
-                        <h4>🛡️ Verified Party Chat</h4>
-                        <span class="eh-mirror-pill">Protected</span>
-                    </div>
-                    <p class="eh-chapter-card__sub" style="margin:0;">${escapeHtml(lockedMsg)}</p>
-                </div>
-            `;
-        }
-
-        const startControlHtml = !countdown && party
-            ? (isHost
-                ? `<button type="button" class="eh-btn-primary eh-party-start-btn" data-eh-party-start="1" ${st.starting || joinedMembers.length < 2 ? 'disabled' : ''}>
-                        ${st.starting ? 'Starting…' : (joinedMembers.length >= 2 ? `🚀 Start Game (${joinedMembers.length} Ready)` : '⏳ Waiting for a Friend to Join…')}
-                   </button>`
-                : `<div class="eh-party-wait-pill">⏳ Ready! Waiting for Host <strong>${escapeHtml(party.hostIgn || 'Host')}</strong> to tap Start Game…</div>`)
-            : '';
-
-        this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
-        this.sheetEl.hidden = false;
-        this.sheetEl.innerHTML = `
-            <div id="ehPartyRoomModal" class="eh-sheet eh-sheet--mirror eh-public-modal kpub-modal eh-party-room-modal" role="dialog" aria-modal="true" aria-label="Game Party Room">
-                <div class="eh-sheet__head">
-                    <div>
-                        <span class="eh-eyebrow">Live Party Room · Zero Room Codes</span>
-                        <h3>${escapeHtml((party && party.gameIcon) || '🤝')} ${escapeHtml((party && party.gameLabel) || 'Party Room')}</h3>
-                    </div>
-                    <div class="eh-party-head-actions">
-                        ${party && !countdown ? '<button type="button" class="eh-btn-secondary eh-btn-xs" data-eh-party-minimize="1" title="Minimize &amp; Roam Island">— Minimize</button>' : ''}
-                        <button type="button" class="eh-sheet__close" data-eh-party-refresh="1" aria-label="Refresh Party">🔄</button>
-                    </div>
-                </div>
-                <div class="eh-sheet__body" data-scrollable="1">
-                    ${st.errorMsg ? `<div class="eh-coop-error">${escapeHtml(st.errorMsg)}</div>` : ''}
-                    ${countdownHtml}
-                    ${party ? `
-                        <div class="eh-mirror-card eh-mirror-card--highlight">
-                            <div class="eh-mirror-card__head">
-                                <h4>👥 Party Squad (${joinedMembers.length}/${Number(party.maxPlayers) || 4}${invitedMembers.length > 0 ? ` · ${invitedMembers.length} invited` : ''})</h4>
-                                <span class="eh-mirror-pill eh-mirror-pill--verified">${party.status === 'starting' ? '🚀 Launching' : '🟢 Open'}</span>
-                            </div>
-                            <div class="eh-party-slots-grid">${slotsHtml}</div>
-                            <div class="eh-party-primary-row">
-                                ${startControlHtml}
-                                ${!countdown ? '<button type="button" class="eh-btn-secondary eh-btn-sm" data-eh-party-leave="1">🚪 Leave Party</button>' : ''}
-                            </div>
+        const chatShellSig = elig && elig.eligible
+            ? 'eligible'
+            : `locked|${(elig && elig.reasonCode) || ''}|${(elig && elig.remainingEvents) || ''}`;
+        patchIfChanged('chatShell', chatShellSig, () => {
+            const wrap = modalEl.querySelector('[data-eh-party-chat-wrap]');
+            if (!wrap) return;
+            if (elig && elig.eligible) {
+                wrap.innerHTML = `
+                    <div class="eh-lobby-chat-card" data-eh-party-chat="1">
+                        <div class="eh-mirror-card__head">
+                            <h4>💬 Verified Campfire Chat</h4>
+                            <span class="eh-mirror-pill eh-mirror-pill--verified">Safe Shield</span>
                         </div>
-                        ${invitePickerHtml}
-                        ${partyChatHtml}
-                    ` : `<p class="eh-chapter-card__sub">${st.loading ? 'Opening Party Room…' : 'Pick any game on Koinonia Island and tap Play with Friends to start a live Party Room!'}</p>`}
-                </div>
-            </div>
-        `;
-        this.syncRoamJoystickVisibility();
+                        <div data-eh-party-chat-error="1" hidden></div>
+                        <div class="eh-lobby-chat-feed" data-eh-party-chat-list="1"></div>
+                        <form class="eh-lobby-chat-form" data-eh-party-chat-form="1">
+                            <input type="text" name="text" maxlength="100" placeholder="Chat with your Campfire party (max 100 chars)…" autocomplete="off">
+                            <button type="submit" class="eh-btn-primary eh-btn-sm" data-eh-party-chat-send="1">Send</button>
+                        </form>
+                    </div>
+                `;
+                delete st._domSigs.chatList;
+                delete st._domSigs.chatErr;
+            } else {
+                const lockedMsg = !elig || elig.reasonCode === 'SQUAD_CHAT_DISABLED'
+                    ? 'Leader Campfire Chat is currently set to Tactical Callouts Only — zero text input needed!'
+                    : (elig.reasonCode === 'FACE_TO_FACE_REQUIRED'
+                        ? `Attend ${Math.max(1, Number(elig.remainingEvents) || 1)} more face-to-face FOG gathering${Number(elig.remainingEvents) === 1 ? '' : 's'} (${Number(elig.attendedCount) || 0}/${Number(elig.minEvents) || 1}) to unlock Verified Campfire Chat!`
+                        : (elig.reasonCode === 'SQUAD_CHAT_ADULTS_ONLY'
+                            ? 'Verified Campfire Chat is currently set to 18+ verified members.'
+                            : 'Check in at FOG gatherings to unlock Verified Campfire Chat!'));
+                wrap.innerHTML = `
+                    <div class="eh-lobby-chat-card eh-lobby-chat-card--locked" data-eh-party-chat-locked="1">
+                        <div class="eh-mirror-card__head">
+                            <h4>🛡️ Verified Campfire Chat</h4>
+                            <span class="eh-mirror-pill">Protected</span>
+                        </div>
+                        <p class="eh-chapter-card__sub" style="margin:0;">${escapeHtml(lockedMsg)}</p>
+                    </div>
+                `;
+            }
+        });
+
+        if (elig && elig.eligible) {
+            const chatErrSig = String(st.chatErrorMsg || '');
+            patchIfChanged('chatErr', chatErrSig, () => {
+                const errEl = modalEl.querySelector('[data-eh-party-chat-error]');
+                if (!errEl) return;
+                if (chatErrSig) {
+                    errEl.hidden = false;
+                    errEl.innerHTML = `<div class="eh-coop-error">${escapeHtml(chatErrSig)}</div>`;
+                } else {
+                    errEl.hidden = true;
+                    errEl.innerHTML = '';
+                }
+            });
+            const chatListSig = chatMessages.map((m) => `${m.id || ''}:${m.displayName || ''}:${m.text || ''}`).join('|');
+            patchIfChanged('chatList', chatListSig, () => {
+                const listEl = modalEl.querySelector('[data-eh-party-chat-list]');
+                if (!listEl) return;
+                listEl.innerHTML = chatMessages.length > 0
+                    ? chatMessages.map((m) => `<div class="eh-lobby-chat-msg"><strong>${escapeHtml(m.displayName || 'Friend')}:</strong> <span>${escapeHtml(m.text || '')}</span></div>`).join('')
+                    : '<p class="eh-chapter-card__sub" style="margin:0;">Verified Campfire Chat is open! Plan your game together.</p>';
+            });
+            const sendBtn = modalEl.querySelector('[data-eh-party-chat-send]');
+            if (sendBtn) sendBtn.disabled = Boolean(st.sendingChat);
+        }
     },
 
     // ========================================================================
@@ -19540,11 +19814,264 @@ const EmberHavenEngine = {
         this.syncRoamJoystickVisibility();
     },
 
+    // ========================================================================
+    // v243 — GOAL 3: IN-KOINONIA MODAL NAVIGATION STACK (← BACK) +
+    //        GOAL 4: GUEST QUICK EVENT PRE-REGISTRATION POPUP (STAY IN KOINONIA)
+    // ========================================================================
+    ensureModalNavStack() {
+        if (!Array.isArray(this.modalNavStack)) this.modalNavStack = [];
+        return this.modalNavStack;
+    },
+
+    captureCurrentModalDescriptor() {
+        if (!this.sheetEl || this.sheetEl.hidden) return null;
+        if (this.sheetEl.querySelector('#ehTrophyHubModal')) {
+            return { kind: 'trophy_hub', category: this.trophyHubState && this.trophyHubState.activeCategory };
+        }
+        if (this.sheetEl.querySelector('#ehInspectAvatarModal')) {
+            return { kind: 'inspect_avatar', youthId: this.spotlightState && this.spotlightState.lastYouthId };
+        }
+        if (this.sheetEl.querySelector('#ehEmberGalleryModal')) {
+            return { kind: 'ember_gallery', targetYouthId: this.galleryState ? this.galleryState.targetYouthId : null };
+        }
+        const placeEl = this.sheetEl.querySelector('#ehPlaceModal');
+        if (placeEl) {
+            return { kind: 'place_hub', slug: placeEl.getAttribute('data-eh-place-slug') || (this.placeHubState && this.placeHubState.slug) || '' };
+        }
+        if (this.sheetEl.querySelector('#ehGraceReportModal')) {
+            return { kind: 'grace_report' };
+        }
+        if (this.sheetEl.querySelector('#ehPointsGuideModal')) {
+            return { kind: 'points_guide' };
+        }
+        if (this.sheetEl.querySelector('#ehAvatarModal')) {
+            return { kind: 'wardrobe' };
+        }
+        if (this.sheetEl.querySelector('#ehMirrorModal') || this.sheetEl.querySelector('[data-eh-mirror-dashboard]')) {
+            return { kind: 'hero_dashboard', tab: this.mirrorState && this.mirrorState.activeTab };
+        }
+        if (this.sheetEl.querySelector('[data-eh-live-stage-modal]')) {
+            return { kind: 'live_stage' };
+        }
+        if (this.sheetEl.querySelector('#ehPartyRoomModal')) {
+            return { kind: 'party_room' };
+        }
+        return null;
+    },
+
+    pushModalNavCurrent(nextKind = null) {
+        if (this._restoringModalNav) return;
+        const prev = this.captureCurrentModalDescriptor();
+        if (!prev || (nextKind && prev.kind === nextKind)) return;
+        const stack = this.ensureModalNavStack();
+        const top = stack[stack.length - 1];
+        if (top && top.kind === prev.kind && top.slug === prev.slug && top.targetYouthId === prev.targetYouthId) return;
+        stack.push(prev);
+        if (stack.length > 8) stack.splice(0, stack.length - 8);
+    },
+
+    syncModalNavBackButton() {
+        if (!this.sheetEl || this.sheetEl.hidden) return;
+        const stack = this.ensureModalNavStack();
+        const head = this.sheetEl.querySelector('.eh-sheet__head');
+        if (!head) return;
+        const existing = head.querySelector('[data-eh-modal-back]');
+        if (stack.length === 0) {
+            if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+            return;
+        }
+        if (!existing && typeof document !== 'undefined' && typeof document.createElement === 'function') {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'eh-modal-back-btn';
+            btn.setAttribute('data-eh-modal-back', '1');
+            btn.setAttribute('aria-label', 'Back to previous screen');
+            btn.textContent = '← Back';
+            head.insertBefore(btn, head.firstChild);
+        }
+    },
+
+    async popModalNavAndRestore() {
+        const stack = this.ensureModalNavStack();
+        if (stack.length === 0) {
+            this.closeSheet();
+            return;
+        }
+        this.audio.playSoftClick();
+        const prev = stack.pop();
+        this._restoringModalNav = true;
+        try {
+            if (prev.kind === 'trophy_hub') {
+                await this.openTrophyHubModal(prev.category || null);
+            } else if (prev.kind === 'inspect_avatar' && prev.youthId && typeof this.inspectTrophyHubPlayer === 'function') {
+                await this.inspectTrophyHubPlayer(prev.youthId);
+            } else if (prev.kind === 'ember_gallery') {
+                await this.openEmberGalleryModal(prev.targetYouthId || null);
+            } else if (prev.kind === 'place_hub' && prev.slug) {
+                this.openPlaceModal(prev.slug);
+            } else if (prev.kind === 'grace_report') {
+                await this.openGraceReportModal();
+            } else if (prev.kind === 'points_guide') {
+                this.openPointsGuideModal();
+            } else if (prev.kind === 'wardrobe' && typeof this.openAvatarCustomization === 'function') {
+                this.openAvatarCustomization();
+            } else if (prev.kind === 'hero_dashboard' && typeof this.openMirrorModal === 'function') {
+                await this.openMirrorModal();
+            } else if (prev.kind === 'live_stage') {
+                await this.openLiveStageModal();
+            } else if (prev.kind === 'party_room') {
+                this.reopenPartyRoom();
+            } else {
+                this.closeSheet();
+            }
+        } finally {
+            this._restoringModalNav = false;
+            this.syncModalNavBackButton();
+        }
+    },
+
+    openGuestQuickPreRegModal(eventId, eventTitle = 'FOG Gathering') {
+        if (!this.sheetEl) return;
+        const id = Number(eventId);
+        if (!Number.isInteger(id) || id <= 0) return;
+        this.audio.playSoftClick();
+        this.pushModalNavCurrent('guest_prereg');
+        this.guestQuickPreRegState = {
+            eventId: id,
+            eventTitle: String(eventTitle || 'FOG Gathering'),
+            fullName: '',
+            communityStatus: 'exploring',
+            homeCommunity: '',
+            contact: '',
+            submitting: false,
+            errorMsg: '',
+            done: false,
+            alreadyPreRegistered: false,
+            successMessage: ''
+        };
+        this.renderGuestQuickPreRegModal();
+    },
+
+    renderGuestQuickPreRegModal() {
+        if (!this.sheetEl || !this.guestQuickPreRegState) return;
+        const st = this.guestQuickPreRegState;
+        const showHomeComm = st.communityStatus === 'guest_other_community';
+        this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
+        this.sheetEl.hidden = false;
+        this.sheetEl.innerHTML = `
+            <div id="ehGuestQuickPreRegModal" class="eh-sheet eh-sheet--mirror eh-public-modal kpub-modal eh-guest-prereg-modal" role="dialog" aria-modal="true" aria-label="Quick Event Pre-Register">
+                <div class="eh-sheet__head">
+                    <div>
+                        <span class="eh-eyebrow">Quick Guest Pre-Registration · Stay in Koinonia</span>
+                        <h3>🎟️ ${escapeHtml(st.eventTitle)}</h3>
+                    </div>
+                    <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
+                </div>
+                <div class="eh-sheet__body" data-scrollable="1">
+                    ${st.done ? `
+                        <div class="eh-guest-prereg-success" data-eh-guest-prereg-success="1" role="status">
+                            <p class="eh-guest-prereg-success__headline">${escapeHtml(st.successMessage || "🎉 You're on the list! Just share your name at check-in.")}</p>
+                            <p class="eh-chapter-card__sub">No password or account required — you can keep exploring Koinonia right now!</p>
+                            <div class="eh-guest-prereg-success__actions">
+                                <button type="button" class="eh-btn-primary" data-eh-modal-back="1">🏝️ Back to Koinonia</button>
+                                <a href="/play/join?return=/play&event=${encodeURIComponent(String(st.eventId))}" class="eh-btn-secondary" style="text-decoration:none;">Want to save your Koinonia look &amp; progress? Create a free FOG Pass →</a>
+                            </div>
+                        </div>
+                    ` : `
+                        <p class="eh-chapter-card__sub" style="margin-top:0;">Save your seat in seconds — zero password and zero forced account creation.</p>
+                        ${st.errorMsg ? `<div class="eh-coop-error" role="alert">${escapeHtml(st.errorMsg)}</div>` : ''}
+                        <form class="eh-guest-prereg-form" data-eh-guest-prereg-form="1">
+                            <label class="eh-guest-prereg-field">
+                                <span>Full Name <strong>*</strong></span>
+                                <input type="text" name="fullName" required maxlength="100" placeholder="e.g. Juan Dela Cruz" value="${escapeHtml(st.fullName)}" autocomplete="name">
+                            </label>
+                            <label class="eh-guest-prereg-field">
+                                <span>Community Status <strong>*</strong></span>
+                                <select name="communityStatus" data-eh-guest-prereg-status="1" required>
+                                    <option value="fog_member" ${st.communityStatus === 'fog_member' ? 'selected' : ''}>FOG Member / Regular</option>
+                                    <option value="exploring" ${st.communityStatus === 'exploring' ? 'selected' : ''}>No Community Yet / Exploring</option>
+                                    <option value="guest_other_community" ${st.communityStatus === 'guest_other_community' ? 'selected' : ''}>Guest — Another Community</option>
+                                </select>
+                            </label>
+                            <label class="eh-guest-prereg-field" data-eh-guest-prereg-home-wrap="1" ${showHomeComm ? '' : 'hidden'}>
+                                <span>Home Community / Org <strong>*</strong></span>
+                                <input type="text" name="homeCommunity" maxlength="120" placeholder="Name of your church or community" value="${escapeHtml(st.homeCommunity)}" ${showHomeComm ? 'required' : ''}>
+                            </label>
+                            <label class="eh-guest-prereg-field">
+                                <span>Contact / Messenger / Phone <small>(Optional)</small></span>
+                                <input type="text" name="contact" maxlength="120" placeholder="Optional — for event reminders only" value="${escapeHtml(st.contact)}">
+                            </label>
+                            <div class="eh-guest-prereg-actions">
+                                <button type="submit" class="eh-btn-primary" ${st.submitting ? 'disabled' : ''}>${st.submitting ? 'Saving Seat…' : '🎟️ Confirm Quick Pre-Register'}</button>
+                            </div>
+                        </form>
+                    `}
+                </div>
+            </div>
+        `;
+        this.syncModalNavBackButton();
+        this.syncRoamJoystickVisibility();
+    },
+
+    async submitGuestQuickPreRegForm(formEl) {
+        if (!formEl || !this.guestQuickPreRegState || this.guestQuickPreRegState.submitting) return;
+        const st = this.guestQuickPreRegState;
+        const fullName = String((formEl.querySelector('[name="fullName"]') || {}).value || '').trim();
+        const communityStatus = String((formEl.querySelector('[name="communityStatus"]') || {}).value || 'exploring').trim();
+        const homeCommunity = String((formEl.querySelector('[name="homeCommunity"]') || {}).value || '').trim();
+        const contact = String((formEl.querySelector('[name="contact"]') || {}).value || '').trim();
+        st.fullName = fullName;
+        st.communityStatus = communityStatus;
+        st.homeCommunity = homeCommunity;
+        st.contact = contact;
+        if (fullName.length < 2) {
+            st.errorMsg = 'Please enter your full name.';
+            this.renderGuestQuickPreRegModal();
+            return;
+        }
+        if (communityStatus === 'guest_other_community' && homeCommunity.length < 2) {
+            st.errorMsg = 'Please enter your Home Community / Organization.';
+            this.renderGuestQuickPreRegModal();
+            return;
+        }
+        st.submitting = true;
+        st.errorMsg = '';
+        this.renderGuestQuickPreRegModal();
+        try {
+            const res = await fetch(`/api/koinonia/public/events/${encodeURIComponent(String(st.eventId))}/preregister`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                cache: 'no-store',
+                body: JSON.stringify({ fullName, communityStatus, homeCommunity, contact })
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok) {
+                st.done = true;
+                st.alreadyPreRegistered = Boolean(data.alreadyPreRegistered);
+                st.successMessage = data.message || "🎉 You're on the list! Just share your name at check-in.";
+                if (!this.guestPreRegDoneIds) this.guestPreRegDoneIds = new Set();
+                this.guestPreRegDoneIds.add(Number(st.eventId));
+                this.audio.playArrivalChime();
+            } else {
+                st.errorMsg = (data && data.error) || 'Could not complete pre-registration right now.';
+            }
+        } catch (_err) {
+            st.errorMsg = 'Connection error. Please try again.';
+        } finally {
+            st.submitting = false;
+            this.renderGuestQuickPreRegModal();
+        }
+    },
+
     closeSheet(force = false) {
         if (!this.sheetEl) return;
         if (!force && this.aliasGateActive && this.sheetEl.querySelector('#ehMemberAliasModal')) {
             this.showToast('Please choose a Koinonia nickname first to protect your real name.');
             return;
+        }
+        if (!this._restoringModalNav) {
+            this.modalNavStack = [];
         }
         const wasCoopLobby = Boolean(this.sheetEl.querySelector('#ehCoopModal'));
         const wasAvatarModal = Boolean(this.sheetEl.querySelector('#ehAvatarModal') || (this.avatarState && this.avatarState.open));
@@ -19958,6 +20485,42 @@ const EmberHavenEngine = {
                     });
                     return;
                 }
+                if (target.closest('[data-eh-modal-back]')) {
+                    void this.popModalNavAndRestore();
+                    return;
+                }
+                const explainerBtn = target.closest('[data-eh-campfire-explainer]');
+                if (explainerBtn && this.sheetEl) {
+                    const pop = this.sheetEl.querySelector('[data-eh-campfire-explainer-popover]');
+                    if (pop) {
+                        pop.hidden = !pop.hidden;
+                        explainerBtn.setAttribute('aria-expanded', pop.hidden ? 'false' : 'true');
+                    }
+                    return;
+                }
+                const guestPreRegBtn = target.closest('[data-eh-guest-quick-prereg]');
+                if (guestPreRegBtn) {
+                    const evId = Number(guestPreRegBtn.getAttribute('data-eh-guest-quick-prereg'));
+                    const evTitle = guestPreRegBtn.getAttribute('data-eh-guest-prereg-title') || 'FOG Gathering';
+                    this.openGuestQuickPreRegModal(evId, evTitle);
+                    return;
+                }
+                const gracePreRegBtn = target.closest('[data-eh-grace-prereg]');
+                if (gracePreRegBtn) {
+                    const evId = Number(gracePreRegBtn.getAttribute('data-eh-grace-prereg'));
+                    const evTitle = gracePreRegBtn.getAttribute('data-eh-grace-prereg-title') || 'FOG Gathering';
+                    if (this.publicModeState && this.publicModeState.actorMode === 'guest') {
+                        this.openGuestQuickPreRegModal(evId, evTitle);
+                    } else if (evId > 0) {
+                        void this.preRegisterPlaceHubEvent('events', evId).then(() => {
+                            if (this.graceReportState && this.graceReportState.data && this.graceReportState.data.nextUpcomingEvent) {
+                                this.graceReportState.data.nextUpcomingEvent.alreadyPreRegistered = true;
+                                this.renderGraceReportModal();
+                            }
+                        });
+                    }
+                    return;
+                }
                 const hubPreRegBtn = target.closest('[data-eh-hub-prereg]');
                 if (hubPreRegBtn) {
                     this.audio.playSoftClick();
@@ -20016,11 +20579,14 @@ const EmberHavenEngine = {
                     return;
                 }
                 if (target.closest('[data-eh-open-points-guide]')) {
+                    this.pushModalNavCurrent('points_guide');
                     this.openPointsGuideModal();
+                    this.syncModalNavBackButton();
                     return;
                 }
                 if (target.closest('[data-eh-open-trophy-hub]')) {
-                    void this.openTrophyHubModal();
+                    this.pushModalNavCurrent('trophy_hub');
+                    void this.openTrophyHubModal().then(() => this.syncModalNavBackButton());
                     return;
                 }
                 const trophyCatBtn = target.closest('[data-eh-trophy-cat]');
@@ -20044,7 +20610,10 @@ const EmberHavenEngine = {
                 const trophyInspectEl = target.closest('[data-eh-trophy-inspect-youth]');
                 if (trophyInspectEl) {
                     const yid = Number(trophyInspectEl.getAttribute('data-eh-trophy-inspect-youth'));
-                    if (yid > 0) void this.inspectTrophyHubPlayer(yid);
+                    if (yid > 0) {
+                        this.pushModalNavCurrent('inspect_avatar');
+                        void this.inspectTrophyHubPlayer(yid).then(() => this.syncModalNavBackButton());
+                    }
                     return;
                 }
                 if (target.closest('[data-eh-party-minimize]')) {
@@ -21144,6 +21713,9 @@ const EmberHavenEngine = {
             } else if (form.matches('[data-eh-party-chat-form]')) {
                 e.preventDefault();
                 void this.sendGamePartyChat(form);
+            } else if (form.matches('[data-eh-guest-prereg-form]')) {
+                e.preventDefault();
+                void this.submitGuestQuickPreRegForm(form);
             } else if (form.matches('[data-eh-chat-audit-search-form]')) {
                 e.preventDefault();
                 const qInput = form.querySelector('input[name="search"]');
@@ -21558,7 +22130,19 @@ const EmberHavenEngine = {
         window.addEventListener('keydown', handleKeyDown);
         window.addEventListener('keyup', handleKeyUp);
         this.overlayEl.addEventListener('click', handleOverlayClick);
-        this.overlayEl.addEventListener('change', handleOverlayChange);
+        this.overlayEl.addEventListener('change', (ev) => {
+            const statusSel = ev.target && ev.target.closest ? ev.target.closest('[data-eh-guest-prereg-status]') : null;
+            if (statusSel && this.guestQuickPreRegState) {
+                this.guestQuickPreRegState.communityStatus = String(statusSel.value || 'exploring');
+                const wrap = this.sheetEl && this.sheetEl.querySelector('[data-eh-guest-prereg-home-wrap]');
+                const inp = wrap && wrap.querySelector('input[name="homeCommunity"]');
+                const show = this.guestQuickPreRegState.communityStatus === 'guest_other_community';
+                if (wrap) wrap.hidden = !show;
+                if (inp) inp.required = show;
+                return;
+            }
+            handleOverlayChange(ev);
+        });
         this.overlayEl.addEventListener('submit', (ev) => {
             const aliasForm = ev.target && ev.target.closest ? ev.target.closest('[data-eh-member-alias-form]') : null;
             if (aliasForm) { ev.preventDefault(); const inp = aliasForm.querySelector('input[name="alias"]'); void this.submitMemberAliasUpdate(inp ? inp.value : ''); return; }

@@ -17,9 +17,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=242';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=242';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=242';
+import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=243';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=243';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=243';
 
 const OVERLAY_ID = 'koinoniaSportsFestOverlay';
 
@@ -3202,8 +3202,10 @@ const KoinoniaSportsFest = {
         this.mpState.statusNote = '';
         this.ensureOverlay();
         this.launchSport(this.uiState.sportSlug);
+        const rawAutoRoomCode = this.opts && (this.opts.autoJoinRoomCode || this.opts.joinRoomCode);
+        const skipLobby = Boolean(this.opts && (this.opts.skipPreGameLobby || this.opts.skipLobby === true));
         const shouldShowPreGame = Boolean(
-            meta.supportsMultiplayer && (
+            !skipLobby && meta.supportsMultiplayer && (
                 this.opts.openLobbyFirst === true ||
                 (meta.slug !== 'penalty-kick' && !this.opts.THREE && this.opts.skipLobby !== true)
             )
@@ -3213,12 +3215,14 @@ const KoinoniaSportsFest = {
             this.setLobbyOpen(true);
         } else {
             this.mpState.preGameWaiting = false;
+            this.setLobbyOpen(false);
         }
-        if (this.opts && this.opts.joinRoomCode && meta.supportsMultiplayer) {
-            const internalCode = String(this.opts.joinRoomCode).trim().toUpperCase();
-            this.setLobbyOpen(true);
+        if (rawAutoRoomCode && meta.supportsMultiplayer) {
+            const internalCode = String(rawAutoRoomCode).trim().toUpperCase();
+            const isHostRole = Boolean(this.opts.isPartyHost || this.opts.partyRole === 'host');
+            if (!skipLobby) this.setLobbyOpen(true);
             this.ensureSportsWsConnected(() => {
-                if (this.opts.isPartyHost) {
+                if (isHostRole) {
                     this.sendWs({
                         type: 'create_room',
                         sportSlug: this.uiState.sportSlug,

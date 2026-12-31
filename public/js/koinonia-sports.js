@@ -18,7 +18,7 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=242';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=243';
 
 const SPORTS_OVERLAY_ID = 'koinoniaSportsOverlay';
 const MUTE_STORAGE_KEY = 'fog_ember_haven_muted';
@@ -429,12 +429,33 @@ const KoinoniaSportsEngine = {
         this.bindListeners();
         this.startLoop();
 
+        const rawAutoRoomCode = this.options && (this.options.autoJoinRoomCode || this.options.joinRoomCode);
+        const skipLobby = Boolean(this.options && this.options.skipPreGameLobby);
         const shouldShowPreGame = Boolean(
-            this.options.openLobbyFirst === true && !this.options.challenge
+            !skipLobby && this.options.openLobbyFirst === true && !this.options.challenge
         );
         if (shouldShowPreGame) {
             this.mpState.preGameWaiting = true;
             this.setLobbyOpen(true);
+        } else {
+            this.mpState.preGameWaiting = false;
+        }
+        if (rawAutoRoomCode && typeof this.ensureSportsWsConnected === 'function') {
+            const internalCode = String(rawAutoRoomCode).trim().toUpperCase();
+            const isHostRole = Boolean(this.options.isPartyHost || this.options.partyRole === 'host');
+            this.ensureSportsWsConnected(() => {
+                if (isHostRole) {
+                    this.sendWs({
+                        type: 'create_room',
+                        sportSlug: 'free-throw-hoops',
+                        mode: 'showdown_3v3',
+                        roomCode: internalCode,
+                        quickMatch: false
+                    });
+                } else {
+                    this.sendWs({ type: 'join_room', code: internalCode });
+                }
+            });
         }
 
         if (!overview) {

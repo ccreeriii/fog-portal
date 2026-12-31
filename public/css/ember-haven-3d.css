@@ -17931,3 +17931,170 @@ body.eh-hud--studio-open #ehFloatingPartyPill {
         flex-wrap: wrap;
     }
 }
+
+/* ==========================================================================
+   v243 — Non-Flicker Party Room, Campfire Explainer, Modal Back & Quick Pre-Reg
+   ========================================================================== */
+.eh-party-room-modal {
+    animation: none !important;
+    transition: none !important;
+}
+
+.eh-campfire-head-row,
+.kcf-title-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.eh-campfire-explainer-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 999px;
+    border: 1.5px solid #0D9488;
+    background: #FFFBF0;
+    color: #0F766E;
+    font-weight: 800;
+    font-size: 13px;
+    line-height: 1;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.eh-campfire-explainer-btn:hover,
+.eh-campfire-explainer-btn:focus-visible {
+    background: #0D9488;
+    color: #FFFFFF;
+}
+
+.eh-campfire-explainer-popover {
+    margin: 8px 16px 4px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    border: 1.5px solid rgba(245, 158, 11, 0.45);
+    background: linear-gradient(135deg, #FFFDF5 0%, #FEF3C7 100%);
+    color: #1E293B;
+    font-size: 13px;
+    line-height: 1.45;
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
+}
+
+.eh-campfire-explainer-popover strong {
+    display: block;
+    color: #0F766E;
+    margin-bottom: 4px;
+}
+
+.eh-campfire-explainer-popover p {
+    margin: 0;
+}
+
+.kcf-quota-line {
+    margin-top: 4px;
+    font-size: 12px;
+    color: #475569;
+}
+
+.kcf-btn--danger {
+    background: #DC2626;
+    color: #FFFFFF;
+    border: 1px solid #B91C1C;
+}
+
+.kcf-btn--danger-outline {
+    color: #B91C1C;
+    border: 1px solid rgba(220, 38, 38, 0.35);
+}
+
+.eh-modal-back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1.5px solid rgba(13, 148, 136, 0.35);
+    background: #FFFBF0;
+    color: #0F766E;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.eh-modal-back-btn:hover,
+.eh-modal-back-btn:focus-visible {
+    background: #CCFBF1;
+    border-color: #0D9488;
+}
+
+.eh-guest-prereg-form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.eh-guest-prereg-field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #1E293B;
+}
+
+.eh-guest-prereg-field input,
+.eh-guest-prereg-field select {
+    padding: 10px 12px;
+    border-radius: 12px;
+    border: 1.5px solid #CBD5E1;
+    background: #FFFFFF;
+    color: #0F172A;
+    font-size: 14px;
+}
+
+.eh-guest-prereg-success {
+    padding: 16px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, #F0FDFA 0%, #FFFBEB 100%);
+    border: 1.5px solid rgba(13, 148, 136, 0.35);
+    text-align: center;
+}
+
+.eh-guest-prereg-success__headline {
+    font-size: 16px;
+    font-weight: 800;
+    color: #0F766E;
+    margin: 0 0 6px;
+}
+
+.eh-guest-prereg-success__actions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 14px;
+}
+
+.fog-return-koinonia-pill {
+    position: fixed;
+    left: 16px;
+    bottom: max(18px, env(safe-area-inset-bottom, 18px));
+    z-index: 9500;
+    padding: 10px 16px;
+    border-radius: 999px;
+    border: 2px solid #F59E0B;
+    background: linear-gradient(135deg, #0F766E 0%, #0D9488 100%);
+    color: #FFFBF0;
+    font-weight: 800;
+    font-size: 14px;
+    box-shadow: 0 10px 24px rgba(15, 118, 110, 0.32);
+    cursor: pointer;
+}
+
+.fog-return-koinonia-pill:hover,
+.fog-return-koinonia-pill:focus-visible {
+    filter: brightness(1.06);
+}

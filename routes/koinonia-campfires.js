@@ -15,6 +15,8 @@ const {
     PENDING_STEWARD_CAP,
     ACTIVE_CAMPFIRE_MAX_MEMBERS,
     MIN_CAMPFIRE_MAX_MEMBERS,
+    MAX_CREATED_CAMPFIRES,
+    MAX_JOINED_CAMPFIRES,
     CAMPFIRE_PRESET_NAMES,
     CAMPFIRE_EMBLEMS,
     CAMPFIRE_PRESET_CHEERS,
@@ -26,6 +28,7 @@ const {
     getCampfireById,
     sendCampfireCheer,
     leaveCampfire,
+    deleteCampfire,
     listStewardQueue,
     claimCampfireAsSteward,
     postCampfireEventInvite,
@@ -102,7 +105,9 @@ function mountKoinoniaCampfireRoutes(app, deps = {}) {
             limits: {
                 pendingStewardCap: PENDING_STEWARD_CAP,
                 minMembers: MIN_CAMPFIRE_MAX_MEMBERS,
-                maxMembers: ACTIVE_CAMPFIRE_MAX_MEMBERS
+                maxMembers: ACTIVE_CAMPFIRE_MAX_MEMBERS,
+                maxCreated: MAX_CREATED_CAMPFIRES,
+                maxJoined: MAX_JOINED_CAMPFIRES
             },
             note: 'Campfires are safe, preset-only friend groups guided by Torchbearers Companions that can graduate into official FOG Fire Circles.'
         });
@@ -285,6 +290,32 @@ function mountKoinoniaCampfireRoutes(app, deps = {}) {
                 code: (err && err.code) || 'PROMOTE_FAILED',
                 error: (err && err.message) || 'Unable to promote Campfire to Fire Circle.'
             });
+        }
+    });
+
+    app.post('/api/koinonia/campfires/:id/leave', requireAuth, async (req, res) => {
+        setNoStoreHeaders(res);
+        try {
+            const actor = { mode: 'member', auth: req.auth };
+            const result = await leaveCampfire(db, { actor, campfireId: req.params.id });
+            return res.status(result.status || (result.ok ? 200 : 400)).json(result);
+        } catch (err) {
+            console.error('[KOINONIA CAMPFIRES] POST /campfires/:id/leave failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to leave Campfire.' });
+        }
+    });
+
+    app.delete('/api/koinonia/campfires/:id', requireAuth, async (req, res) => {
+        setNoStoreHeaders(res);
+        try {
+            const result = await deleteCampfire(db, { auth: req.auth, campfireId: req.params.id });
+            if (result.ok && typeof logActivity === 'function') {
+                logActivity(req.auth.username || 'Member', 'KOINONIA_CAMPFIRE_DELETED', `Deleted Campfire ${req.params.id}`);
+            }
+            return res.status(result.status || (result.ok ? 200 : 400)).json(result);
+        } catch (err) {
+            console.error('[KOINONIA CAMPFIRES] DELETE /:id failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to delete Campfire.' });
         }
     });
 

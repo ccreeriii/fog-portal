@@ -29,9 +29,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=242';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=242';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading, getManilaTimeOfDayPalette, createLiveRoomSync } from './koinonia-main-map-rig.js?v=242';
+import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=243';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=243';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading, getManilaTimeOfDayPalette, createLiveRoomSync } from './koinonia-main-map-rig.js?v=243';
 import {
     createProceduralPBRTextureSet,
     applyHighContrastCitadelLighting,
@@ -63,7 +63,7 @@ import {
     createFriendlyIslandDogs,
     createStorybookSurfaceMaps,
     applyStorybookIslandAtmosphereAndTrim
-} from './koinonia-visual-pbr.js?v=242';
+} from './koinonia-visual-pbr.js?v=243';
 
 function _getPbrApi() {
     const winPbr = (typeof window !== 'undefined' && window.KoinoniaVisualPBR) ? window.KoinoniaVisualPBR : null;
@@ -10642,11 +10642,17 @@ export const KoinoniaDawnbreak3D = {
             }
         });
         activeEngine.mountDom();
-        if (opts && opts.joinRoomCode && typeof activeEngine._connectCoopWs === 'function') {
-            const internalCode = String(opts.joinRoomCode).trim().toUpperCase();
+        const rawAutoRoomCode = opts && (opts.autoJoinRoomCode || opts.joinRoomCode);
+        if (rawAutoRoomCode && typeof activeEngine._connectCoopWs === 'function') {
+            const internalCode = String(rawAutoRoomCode).trim().toUpperCase();
             if (opts.coopMode) activeEngine.coopState.selectedMode = opts.coopMode === 'clash_2v2' ? 'clash_2v2' : 'coop';
+            if (opts.skipPreGameLobby) {
+                activeEngine.coopState.lobbyOpen = false;
+                activeEngine.coopState.preGameWaiting = false;
+            }
+            const isHostRole = Boolean(opts.isPartyHost || opts.partyRole === 'host');
             activeEngine._connectCoopWs(() => {
-                if (opts.isPartyHost) {
+                if (isHostRole) {
                     activeEngine._sendCoopWs({
                         type: 'create_room',
                         mode: activeEngine.coopState.selectedMode || 'coop',

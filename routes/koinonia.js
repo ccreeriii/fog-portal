@@ -5857,6 +5857,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
             status: party.status,
             countdownSec: party.countdownSec || null,
             launchAt: party.launchAt || null,
+            launchPayload: party.launchPayload || null,
             internalRoomCode: party.internalRoomCode,
             maxPlayers: party.maxPlayers || 4,
             createdAt: party.createdAt,
@@ -5880,7 +5881,14 @@ function mountKoinoniaRoutes(app, deps = {}) {
             if (!m || !m.actorKey) continue;
             if (!includeInvited && m.state !== 'joined') continue;
             if (excludeActorKey && m.actorKey === excludeActorKey) continue;
-            delivered += hub.pushEvent(m.actorKey, eventName, payload);
+            let sent = hub.pushEvent(m.actorKey, eventName, payload);
+            if (!sent && m.youthId) {
+                const derivedKey = deriveMemberOpaqueKey('member', m.youthId);
+                if (derivedKey && derivedKey !== m.actorKey) {
+                    sent += hub.pushEvent(derivedKey, eventName, payload);
+                }
+            }
+            delivered += sent;
         }
         return delivered;
     }
@@ -6068,8 +6076,16 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 }
             }
 
-            const queuedLaunches = partyLaunchPollQueue.get(callerActorKey) || [];
-            const pendingLaunch = queuedLaunches.length > 0 ? queuedLaunches[queuedLaunches.length - 1].payload : null;
+            const queuedByActor = partyLaunchPollQueue.get(callerActorKey) || [];
+            const queuedByYouth = callerYouthId ? (partyLaunchPollQueue.get(`youth:${callerYouthId}`) || []) : [];
+            const mergedQueued = queuedByActor.length > 0 ? queuedByActor : queuedByYouth;
+            const queuedPendingLaunch = mergedQueued.length > 0 ? mergedQueued[mergedQueued.length - 1].payload : null;
+            const partyLaunchFallback = (
+                activeParty
+                && (activeParty.status === 'starting' || activeParty.status === 'launched')
+                && activeParty.launchPayload
+            ) ? activeParty.launchPayload : null;
+            const pendingLaunch = queuedPendingLaunch || partyLaunchFallback;
 
             return res.status(200).json({
                 ok: true,
@@ -6389,12 +6405,22 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 }))
             };
 
-            // Store poll fallback for EVERY joined member so SSE hiccups never drop start signals
+            // Durable launch payload on the party record so GET /api/koinonia/party/active always delivers it
+            party.launchPayload = launchPayload;
+
+            // Store poll fallback for EVERY joined member (actorKey + youthId) so SSE hiccups never drop start signals
             for (let i = 0; i < joinedMembers.length; i += 1) {
-                const ak = joinedMembers[i].actorKey;
+                const m = joinedMembers[i];
+                const ak = m.actorKey;
                 const prev = partyLaunchPollQueue.get(ak) || [];
                 prev.push({ partyId: party.partyId, payload: launchPayload, expiresAt: nowMs + LIVE_PARTY_LAUNCH_POLL_TTL_MS });
                 partyLaunchPollQueue.set(ak, prev.slice(-5));
+                if (m.youthId) {
+                    const yKey = `youth:${m.youthId}`;
+                    const prevY = partyLaunchPollQueue.get(yKey) || [];
+                    prevY.push({ partyId: party.partyId, payload: launchPayload, expiresAt: nowMs + LIVE_PARTY_LAUNCH_POLL_TTL_MS });
+                    partyLaunchPollQueue.set(yKey, prevY.slice(-5));
+                }
             }
 
             const sseDelivered = pushPartySseToMembers(party, 'party_launch', launchPayload, { includeInvited: false });

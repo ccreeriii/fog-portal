@@ -15017,11 +15017,44 @@ setTimeout(() => {
     window.getFogPublicConfig = loadFogPublicConfig;
     window.initFogGoogleSignIn = initFogGoogleSignIn;
 
+    function syncReturnToKoinoniaPill() {
+        try {
+            const btn = document.getElementById('fogReturnToKoinoniaBtn');
+            if (!btn) return;
+            const flag = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('fog_return_to_koinonia') === '1';
+            btn.hidden = !flag;
+            if (!btn.dataset.boundReturnKoinonia) {
+                btn.dataset.boundReturnKoinonia = '1';
+                btn.addEventListener('click', () => {
+                    try {
+                        if (typeof sessionStorage !== 'undefined') {
+                            sessionStorage.removeItem('fog_return_to_koinonia');
+                        }
+                    } catch (_err) {}
+                    btn.hidden = true;
+                    if (window.EmberHavenEngine && typeof window.EmberHavenEngine.open === 'function') {
+                        window.EmberHavenEngine.open();
+                    } else {
+                        const launcher = document.querySelector('[data-launch-ember-haven]');
+                        if (launcher && typeof launcher.click === 'function') {
+                            launcher.click();
+                        } else {
+                            window.location.href = '/play';
+                        }
+                    }
+                });
+            }
+        } catch (_err) {}
+    }
+    window.syncFogReturnToKoinoniaPill = syncReturnToKoinoniaPill;
+
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', () => {
             void initFogGoogleSignIn();
+            syncReturnToKoinoniaPill();
         }, { once: true });
     } else {
         void initFogGoogleSignIn();
+        syncReturnToKoinoniaPill();
     }
 })();

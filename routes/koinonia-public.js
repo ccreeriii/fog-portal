@@ -235,6 +235,10 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         limit: GUEST_PATCH_RATE_LIMIT,
         windowMs: GUEST_PATCH_RATE_WINDOW_MS
     });
+    const publicQuickPreRegLimiter = createInMemoryRateLimiter({
+        limit: 15,
+        windowMs: 10 * 60 * 1000
+    });
 
     // v191 — Unified in-memory live presence map shared with routes/koinonia.js (zero per-step SQLite writes, 45s TTL)
     const publicGuestPresence = (app.locals && app.locals.koinoniaUnifiedPresence instanceof Map)
@@ -2058,6 +2062,134 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         } catch (err) {
             console.error('[KOINONIA PUBLIC] POST /live-stage/:id/preregister failed:', err && err.message ? err.message : err);
             return res.status(500).json({ ok: false, error: 'Unable to complete event pre-registration.' });
+        }
+    });
+
+    // =======================================================================
+    // v243 — GOAL 4: Public Guest Quick Event Pre-Registration (Stay in Koinonia!)
+    // Saves directly into Portal `pre_registrations` with duplicate guard,
+    // zero password / zero forced account creation, zero PII leaked in response.
+    // =======================================================================
+    app.post('/api/koinonia/public/events/:eventId/preregister', requirePublicBetaAccess, async (req, res) => {
+        setPublicNoStoreHeaders(res);
+        try {
+            const ipKey = getClientIpKey(req);
+            const rateCheck = publicQuickPreRegLimiter.check(ipKey);
+            if (!rateCheck || !rateCheck.allowed) {
+                return res.status(429).json({
+                    ok: false,
+                    code: 'RATE_LIMITED',
+                    error: 'Too many pre-registration attempts. Please wait a few minutes and try again.'
+                });
+            }
+
+            const eventId = Number(req.params.eventId);
+            if (!Number.isInteger(eventId) || eventId <= 0) {
+                return res.status(400).json({ ok: false, code: 'INVALID_EVENT_ID', error: 'Valid event ID is required.' });
+            }
+            const eventRow = await dbGet(db, `SELECT id, name, event_date FROM events WHERE id = ?`, [eventId]);
+            if (!eventRow) {
+                return res.status(404).json({ ok: false, code: 'EVENT_NOT_FOUND', error: 'Event not found.' });
+            }
+
+            const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
+            const fullName = String(body.fullName !== undefined ? body.fullName : (body.full_name !== undefined ? body.full_name : '')).replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
+            if (fullName.length < 2 || fullName.length > 100) {
+                return res.status(400).json({
+                    ok: false,
+                    code: 'FULL_NAME_REQUIRED',
+                    error: 'Please enter your full name (2–100 characters).'
+                });
+            }
+
+            const rawStatus = String(
+                body.communityStatus !== undefined
+                    ? body.communityStatus
+                    : (body.affiliation_type !== undefined ? body.affiliation_type : '')
+            ).trim().toLowerCase();
+            const allowedStatuses = new Set(['fog_member', 'exploring', 'guest_other_community']);
+            if (!allowedStatuses.has(rawStatus)) {
+                return res.status(400).json({
+                    ok: false,
+                    code: 'INVALID_COMMUNITY_STATUS',
+                    error: 'Please choose your Community Status.'
+                });
+            }
+
+            const rawHomeCommunity = String(
+                body.homeCommunity !== undefined
+                    ? body.homeCommunity
+                    : (body.home_community_name !== undefined ? body.home_community_name : '')
+            ).replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120);
+            if (rawStatus === 'guest_other_community' && rawHomeCommunity.length < 2) {
+                return res.status(400).json({
+                    ok: false,
+                    code: 'HOME_COMMUNITY_REQUIRED',
+                    error: 'Please enter your Home Community / Organization.'
+                });
+            }
+            const homeCommunity = rawStatus === 'guest_other_community' ? rawHomeCommunity : null;
+            const rawContact = String(body.contact !== undefined ? body.contact : (body.guest_contact !== undefined ? body.guest_contact : '')).replace(/[<>]/g, '').trim().slice(0, 120);
+            const contact = rawContact || null;
+
+            // Ensure additive nullable columns exist on pre_registrations (zero new tables!)
+            const existingCols = await dbAll(db, `PRAGMA table_info(pre_registrations)`).catch(() => []);
+            const colNames = new Set((existingCols || []).map((c) => c && c.name));
+            const ensureCol = async (colName, colDef) => {
+                if (!colNames.has(colName)) {
+                    await dbRun(db, `ALTER TABLE pre_registrations ADD COLUMN ${colName} ${colDef}`).catch(() => {});
+                    colNames.add(colName);
+                }
+            };
+            await ensureCol('affiliation_at_registration', 'TEXT');
+            await ensureCol('home_community_at_registration', 'TEXT');
+            await ensureCol('guest_full_name', 'TEXT');
+            await ensureCol('guest_contact', 'TEXT');
+
+            // Duplicate guard: event_id + case-insensitive trimmed full_name
+            const dupRow = await dbGet(
+                db,
+                `SELECT pr.id
+                 FROM pre_registrations pr
+                 LEFT JOIN youth y ON y.id = pr.youth_id
+                 WHERE pr.event_id = ?
+                   AND (
+                       LOWER(TRIM(COALESCE(pr.guest_full_name, ''))) = LOWER(TRIM(?))
+                       OR LOWER(TRIM(COALESCE(y.name, ''))) = LOWER(TRIM(?))
+                   )
+                 LIMIT 1`,
+                [eventId, fullName, fullName]
+            );
+            if (dupRow) {
+                return res.status(200).json({
+                    ok: true,
+                    eventId,
+                    preRegistered: true,
+                    alreadyPreRegistered: true,
+                    message: "🎉 You're on the list! Just share your name at check-in."
+                });
+            }
+
+            await dbRun(
+                db,
+                `INSERT INTO pre_registrations (
+                    event_id, youth_id, created_at,
+                    affiliation_at_registration, home_community_at_registration,
+                    guest_full_name, guest_contact
+                ) VALUES (?, NULL, ?, ?, ?, ?, ?)`,
+                [eventId, getNowTs(), rawStatus, homeCommunity, fullName, contact]
+            );
+
+            return res.status(201).json({
+                ok: true,
+                eventId,
+                preRegistered: true,
+                alreadyPreRegistered: false,
+                message: "🎉 You're on the list! Just share your name at check-in."
+            });
+        } catch (err) {
+            console.error('[KOINONIA PUBLIC] POST /events/:eventId/preregister failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to complete quick pre-registration right now.' });
         }
     });
 
