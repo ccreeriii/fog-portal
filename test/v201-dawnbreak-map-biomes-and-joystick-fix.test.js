@@ -458,12 +458,12 @@ test('v201 — Dawnbreak 5 Biomes, Overworld Map, Lighter Season 1 & Joystick/HU
 
         // SW, HTML & FAQ v201 parity
         const sw = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
-        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v236'"));
+        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v237'"));
         assert.ok(sw.includes('staleWhileRevalidateStatic'));
-        assert.ok(fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8').includes('?v=236'));
-        assert.ok(fs.readFileSync(path.join(ROOT, 'public/play.html'), 'utf8').includes('?v=236'));
-        assert.ok(fs.readFileSync(path.join(ROOT, 'public/play-join.html'), 'utf8').includes('?v=236'));
+        assert.ok(fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8').includes('?v=237'));
+        assert.ok(fs.readFileSync(path.join(ROOT, 'public/play.html'), 'utf8').includes('?v=237'));
+        assert.ok(fs.readFileSync(path.join(ROOT, 'public/play-join.html'), 'utf8').includes('?v=237'));
         assert.ok(fs.readFileSync(path.join(ROOT, 'lib/help-faq.js'), 'utf8').includes('growth-koinonia-v201-dawnbreak-overworld-biomes'));
-        assert.ok(fs.readFileSync(path.join(ROOT, 'public/faq/index.html'), 'utf8').includes('Synced · v236'));
+        assert.ok(fs.readFileSync(path.join(ROOT, 'public/faq/index.html'), 'utf8').includes('Synced · v237'));
     });
 });

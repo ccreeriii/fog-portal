@@ -76,6 +76,7 @@ const {
     AVATAR_HEX_PALETTE,
     KOINONIA_AVATAR_OPTIONS,
     AVATAR_EXTENDED_OPTIONS,
+    AVATAR_REGALIA_ID_SET,
     DEFAULT_AVATAR_CONFIG,
     DEFAULT_AVATAR_EXTRAS,
     sanitizeAvatarConfig,
@@ -104,7 +105,8 @@ const {
     buildEmberGalleryData,
     saveGalleryFrameSelection,
     buildGraceReportData,
-    dismissGraceReport
+    dismissGraceReport,
+    batchHydrateLeaderboardAvatars
 } = require('../lib/koinonia-unlocks');
 
 const {
@@ -1269,7 +1271,8 @@ function mountKoinoniaRoutes(app, deps = {}) {
             avatarExtras: {
                 headwear: extras.headwear || 'none',
                 backGear: extras.backGear || 'none',
-                aura: extras.aura || 'none'
+                aura: extras.aura || 'none',
+                regaliaIds: Array.isArray(showcase && showcase.regaliaIds) ? showcase.regaliaIds.slice(0, 6) : []
             },
             cachedAt: nowMs
         };
@@ -1313,7 +1316,8 @@ function mountKoinoniaRoutes(app, deps = {}) {
         const avatarExtras = {
             headwear: (extras && extras.headwear) || 'none',
             backGear: (extras && extras.backGear) || 'none',
-            aura: (extras && extras.aura) || 'none'
+            aura: (extras && extras.aura) || 'none',
+            regaliaIds: Array.isArray(showcase && showcase.regaliaIds) ? showcase.regaliaIds.slice(0, 6) : []
         };
         const policyFlag = Boolean(showcase && showcase.allowHideBadges);
         memberShowcaseCache.set(yId, { showcase, allowHideBadges: policyFlag, avatarExtras, cachedAt: Date.now() });
@@ -1582,7 +1586,14 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 lastSeenMs: e.updatedAt,
                 ring,
                 avatar: sanitizeAvatarConfig(e.avatar, { strict: false }),
-                avatarExtras: e.avatarExtras || { headwear: 'none', backGear: 'none', aura: 'none' },
+                avatarExtras: {
+                    headwear: (e.avatarExtras && e.avatarExtras.headwear) || 'none',
+                    backGear: (e.avatarExtras && e.avatarExtras.backGear) || 'none',
+                    aura: (e.avatarExtras && e.avatarExtras.aura) || 'none',
+                    regaliaIds: Array.isArray(e.showcase && e.showcase.regaliaIds)
+                        ? e.showcase.regaliaIds.slice(0, 6)
+                        : (Array.isArray(e.avatarExtras && e.avatarExtras.regaliaIds) ? e.avatarExtras.regaliaIds.slice(0, 6) : [])
+                },
                 showcase: e.showcase || null
             };
         };
@@ -4851,6 +4862,13 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 const finalZ = seatIndex !== null ? defaultCoords.z : z;
                 const finalFacing = seatIndex !== null ? defaultCoords.facingY : facingY;
                 const nowMs = Date.now();
+                const mergedExtras = {
+                    ...(avatarData.avatarExtras || {}),
+                    ...(showcaseInfo.avatarExtras || {}),
+                    regaliaIds: Array.isArray(showcaseInfo.showcase && showcaseInfo.showcase.regaliaIds)
+                        ? showcaseInfo.showcase.regaliaIds.slice(0, 6)
+                        : []
+                };
                 livePresenceMap.set(youthId, {
                     actorKey: memberActorKey,
                     youthId,
@@ -4864,12 +4882,12 @@ function mountKoinoniaRoutes(app, deps = {}) {
                     lanternLevel,
                     affinityKeys: viewerAffinitySet,
                     avatar: avatarData.avatar,
-                    avatarExtras: avatarData.avatarExtras || showcaseInfo.avatarExtras,
+                    avatarExtras: mergedExtras,
                     showcase: showcaseInfo.showcase,
                     updatedAt: nowMs
                 });
                 const prevUnified = unifiedPresenceMap.get(memberActorKey);
-                const unifiedEntry = { actorKey: memberActorKey, youthId, displayName: safeFirst, avatar: avatarData.avatar, avatarExtras: avatarData.avatarExtras || showcaseInfo.avatarExtras, showcase: showcaseInfo.showcase, seat: seatIndex, x: finalX, z: finalZ, heading: finalFacing, state, emote: prevUnified && prevUnified.emote && (nowMs - (prevUnified.emoteAt || 0) < 12000) ? prevUnified.emote : null, emoteAt: prevUnified ? prevUnified.emoteAt : 0, badgeKind: 'member', lastSeenMs: nowMs, updatedAt: nowMs };
+                const unifiedEntry = { actorKey: memberActorKey, youthId, displayName: safeFirst, avatar: avatarData.avatar, avatarExtras: mergedExtras, showcase: showcaseInfo.showcase, seat: seatIndex, x: finalX, z: finalZ, heading: finalFacing, state, emote: prevUnified && prevUnified.emote && (nowMs - (prevUnified.emoteAt || 0) < 12000) ? prevUnified.emote : null, emoteAt: prevUnified ? prevUnified.emoteAt : 0, badgeKind: 'member', lastSeenMs: nowMs, updatedAt: nowMs };
                 unifiedPresenceMap.set(memberActorKey, unifiedEntry);
                 if (app.locals && app.locals.koinoniaPresenceHub && typeof app.locals.koinoniaPresenceHub.broadcastMove === 'function') app.locals.koinoniaPresenceHub.broadcastMove(unifiedEntry);
                 if (app.locals && app.locals.emberHavenCoop && typeof app.locals.emberHavenCoop.updatePresence === 'function') {
@@ -5474,6 +5492,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
                  LIMIT 15`
             );
 
+            const lbAvatarMap = await batchHydrateLeaderboardAvatars(db, lbRows.map((r) => r.youth_id)).catch(() => new Map());
             const leaderboard = lbRows.map((row, idx) => ({
                 rank: idx + 1,
                 youthId: Number(row.youth_id),
@@ -5482,6 +5501,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 bestShotsMade: Number(row.best_shots_made) || 0,
                 bestStreak: Number(row.best_streak) || 0,
                 roundsPlayed: Number(row.rounds_played) || 0,
+                avatar: lbAvatarMap.get(Number(row.youth_id)) || null,
                 isMe: Number(row.youth_id) === youthId
             }));
 
@@ -6219,6 +6239,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 avatar,
                 extras: resolvedExtras,
                 showcase,
+                regalia: (unlockState && unlockState.regalia) || { earnedIds: [], activeIds: [], hiddenIds: [], catalog: [] },
                 allowHideBadges,
                 sparkBalance: unlockState ? Number(unlockState.sparkBalance) || 0 : 0,
                 canClaimDailySparks: unlockState ? Boolean(unlockState.canClaimDailySparks) : true,
@@ -6315,7 +6336,26 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 ]
             );
 
-            const nextUnlockState = { ...unlockState, extras: savedExtras, activeAvatar: savedAvatar };
+            const hiddenRegaliaSet = new Set(
+                Array.isArray(savedExtras && savedExtras.hiddenRegaliaIds)
+                    ? savedExtras.hiddenRegaliaIds.filter((id) => AVATAR_REGALIA_ID_SET.has(id))
+                    : []
+            );
+            const updatedRegaliaCatalog = (unlockState && unlockState.regalia && Array.isArray(unlockState.regalia.catalog)
+                ? unlockState.regalia.catalog
+                : []).map((r) => ({
+                ...r,
+                hidden: hiddenRegaliaSet.has(r.id),
+                active: Boolean(r.earned && !hiddenRegaliaSet.has(r.id))
+            }));
+            const updatedRegalia = {
+                earnedIds: updatedRegaliaCatalog.filter((r) => r.earned).map((r) => r.id),
+                activeIds: updatedRegaliaCatalog.filter((r) => r.active).map((r) => r.id),
+                hiddenIds: Array.from(hiddenRegaliaSet),
+                catalog: updatedRegaliaCatalog
+            };
+
+            const nextUnlockState = { ...unlockState, extras: savedExtras, activeAvatar: savedAvatar, regalia: updatedRegalia };
             const allowHideBadges = Boolean(unlockState && unlockState.allowHideBadges);
             const showcase = buildPublicShowcase(nextUnlockState, { allowHideBadges, avatar: savedAvatar });
 
@@ -6327,6 +6367,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 avatar: savedAvatar,
                 extras: savedExtras,
                 showcase,
+                regalia: updatedRegalia,
                 allowHideBadges,
                 updatedAt: nowTs,
                 options: KOINONIA_AVATAR_OPTIONS,
@@ -6743,7 +6784,9 @@ function mountKoinoniaRoutes(app, deps = {}) {
             );
 
             const totalPlayers = rankedRows.length;
-            const topPlayers = rankedRows.slice(0, 15).map((row, idx) => ({
+            const topSlice5 = rankedRows.slice(0, 15);
+            const storyAvatarMap5 = await batchHydrateLeaderboardAvatars(db, topSlice5.map((r) => r.youth_id)).catch(() => new Map());
+            const topPlayers = topSlice5.map((row, idx) => ({
                 rank: idx + 1,
                 displayName: formatSafePresenceFirstName(row.name),
                 levelsCleared: Math.max(0, Number(row.levels_cleared) || 0),
@@ -6752,6 +6795,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
                     ? Math.max(0, Number(row.best_total_seconds) || 0)
                     : null,
                 robeColor: row.robe_color ? String(row.robe_color) : null,
+                avatar: storyAvatarMap5.get(Number(row.youth_id)) || null,
                 isSelf: Number(row.youth_id) === callerYouthId
             }));
 
@@ -6871,13 +6915,16 @@ function mountKoinoniaRoutes(app, deps = {}) {
         });
 
         const totalPlayers = scored.length;
-        const topPlayers = scored.slice(0, 15).map((row, idx) => ({
+        const topSliceSingle = scored.slice(0, 15);
+        const storyAvatarMapSingle = await batchHydrateLeaderboardAvatars(db, topSliceSingle.map((r) => r.youth_id)).catch(() => new Map());
+        const topPlayers = topSliceSingle.map((row, idx) => ({
             rank: idx + 1,
             displayName: formatSafePresenceFirstName(row.name),
             levelsCleared: Number(row.completions) > 0 ? 1 : 0,
             campaignScore: row.derivedScore,
             bestSeconds: row.best_seconds !== null && row.best_seconds !== undefined ? Math.max(0, Number(row.best_seconds) || 0) : null,
             robeColor: row.robe_color ? String(row.robe_color) : null,
+            avatar: storyAvatarMapSingle.get(Number(row.youth_id)) || null,
             isSelf: Number(row.youth_id) === callerYouthId
         }));
 

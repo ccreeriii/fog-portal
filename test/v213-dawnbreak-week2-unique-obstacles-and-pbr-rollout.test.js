@@ -481,7 +481,7 @@ test('v213 — Dawnbreak Week 2 Unique Obstacles, 21 Prompts, Reachability & Mai
         }
     });
 
-    await t.test('3. Main Island Crisp Surface PBR (Standard/Eco/Headless) + SW fog-portal-v236 Parity + Exact 30 koinonia_* Tables', async () => {
+    await t.test('3. Main Island Crisp Surface PBR (Standard/Eco/Headless) + SW fog-portal-v237 Parity + Exact 30 koinonia_* Tables', async () => {
         const THREE = await import(pathToFileURL(path.join(ROOT, 'public/vendor/three/three.module.min.js')).href);
 
         // 3a. Standard vs Eco + Headless guard for createWorldSurfacePBRMaps
@@ -542,12 +542,12 @@ test('v213 — Dawnbreak Week 2 Unique Obstacles, 21 Prompts, Reachability & Mai
         wmSandbox.disposeObjectTree(islandGroup);
         worldCtx.dispose();
 
-        // 3c. SW fog-portal-v236 precache parity, FAQ_ASSET_VERSION & exact 30 koinonia_* SQLite tables
+        // 3c. SW fog-portal-v237 precache parity, FAQ_ASSET_VERSION & exact 30 koinonia_* SQLite tables
         const sw = fs.readFileSync(path.join(ROOT, 'public', 'sw.js'), 'utf8');
-        assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v236';"));
-        assert.ok(sw.includes("'/js/koinonia-visual-pbr.js?v=236'"));
+        assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v237';"));
+        assert.ok(sw.includes("'/js/koinonia-visual-pbr.js?v=237'"));
         assert.ok(sw.includes('staleWhileRevalidateStatic'));
-        assert.equal(FAQ_ASSET_VERSION, '236');
+        assert.equal(FAQ_ASSET_VERSION, '237');
 
         const db = new sqlite3.Database(':memory:');
         await dbRun(db, 'PRAGMA foreign_keys = ON');

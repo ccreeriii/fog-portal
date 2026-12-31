@@ -184,6 +184,19 @@
         const AVATAR_HEADWEAR_IDS = Object.freeze(AVATAR_HEADWEAR_OPTIONS.map((o) => o.id));
         const AVATAR_BACK_GEAR_IDS = Object.freeze(AVATAR_BACK_GEAR_OPTIONS.map((o) => o.id));
         const AVATAR_AURA_IDS = Object.freeze(AVATAR_AURA_OPTIONS.map((o) => o.id));
+        const AVATAR_REGALIA_IDS = Object.freeze([
+            'role-fire-facilitator',
+            'role-ministry-leader',
+            'role-event-crew',
+            'role-shepherd-steward',
+            'role-worship-strap',
+            'role-torchlabs-pioneer',
+            'life-wrist-cuffs',
+            'life-waist-belt',
+            'life-shoulder-mantle',
+            'life-torchbearer-crest'
+        ]);
+        const AVATAR_REGALIA_SET = Object.freeze(new Set(AVATAR_REGALIA_IDS));
 
         const AVATAR_EXTENDED_OPTIONS = Object.freeze({
             robeColor: Object.freeze([...KOINONIA_AVATAR_OPTIONS.robeColor, ...AVATAR_EXTENDED_ROBE_OPTIONS]),
@@ -315,6 +328,19 @@
             }
             if (Array.isArray(rawPinned)) {
                 out.pinnedBadges = rawPinned.slice(0, 3);
+            }
+            const rawRegalia = src.regaliaIds !== undefined ? src.regaliaIds : src.regalia_ids;
+            if (Array.isArray(rawRegalia)) {
+                const seenReg = new Set();
+                const cleanReg = [];
+                for (let i = 0; i < rawRegalia.length; i += 1) {
+                    const rid = typeof rawRegalia[i] === 'string' ? rawRegalia[i].trim().toLowerCase() : '';
+                    if (rid && AVATAR_REGALIA_SET.has(rid) && !seenReg.has(rid)) {
+                        seenReg.add(rid);
+                        cleanReg.push(rid);
+                    }
+                }
+                out.regaliaIds = cleanReg;
             }
             return out;
         }
@@ -1242,6 +1268,252 @@
             crestGroup.add(crestRoot);
         }
 
+        function populateRegaliaGroup(THREE, regaliaGroup, regaliaIds, options) {
+            if (!Array.isArray(regaliaIds) || regaliaIds.length === 0) return;
+            const seen = new Set();
+            for (let i = 0; i < regaliaIds.length; i += 1) {
+                const id = typeof regaliaIds[i] === 'string' ? regaliaIds[i].trim().toLowerCase() : '';
+                if (!id || !AVATAR_REGALIA_SET.has(id) || seen.has(id)) continue;
+                seen.add(id);
+
+                if (id === 'role-fire-facilitator') {
+                    // Twin draped vertical stole bands down front torso in sunrise-gold & coastal-teal trim
+                    const goldMat = new THREE.MeshStandardMaterial({ color: 0xF59E0B, roughness: 0.55, metalness: 0.25 });
+                    const tealMat = new THREE.MeshStandardMaterial({ color: 0x0D9488, roughness: 0.65, metalness: 0.12 });
+                    const stoleRoot = new THREE.Group();
+                    stoleRoot.name = 'avatar-regalia-role-fire-facilitator';
+
+                    const bandL = createMesh(THREE, new THREE.BoxGeometry(0.055, 0.36, 0.022), goldMat, options);
+                    bandL.position.set(-0.088, 0.39, 0.195);
+                    bandL.rotation.x = -0.14;
+                    stoleRoot.add(bandL);
+
+                    const trimL = createMesh(THREE, new THREE.BoxGeometry(0.024, 0.31, 0.026), tealMat, options);
+                    trimL.position.set(-0.088, 0.38, 0.20);
+                    trimL.rotation.x = -0.14;
+                    stoleRoot.add(trimL);
+
+                    const bandR = createMesh(THREE, new THREE.BoxGeometry(0.055, 0.36, 0.022), goldMat, options);
+                    bandR.position.set(0.088, 0.39, 0.195);
+                    bandR.rotation.x = -0.14;
+                    stoleRoot.add(bandR);
+
+                    const trimR = createMesh(THREE, new THREE.BoxGeometry(0.024, 0.31, 0.026), tealMat, options);
+                    trimR.position.set(0.088, 0.38, 0.20);
+                    trimR.rotation.x = -0.14;
+                    stoleRoot.add(trimR);
+
+                    regaliaGroup.add(stoleRoot);
+                    continue;
+                }
+
+                if (id === 'role-ministry-leader') {
+                    // Raised golden shoulder pauldron emblem on right shoulder
+                    const pauldronMat = new THREE.MeshStandardMaterial({ color: 0xF59E0B, emissive: 0x92400E, emissiveIntensity: 0.2, roughness: 0.35, metalness: 0.68 });
+                    const gemMat = new THREE.MeshStandardMaterial({ color: 0xFEF08A, emissive: 0xF59E0B, emissiveIntensity: 0.45, roughness: 0.25, metalness: 0.5 });
+                    const crestRoot = new THREE.Group();
+                    crestRoot.name = 'avatar-regalia-role-ministry-leader';
+
+                    const pauldron = createMesh(THREE, new THREE.SphereGeometry(0.115, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), pauldronMat, options);
+                    pauldron.position.set(0.205, 0.545, 0.01);
+                    pauldron.rotation.z = -0.35;
+                    crestRoot.add(pauldron);
+
+                    const star = createMesh(THREE, new THREE.OctahedronGeometry(0.036, 0), gemMat, options);
+                    star.position.set(0.255, 0.57, 0.065);
+                    crestRoot.add(star);
+
+                    regaliaGroup.add(crestRoot);
+                    continue;
+                }
+
+                if (id === 'role-event-crew') {
+                    // Diagonal woven teal lanyard + compact hip utility pouch
+                    const lanyardMat = new THREE.MeshStandardMaterial({ color: 0x0D9488, roughness: 0.7, metalness: 0.1 });
+                    const pouchMat = new THREE.MeshStandardMaterial({ color: 0x1E3A5F, roughness: 0.78, metalness: 0.08 });
+                    const claspMat = new THREE.MeshStandardMaterial({ color: 0xF59E0B, roughness: 0.4, metalness: 0.55 });
+                    const crewRoot = new THREE.Group();
+                    crewRoot.name = 'avatar-regalia-role-event-crew';
+
+                    const strap = createMesh(THREE, new THREE.TorusGeometry(0.228, 0.014, 5, 16), lanyardMat, options);
+                    strap.position.set(0, 0.455, 0.01);
+                    strap.rotation.y = Math.PI * 0.5;
+                    strap.rotation.x = -0.56;
+                    crewRoot.add(strap);
+
+                    const pouch = createMesh(THREE, new THREE.BoxGeometry(0.095, 0.088, 0.055), pouchMat, options);
+                    pouch.position.set(0.195, 0.30, 0.095);
+                    pouch.rotation.y = 0.45;
+                    crewRoot.add(pouch);
+
+                    const buckle = createMesh(THREE, new THREE.BoxGeometry(0.04, 0.022, 0.062), claspMat, options);
+                    buckle.position.set(0.195, 0.325, 0.098);
+                    buckle.rotation.y = 0.45;
+                    crewRoot.add(buckle);
+
+                    regaliaGroup.add(crewRoot);
+                    continue;
+                }
+
+                if (id === 'role-shepherd-steward') {
+                    // Gleaming circular medallion crest at center-left chest
+                    const bronzeMat = new THREE.MeshStandardMaterial({ color: 0xD97706, emissive: 0x92400E, emissiveIntensity: 0.25, roughness: 0.32, metalness: 0.72 });
+                    const innerMat = new THREE.MeshStandardMaterial({ color: 0xFEF08A, emissive: 0xF59E0B, emissiveIntensity: 0.4, roughness: 0.28, metalness: 0.5 });
+                    const medRoot = new THREE.Group();
+                    medRoot.name = 'avatar-regalia-role-shepherd-steward';
+
+                    const disc = createMesh(THREE, new THREE.CylinderGeometry(0.052, 0.052, 0.018, 10), bronzeMat, options);
+                    disc.rotation.x = Math.PI * 0.5;
+                    disc.position.set(-0.078, 0.485, 0.205);
+                    medRoot.add(disc);
+
+                    const emblem = createMesh(THREE, new THREE.OctahedronGeometry(0.026, 0), innerMat, options);
+                    emblem.position.set(-0.078, 0.485, 0.218);
+                    emblem.scale.set(1, 1, 0.45);
+                    medRoot.add(emblem);
+
+                    regaliaGroup.add(medRoot);
+                    continue;
+                }
+
+                if (id === 'role-worship-strap') {
+                    // Woven diagonal purple band with golden buckle detail
+                    const bandMat = new THREE.MeshStandardMaterial({ color: 0x7C3AED, roughness: 0.68, metalness: 0.14 });
+                    const buckleMat = new THREE.MeshStandardMaterial({ color: 0xF59E0B, roughness: 0.35, metalness: 0.65 });
+                    const strapRoot = new THREE.Group();
+                    strapRoot.name = 'avatar-regalia-role-worship-strap';
+
+                    const band = createMesh(THREE, new THREE.TorusGeometry(0.236, 0.02, 6, 16), bandMat, options);
+                    band.position.set(0, 0.45, 0);
+                    band.rotation.y = Math.PI * 0.5;
+                    band.rotation.x = 0.62;
+                    strapRoot.add(band);
+
+                    const buckle = createMesh(THREE, new THREE.BoxGeometry(0.048, 0.048, 0.024), buckleMat, options);
+                    buckle.position.set(0.04, 0.455, 0.21);
+                    strapRoot.add(buckle);
+
+                    regaliaGroup.add(strapRoot);
+                    continue;
+                }
+
+                if (id === 'role-torchlabs-pioneer') {
+                    // Glowing teal-gold pin badge on upper collar
+                    const tealMat = new THREE.MeshStandardMaterial({ color: 0x2DD4BF, emissive: 0x0D9488, emissiveIntensity: 0.55, roughness: 0.25, metalness: 0.5 });
+                    const rimMat = new THREE.MeshStandardMaterial({ color: 0xF59E0B, roughness: 0.3, metalness: 0.7 });
+                    const pinRoot = new THREE.Group();
+                    pinRoot.name = 'avatar-regalia-role-torchlabs-pioneer';
+
+                    const collarPin = createMesh(THREE, new THREE.OctahedronGeometry(0.036, 0), tealMat, options);
+                    collarPin.position.set(0.092, 0.545, 0.185);
+                    collarPin.scale.set(1, 1.15, 0.45);
+                    pinRoot.add(collarPin);
+
+                    const pinRing = createMesh(THREE, new THREE.TorusGeometry(0.036, 0.008, 5, 10), rimMat, options);
+                    pinRing.position.set(0.092, 0.545, 0.186);
+                    pinRoot.add(pinRing);
+
+                    regaliaGroup.add(pinRoot);
+                    continue;
+                }
+
+                if (id === 'life-wrist-cuffs') {
+                    // Twin colorful ringed wrist cuffs on both forearms
+                    const tealMat = new THREE.MeshStandardMaterial({ color: 0x0D9488, roughness: 0.55, metalness: 0.18 });
+                    const goldMat = new THREE.MeshStandardMaterial({ color: 0xF59E0B, roughness: 0.4, metalness: 0.55 });
+                    const cuffRoot = new THREE.Group();
+                    cuffRoot.name = 'avatar-regalia-life-wrist-cuffs';
+
+                    const cuffL = createMesh(THREE, new THREE.TorusGeometry(0.062, 0.016, 6, 12), tealMat, options);
+                    cuffL.position.set(-0.252, 0.345, 0.032);
+                    cuffL.rotation.x = Math.PI * 0.5;
+                    cuffL.rotation.y = 0.26;
+                    cuffRoot.add(cuffL);
+
+                    const beadL = createMesh(THREE, new THREE.TorusGeometry(0.064, 0.009, 5, 12), goldMat, options);
+                    beadL.position.set(-0.256, 0.33, 0.034);
+                    beadL.rotation.x = Math.PI * 0.5;
+                    beadL.rotation.y = 0.26;
+                    cuffRoot.add(beadL);
+
+                    const cuffR = createMesh(THREE, new THREE.TorusGeometry(0.062, 0.016, 6, 12), tealMat, options);
+                    cuffR.position.set(0.252, 0.345, 0.032);
+                    cuffR.rotation.x = Math.PI * 0.5;
+                    cuffR.rotation.y = -0.26;
+                    cuffRoot.add(cuffR);
+
+                    const beadR = createMesh(THREE, new THREE.TorusGeometry(0.064, 0.009, 5, 12), goldMat, options);
+                    beadR.position.set(0.256, 0.33, 0.034);
+                    beadR.rotation.x = Math.PI * 0.5;
+                    beadR.rotation.y = -0.26;
+                    cuffRoot.add(beadR);
+
+                    regaliaGroup.add(cuffRoot);
+                    continue;
+                }
+
+                if (id === 'life-waist-belt') {
+                    // Sculpted waist belt with central golden buckle/emblem
+                    const leatherMat = new THREE.MeshStandardMaterial({ color: 0x7C4A22, roughness: 0.78, metalness: 0.08 });
+                    const buckleMat = new THREE.MeshStandardMaterial({ color: 0xF59E0B, emissive: 0x92400E, emissiveIntensity: 0.2, roughness: 0.32, metalness: 0.72 });
+                    const beltRoot = new THREE.Group();
+                    beltRoot.name = 'avatar-regalia-life-waist-belt';
+
+                    const beltBand = createMesh(THREE, new THREE.TorusGeometry(0.205, 0.026, 6, 16), leatherMat, options);
+                    beltBand.position.set(0, 0.355, 0);
+                    beltBand.rotation.x = Math.PI * 0.5;
+                    beltRoot.add(beltBand);
+
+                    const buckle = createMesh(THREE, new THREE.BoxGeometry(0.085, 0.068, 0.034), buckleMat, options);
+                    buckle.position.set(0, 0.355, 0.215);
+                    beltRoot.add(buckle);
+
+                    regaliaGroup.add(beltRoot);
+                    continue;
+                }
+
+                if (id === 'life-shoulder-mantle') {
+                    // Layered short shoulder drape over upper torso
+                    const mantleMat = new THREE.MeshStandardMaterial({ color: 0x1E3A5F, roughness: 0.72, metalness: 0.1 });
+                    const trimMat = new THREE.MeshStandardMaterial({ color: 0xF59E0B, roughness: 0.4, metalness: 0.55 });
+                    const mantleRoot = new THREE.Group();
+                    mantleRoot.name = 'avatar-regalia-life-shoulder-mantle';
+
+                    const drape = createMesh(THREE, new THREE.CylinderGeometry(0.205, 0.275, 0.165, 10, 1, true), mantleMat, options);
+                    drape.position.set(0, 0.535, 0);
+                    mantleRoot.add(drape);
+
+                    const hemRing = createMesh(THREE, new THREE.TorusGeometry(0.268, 0.015, 5, 16), trimMat, options);
+                    hemRing.position.set(0, 0.46, 0);
+                    hemRing.rotation.x = Math.PI * 0.5;
+                    mantleRoot.add(hemRing);
+
+                    regaliaGroup.add(mantleRoot);
+                    continue;
+                }
+
+                if (id === 'life-torchbearer-crest') {
+                    // Elevated radiant crest framing the upper chest/collar
+                    const goldMat = new THREE.MeshStandardMaterial({ color: 0xF59E0B, emissive: 0xEA580C, emissiveIntensity: 0.45, roughness: 0.25, metalness: 0.78 });
+                    const flameMat = new THREE.MeshStandardMaterial({ color: 0xFEF08A, emissive: 0xF97316, emissiveIntensity: 0.85, roughness: 0.2 });
+                    const crestRoot = new THREE.Group();
+                    crestRoot.name = 'avatar-regalia-life-torchbearer-crest';
+
+                    const collarArc = createMesh(THREE, new THREE.TorusGeometry(0.195, 0.022, 6, 16), goldMat, options);
+                    collarArc.position.set(0, 0.575, 0.01);
+                    collarArc.rotation.x = Math.PI * 0.48;
+                    crestRoot.add(collarArc);
+
+                    const centerpiece = createMesh(THREE, new THREE.OctahedronGeometry(0.052, 0), flameMat, options);
+                    centerpiece.position.set(0, 0.525, 0.215);
+                    centerpiece.scale.set(0.95, 1.35, 0.48);
+                    crestRoot.add(centerpiece);
+
+                    regaliaGroup.add(crestRoot);
+                }
+            }
+        }
+
         function populateAuraGroup(THREE, auraGroup, aura, materials, options) {
             if (!aura || aura === 'none') return;
 
@@ -1555,6 +1827,13 @@
             populateChestCrestGroup(THREE, chestCrestGroup, initialPinned, options);
             rootGroup.add(chestCrestGroup);
 
+            // v237 — Layered body-worn Real-Life Role & Lifetime Regalia meshes
+            const regaliaGroup = new THREE.Group();
+            regaliaGroup.name = 'avatar-regalia';
+            const initialRegalia = Array.isArray(clean.regaliaIds) ? clean.regaliaIds.slice(0, 10) : [];
+            populateRegaliaGroup(THREE, regaliaGroup, initialRegalia, options);
+            rootGroup.add(regaliaGroup);
+
             if (typeof options.scale === 'number' && Number.isFinite(options.scale) && options.scale > 0) {
                 rootGroup.scale.setScalar(options.scale);
             }
@@ -1565,7 +1844,8 @@
                     headwear: initialHeadwear,
                     backGear: initialBackGear,
                     aura: initialAura,
-                    pinnedBadges: initialPinned
+                    pinnedBadges: initialPinned,
+                    regaliaIds: initialRegalia
                 },
                 options: {
                     castShadow: Boolean(options.castShadow),
@@ -1582,6 +1862,7 @@
                     backGearGroup,
                     auraGroup,
                     chestCrestGroup,
+                    regaliaGroup,
                     robeMesh
                 }
             };
@@ -1652,12 +1933,23 @@
                 populateChestCrestGroup(THREE, state.refs.chestCrestGroup, nextPinned, state.options);
             }
 
+            // Rebuild layered body-worn regalia meshes when regaliaIds changes
+            const prevRegalia = Array.isArray(prev.regaliaIds) ? prev.regaliaIds : [];
+            const nextRegalia = Array.isArray(next.regaliaIds) ? next.regaliaIds : prevRegalia;
+            const prevRegKey = prevRegalia.join('|');
+            const nextRegKey = nextRegalia.join('|');
+            if (THREE && state.refs.regaliaGroup && prevRegKey !== nextRegKey) {
+                disposeSubtreeResources(state.refs.regaliaGroup, state.sharedMaterialsSet);
+                populateRegaliaGroup(THREE, state.refs.regaliaGroup, nextRegalia, state.options);
+            }
+
             state.config = {
                 ...next,
                 headwear: nextHeadwear,
                 backGear: nextBackGear,
                 aura: nextAura,
-                pinnedBadges: nextPinned
+                pinnedBadges: nextPinned,
+                regaliaIds: nextRegalia
             };
             return next;
         }
@@ -1699,6 +1991,7 @@
             AVATAR_HEADWEAR_IDS,
             AVATAR_BACK_GEAR_IDS,
             AVATAR_AURA_IDS,
+            AVATAR_REGALIA_IDS,
             DEFAULT_AVATAR_CONFIG,
             sanitize,
             normalizeAvatarConfig,

@@ -446,11 +446,11 @@ test('v150 (3): Spotlight-to-Event-Details Continuity & Zero Regressions across 
     assert.ok(spotlightJs.includes('window.FogEventMedia.openLightbox'), 'fog-home-spotlight.js must continue supporting highlight lightbox fallback');
 });
 
-test('v150 (4): fog-portal-v236 Cache-Busting Contract across public/sw.js and public/index.html', async () => {
+test('v150 (4): fog-portal-v237 Cache-Busting Contract across public/sw.js and public/index.html', async () => {
     const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
 
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v236'"), 'public/sw.js must bump CACHE_NAME to fog-portal-v236');
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v237'"), 'public/sw.js must bump CACHE_NAME to fog-portal-v237');
     assert.ok(sw.includes("'/css/fog-event-details.css?v=150'"), 'public/sw.js must precache /css/fog-event-details.css?v=150');
     assert.ok(sw.includes("'/js/fog-event-media.js?v=158'"), 'public/sw.js must precache /js/fog-event-media.js?v=158');
     assert.ok(sw.includes("'/js/app.js?v=13.42'"), 'public/sw.js must precache /js/app.js?v=13.42');

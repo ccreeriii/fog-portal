@@ -46,6 +46,7 @@ const {
     createEmberHavenCoopManager,
     serializeRoom
 } = require('../lib/ember-haven-coop');
+const { batchHydrateLeaderboardAvatars } = require('../lib/koinonia-unlocks');
 
 const MAP_SEED_REGEX = /^[A-Za-z0-9._-]{3,64}$/;
 const ALLOWED_BLESSING_KINDS = Object.freeze(new Set(['spark', 'light', 'prayer']));
@@ -305,11 +306,12 @@ function serializeProfile(row, memberName) {
     };
 }
 
-function serializeGuardianLeaderboardRow(row, index) {
+function serializeGuardianLeaderboardRow(row, index, avatarMap = null) {
     const fullName = String(row && row.name ? row.name : 'FOG Guardian').trim() || 'FOG Guardian';
+    const yId = Number(row.youth_id);
     return {
         rank: index + 1,
-        youth_id: Number(row.youth_id),
+        youth_id: yId,
         display_name: fullName,
         full_name: fullName,
         first_name: extractFirstName(fullName),
@@ -318,7 +320,8 @@ function serializeGuardianLeaderboardRow(row, index) {
         lantern_level: computeLanternLevel(row.ember_sparks),
         ember_sparks: Math.max(0, Number(row.ember_sparks) || 0),
         living_water: Math.max(0, Number(row.living_water) || 0),
-        best_rescue_score: Math.max(0, Number(row.best_rescue_score) || 0)
+        best_rescue_score: Math.max(0, Number(row.best_rescue_score) || 0),
+        avatar: avatarMap && typeof avatarMap.get === 'function' ? (avatarMap.get(yId) || null) : null
     };
 }
 
@@ -658,6 +661,10 @@ function mountEmberHavenRoutes(app, deps = {}) {
             );
 
             const sentCountToday = sentTodayRows.length;
+            const guardianAvatarMap = await batchHydrateLeaderboardAvatars(
+                db,
+                leaderboardRows.map((r) => r.youth_id)
+            ).catch(() => new Map());
 
             return res.status(200).json({
                 ok: true,
@@ -679,7 +686,7 @@ function mountEmberHavenRoutes(app, deps = {}) {
                     unlockedUpTo: campaignSettings.unlockedUpTo,
                     seasonLabel: campaignSettings.seasonLabel
                 },
-                leaderboard: leaderboardRows.map(serializeGuardianLeaderboardRow),
+                leaderboard: leaderboardRows.map((row, idx) => serializeGuardianLeaderboardRow(row, idx, guardianAvatarMap)),
                 teammates: teammateRows.map((row) => serializeTeammateRow(row, blessedTodaySet)),
                 blessings: {
                     receivedToday: receivedTodayRows.map(serializeBlessingRow),

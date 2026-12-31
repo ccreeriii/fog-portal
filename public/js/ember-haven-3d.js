@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=236';
+} from './ember-haven-chapters.js?v=237';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -63,38 +63,38 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=236';
+} from './koinonia-world-map.js?v=237';
 import {
     loadTorchLabsLandmark
-} from './koinonia-glb-loader.js?v=236';
+} from './koinonia-glb-loader.js?v=237';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=236';
+} from './koinonia-postcard.js?v=237';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=236';
+} from './koinonia-sports.js?v=237';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=236';
+} from './koinonia-story-rescue.js?v=237';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=236';
+} from './koinonia-obby-core.js?v=237';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=236';
+} from './koinonia-alpha-session1.js?v=237';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=236';
+} from './koinonia-alpha-session2.js?v=237';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=236';
+} from './koinonia-scenic-horizon.js?v=237';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=236';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=236';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=236';
-import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=236';
+} from './koinonia-alpha-hub.js?v=237';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=237';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=237';
+import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=237';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -246,6 +246,58 @@ function resolvePodiumSwatchHex(entry, idx = 0) {
     return PODIUM_FALLBACK_SWATCHES[Math.abs(Number(idx) || 0) % PODIUM_FALLBACK_SWATCHES.length];
 }
 
+function getKoinoniaAvatarIconsApi() {
+    if (typeof window !== 'undefined' && window.KoinoniaAvatarIcons && typeof window.KoinoniaAvatarIcons === 'object') {
+        return window.KoinoniaAvatarIcons;
+    }
+    if (typeof globalThis !== 'undefined' && globalThis.KoinoniaAvatarIcons && typeof globalThis.KoinoniaAvatarIcons === 'object') {
+        return globalThis.KoinoniaAvatarIcons;
+    }
+    return null;
+}
+
+function renderWardrobeTileIconSvgSafe(category, itemId, opts = {}) {
+    const api = getKoinoniaAvatarIconsApi();
+    if (api && typeof api.renderWardrobeItemIconSvg === 'function') {
+        return api.renderWardrobeItemIconSvg(category, itemId, opts);
+    }
+    const size = Number.isFinite(Number(opts && opts.size)) ? Math.round(Number(opts.size)) : 50;
+    const fill = (opts && typeof opts.hex === 'string' && /^#[0-9a-fA-F]{6}$/.test(opts.hex)) ? opts.hex : '#0D9488';
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="${size}" height="${size}" class="eh-wardrobe-icon-svg" aria-hidden="true" focusable="false"><circle cx="32" cy="32" r="22" fill="${fill}" opacity="0.22"/><circle cx="32" cy="32" r="14" fill="${fill}" stroke="#134E4A" stroke-width="1.6"/></svg>`;
+}
+
+function renderAvatarPortraitSvgSafe(avatarConfig, opts = {}) {
+    const api = getKoinoniaAvatarIconsApi();
+    if (api && typeof api.renderAvatarPortraitSvg === 'function') {
+        return api.renderAvatarPortraitSvg(avatarConfig, opts);
+    }
+    const cfg = avatarConfig && typeof avatarConfig === 'object' ? avatarConfig : {};
+    const size = Number.isFinite(Number(opts && opts.size)) ? Math.round(Number(opts.size)) : 48;
+    const robeKey = cfg.robeColor || cfg.robe_color || (opts && opts.fallbackRobeColor) || 'ocean-teal';
+    const robeHex = PODIUM_ROBE_HEX_MAP[robeKey] || (opts && opts.fallbackHex) || '#0D9488';
+    const bgHex = (opts && typeof opts.bgHex === 'string' && /^#[0-9a-fA-F]{6}$/.test(opts.bgHex)) ? opts.bgHex : '#E8F8F5';
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" width="${size}" height="${size}" class="eh-avatar-portrait-svg" aria-hidden="true" focusable="false"><circle cx="40" cy="40" r="38" fill="${bgHex}" stroke="#FFFFFF" stroke-width="2.5"/><path d="M16 72 C18 57 26 53 40 53 C54 53 62 57 64 72 Z" fill="${robeHex}"/><circle cx="40" cy="36" r="16" fill="#D99B6C"/><circle cx="34" cy="36" r="2.4" fill="#1E1B18"/><circle cx="46" cy="36" r="2.4" fill="#1E1B18"/><path d="M35 43 Q40 47 45 43" fill="none" stroke="#5C3820" stroke-width="2" stroke-linecap="round"/></svg>`;
+}
+
+function resolveEntryAvatarForPortrait(entry, fallbackHex = '#0D9488') {
+    const rawAv = entry && entry.avatar && typeof entry.avatar === 'object' ? entry.avatar : {};
+    const robeColor = rawAv.robeColor || rawAv.robe_color || (entry && (entry.robeColor || entry.robe_color)) || 'ocean-teal';
+    const headwear = rawAv.headwear || (entry && entry.headwear) || 'none';
+    const regaliaIds = Array.isArray(rawAv.regaliaIds)
+        ? rawAv.regaliaIds
+        : (Array.isArray(entry && entry.regaliaIds) ? entry.regaliaIds : []);
+    return {
+        robeColor,
+        hairStyle: rawAv.hairStyle || rawAv.hair_style || 'short',
+        hairColor: rawAv.hairColor || rawAv.hair_color || 'espresso',
+        skinTone: rawAv.skinTone || rawAv.skin_tone || 'tone-3',
+        headwear,
+        accessory: rawAv.accessory || rawAv.prop || 'none',
+        regaliaIds,
+        _fallbackHex: fallbackHex
+    };
+}
+
 function renderDiamondPodiumLeaderboardHtml(entries, opts = {}) {
     const cfg = opts && typeof opts === 'object' ? opts : {};
     const rawList = Array.isArray(entries) ? entries : [];
@@ -352,12 +404,24 @@ function renderDiamondPodiumLeaderboardHtml(entries, opts = {}) {
 
     const podiumSlotsHtml = podiumOrder.map(({ slotRank, item }) => {
         const tierCls = tierClassForRank(slotRank);
+        const portraitBg = slotRank === 1 ? '#FEF9C3' : (slotRank === 2 ? '#E0F2FE' : '#FFEDD5');
+        const avatarForPortrait = resolveEntryAvatarForPortrait(item.raw, item.swatchHex);
+        const portraitSvg = renderAvatarPortraitSvgSafe(avatarForPortrait, {
+            size: slotRank === 1 ? 56 : 46,
+            bgHex: portraitBg,
+            fallbackHex: item.swatchHex,
+            className: 'eh-podium-portrait-svg'
+        });
         return `
             <div class="eh-podium-slot eh-podium-slot--rank-${slotRank} eh-podium-slot--${tierCls}${item.isSelf ? ' eh-podium-slot--self' : ''}" data-eh-podium-rank="${slotRank}">
                 ${slotRank === 1 ? '<span class="eh-podium-crown" aria-hidden="true">👑</span>' : '<span class="eh-podium-crown eh-podium-crown--spacer" aria-hidden="true"></span>'}
+                <div class="eh-podium-avatar-bust" data-eh-podium-portrait="1">
+                    ${portraitSvg}
+                    <span class="eh-podium-crest-pip" aria-hidden="true">${escapeHtml(item.crest)}</span>
+                </div>
                 <div class="eh-podium-diamond eh-podium-diamond--${tierCls}">
                     <div class="eh-podium-diamond__inner">
-                        <span class="eh-podium-avatar-swatch" style="background:${escapeHtml(item.swatchHex)}" aria-hidden="true">${escapeHtml(item.crest)}</span>
+                        <span class="eh-podium-diamond__rank">#${slotRank}</span>
                     </div>
                 </div>
                 <div class="eh-podium-name" title="${escapeHtml(item.ign)}">${escapeHtml(item.ign)}${item.isSelf ? ' <span class="eh-podium-you">You</span>' : ''}</div>
@@ -373,15 +437,24 @@ function renderDiamondPodiumLeaderboardHtml(entries, opts = {}) {
     const restRowsHtml = rest.length > 0
         ? `
             <ol class="eh-podium-rows" data-eh-podium-rows="1">
-                ${rest.map((item) => `
+                ${rest.map((item) => {
+                    const rowAvatar = resolveEntryAvatarForPortrait(item.raw, item.swatchHex);
+                    const rowPortraitSvg = renderAvatarPortraitSvgSafe(rowAvatar, {
+                        size: 30,
+                        bgHex: '#E8F8F5',
+                        fallbackHex: item.swatchHex,
+                        className: 'eh-podium-row-portrait-svg'
+                    });
+                    return `
                     <li class="eh-podium-row${item.isSelf ? ' eh-podium-row--self' : ''}" data-eh-podium-row-rank="${item.rank}">
                         <span class="eh-podium-row__rank">#${item.rank}</span>
-                        <span class="eh-podium-row__dot" style="background:${escapeHtml(item.swatchHex)}" aria-hidden="true"></span>
+                        <span class="eh-podium-row__portrait" data-eh-podium-row-portrait="1" aria-hidden="true">${rowPortraitSvg}</span>
                         <span class="eh-podium-row__name">${escapeHtml(item.ign)}${item.isSelf ? ' <span class="eh-podium-you">You</span>' : ''}</span>
                         ${item.subMeta ? `<span class="eh-podium-row__meta">${escapeHtml(item.subMeta)}</span>` : ''}
                         <strong class="eh-podium-row__metric">${escapeHtml(item.metric)}</strong>
                     </li>
-                `).join('')}
+                `;
+                }).join('')}
             </ol>
         `
         : '';
@@ -9413,6 +9486,23 @@ const EmberHavenEngine = {
         const savedRobeHex = typeof this.getAvatarRobeHex === 'function'
             ? this.getAvatarRobeHex(this.avatarState && this.avatarState.saved && this.avatarState.saved.robeColor)
             : '#0D9488';
+        const heroBaseAvatar = typeof this.getActivePlayerAvatarConfig === 'function'
+            ? this.getActivePlayerAvatarConfig()
+            : ((this.avatarState && this.avatarState.saved) || { robeColor: 'ocean-teal' });
+        const heroExtras = (this.avatarState && this.avatarState.savedExtras) || {};
+        const heroRegaliaIds = typeof this.getActiveRegaliaIds === 'function'
+            ? this.getActiveRegaliaIds(false)
+            : (Array.isArray(showcase.regaliaIds) ? showcase.regaliaIds : []);
+        const heroPortraitSvg = renderAvatarPortraitSvgSafe({
+            ...heroBaseAvatar,
+            headwear: heroExtras.headwear || heroBaseAvatar.headwear || 'none',
+            regaliaIds: heroRegaliaIds
+        }, {
+            size: compact ? 42 : 48,
+            bgHex: '#E8F8F5',
+            fallbackHex: savedRobeHex,
+            className: 'eh-hero-portrait-svg'
+        });
 
         const highestTitle = isGuest
             ? 'Island Explorer'
@@ -9443,12 +9533,12 @@ const EmberHavenEngine = {
         const rawStreak = Math.max(0, Number(this.avatarState && this.avatarState.dailyStreak) || 0);
         const displayStreakDay = canClaimDaily ? (rawStreak + 1) : Math.max(1, rawStreak);
 
-        // 1. Hero Identity Card + Dual-Economy Pills
+        // 1. Hero Identity Card + Dual-Economy Pills + Live Custom Avatar Bust Portrait
         const heroCardHtml = `
             <div class="eh-hero-dash-card${compact ? ' eh-hero-dash-card--compact' : ''}" data-eh-hero-identity="1">
                 <div class="eh-hero-dash-card__top">
-                    <div class="eh-hero-avatar-crest" style="background:${escapeHtml(savedRobeHex)}" aria-hidden="true">
-                        <span class="eh-hero-avatar-crest__icon">${escapeHtml(highestIcon)}</span>
+                    <div class="eh-hero-avatar-crest eh-hero-avatar-crest--portrait" data-eh-hero-avatar-portrait="1" aria-hidden="true">
+                        ${heroPortraitSvg}
                     </div>
                     <div class="eh-hero-dash-card__identity">
                         <div class="eh-hero-dash-card__name-row">
@@ -11671,7 +11761,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=236');
+                const mod = await import('./koinonia-sports-fest.js?v=237');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -11920,7 +12010,7 @@ const EmberHavenEngine = {
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=236');
+                const mod = await import('./koinonia-builders-bay.js?v=237');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -12506,7 +12596,7 @@ const EmberHavenEngine = {
             : null;
         if (!dbApi) {
             try {
-                const mod = await import('./koinonia-dawnbreak-3d.js?v=236');
+                const mod = await import('./koinonia-dawnbreak-3d.js?v=237');
                 dbApi = (mod && (mod.default || mod.KoinoniaDawnbreak3D))
                     || (typeof window !== 'undefined' ? window.KoinoniaDawnbreak3D : null);
             } catch (_err) {
@@ -12552,7 +12642,7 @@ const EmberHavenEngine = {
             : null;
         if (!campApi) {
             try {
-                const mod = await import('./koinonia-campaigns.js?v=236');
+                const mod = await import('./koinonia-campaigns.js?v=237');
                 campApi = (mod && (mod.default || mod.KoinoniaCampaigns))
                     || (typeof window !== 'undefined' ? window.KoinoniaCampaigns : null);
             } catch (_err) {
@@ -13512,13 +13602,21 @@ const EmberHavenEngine = {
                     aura: typeof ex.aura === 'string' ? ex.aura : 'none',
                     pinnedBadges: Array.isArray(ex.pinnedBadges) ? ex.pinnedBadges.slice(0, 3) : [],
                     hideBadges: Boolean(ex.hideBadges),
-                    roomPrivacy: typeof ex.roomPrivacy === 'string' && ex.roomPrivacy === 'community' ? 'community' : 'private'
+                    roomPrivacy: typeof ex.roomPrivacy === 'string' && ex.roomPrivacy === 'community' ? 'community' : 'private',
+                    hiddenRegaliaIds: Array.isArray(ex.hiddenRegaliaIds) ? [...ex.hiddenRegaliaIds] : []
                 };
+                if (data.regalia && typeof data.regalia === 'object') {
+                    this.avatarState.regalia = data.regalia;
+                }
+                const activeRegaliaIds = (data.regalia && Array.isArray(data.regalia.activeIds))
+                    ? data.regalia.activeIds
+                    : (Array.isArray(data.showcase && data.showcase.regaliaIds) ? data.showcase.regaliaIds : []);
                 const combinedLook = {
                     ...clean,
                     headwear: cleanExtras.headwear,
                     backGear: cleanExtras.backGear,
-                    aura: cleanExtras.aura
+                    aura: cleanExtras.aura,
+                    regaliaIds: activeRegaliaIds
                 };
                 this.avatarState.loaded = true;
                 this.avatarState.saved = { ...clean };
@@ -13603,18 +13701,31 @@ const EmberHavenEngine = {
                 if (Array.isArray(data.shopCatalog)) {
                     this.avatarState.shopCatalog = data.shopCatalog;
                 }
+                if (data.regalia && typeof data.regalia === 'object') {
+                    this.avatarState.regalia = data.regalia;
+                }
                 if (data.extras && typeof data.extras === 'object') {
                     this.avatarState.savedExtras = {
                         ...this.avatarState.savedExtras,
                         ...data.extras,
-                        pinnedBadges: Array.isArray(data.extras.pinnedBadges) ? data.extras.pinnedBadges.slice(0, 3) : []
+                        pinnedBadges: Array.isArray(data.extras.pinnedBadges) ? data.extras.pinnedBadges.slice(0, 3) : [],
+                        hiddenRegaliaIds: Array.isArray(data.extras.hiddenRegaliaIds) ? [...data.extras.hiddenRegaliaIds] : []
                     };
                     if (!this.avatarState.dirty) {
                         this.avatarState.draftExtras = {
                             ...this.avatarState.savedExtras,
-                            pinnedBadges: [...this.avatarState.savedExtras.pinnedBadges]
+                            pinnedBadges: [...this.avatarState.savedExtras.pinnedBadges],
+                            hiddenRegaliaIds: [...(this.avatarState.savedExtras.hiddenRegaliaIds || [])]
                         };
                     }
+                }
+                if (this.sanctuaryCtx && this.sanctuaryCtx.playerWalker && !this.avatarState.dirty) {
+                    const liveReg = this.getActiveRegaliaIds(false);
+                    previewLocalAvatar(this.sanctuaryCtx.playerWalker, {
+                        ...(this.avatarState.config || this.avatarState.saved || {}),
+                        pinnedBadges: (this.avatarState.savedExtras && this.avatarState.savedExtras.pinnedBadges) || [],
+                        regaliaIds: liveReg
+                    });
                 }
                 this.syncLocalAvatarPinnedBadges();
                 const unclaimedCount = Array.isArray(data.unclaimedSlugs) ? data.unclaimedSlugs.length : 0;
@@ -13952,8 +14063,93 @@ const EmberHavenEngine = {
         }
     },
 
-    findWardrobeInspectMeta(slot, itemId, badgeSlug = null) {
+    getRegaliaCatalogList() {
+        const reg = (this.avatarState && this.avatarState.unlocks && this.avatarState.unlocks.regalia)
+            || (this.avatarState && this.avatarState.regalia);
+        return Array.isArray(reg && reg.catalog) ? reg.catalog : [];
+    },
+
+    getActiveRegaliaIds(useDraft = false) {
+        const reg = (this.avatarState && this.avatarState.unlocks && this.avatarState.unlocks.regalia)
+            || (this.avatarState && this.avatarState.regalia);
+        const earnedIds = Array.isArray(reg && reg.earnedIds)
+            ? reg.earnedIds
+            : (Array.isArray(reg && reg.catalog) ? reg.catalog.filter((r) => r && r.earned).map((r) => r.id) : []);
+        const extras = useDraft
+            ? (this.avatarState && this.avatarState.draftExtras)
+            : (this.avatarState && this.avatarState.savedExtras);
+        const hiddenSet = new Set(Array.isArray(extras && extras.hiddenRegaliaIds) ? extras.hiddenRegaliaIds : []);
+        return earnedIds.filter((id) => !hiddenSet.has(id)).slice(0, 6);
+    },
+
+    toggleRegaliaVisibility(regaliaId) {
+        const cleanId = String(regaliaId || '').trim().toLowerCase();
+        if (!cleanId) return;
+        const catalog = this.getRegaliaCatalogList();
+        const entry = catalog.find((r) => r && r.id === cleanId);
+        if (!entry || !entry.earned) {
+            this.inspectWardrobeEntry({ regaliaId: cleanId });
+            return;
+        }
+        const curHidden = Array.isArray(this.avatarState.draftExtras && this.avatarState.draftExtras.hiddenRegaliaIds)
+            ? [...this.avatarState.draftExtras.hiddenRegaliaIds]
+            : [];
+        const idx = curHidden.indexOf(cleanId);
+        if (idx >= 0) curHidden.splice(idx, 1);
+        else curHidden.push(cleanId);
+        this.avatarState.draftExtras = {
+            ...(this.avatarState.draftExtras || {}),
+            hiddenRegaliaIds: curHidden
+        };
+        this.avatarState.dirty = true;
+        const nextActiveIds = this.getActiveRegaliaIds(true);
+        if (this.sanctuaryCtx && this.sanctuaryCtx.playerWalker) {
+            previewLocalAvatar(this.sanctuaryCtx.playerWalker, {
+                ...(this.avatarState.draft || {}),
+                pinnedBadges: (this.avatarState.draftExtras && this.avatarState.draftExtras.pinnedBadges) || [],
+                regaliaIds: nextActiveIds
+            });
+        }
+        this.inspectWardrobeEntry({ regaliaId: cleanId });
+        if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehAvatarModal')) {
+            this.renderAvatarModal();
+        }
+    },
+
+    findWardrobeInspectMeta(slot, itemId, badgeSlug = null, regaliaId = null) {
         const unlocks = this.avatarState && this.avatarState.unlocks;
+        if (regaliaId) {
+            const regCatalog = this.getRegaliaCatalogList();
+            const r = regCatalog.find((x) => x && x.id === regaliaId);
+            if (r) {
+                const draftHidden = new Set(
+                    Array.isArray(this.avatarState && this.avatarState.draftExtras && this.avatarState.draftExtras.hiddenRegaliaIds)
+                        ? this.avatarState.draftExtras.hiddenRegaliaIds
+                        : []
+                );
+                const isActive = Boolean(r.earned && !draftHidden.has(r.id));
+                return {
+                    kind: 'regalia',
+                    id: r.id,
+                    label: `${r.icon || '🎖️'} ${r.label}`,
+                    tier: r.tier || 'steward',
+                    tierLabel: r.tierLabel || 'Real-Life Calling',
+                    value: Number(r.value) || 180,
+                    price: null,
+                    isRealLife: true,
+                    unbuyableRealLife: true,
+                    unlocked: Boolean(r.earned),
+                    active: isActive,
+                    claimable: false,
+                    progress: Number(r.progress) || 0,
+                    target: Number(r.target) || 1,
+                    unitLabel: r.unitLabel || '',
+                    howToUnlock: r.earned
+                        ? `${r.meaning || r.subtitle} (${isActive ? 'Currently worn on your character' : 'Earned — currently tucked away'})`
+                        : (r.howToUnlock || r.requirementHint || 'Earned through real-life FOG participation — cannot be bought with Sparks')
+                };
+            }
+        }
         if (badgeSlug) {
             const badges = Array.isArray(unlocks && unlocks.badges) ? unlocks.badges : [];
             const b = badges.find((x) => x && x.slug === badgeSlug);
@@ -14075,8 +14271,8 @@ const EmberHavenEngine = {
         `;
     },
 
-    inspectWardrobeEntry({ slot = null, id = null, badgeSlug = null } = {}) {
-        const meta = this.findWardrobeInspectMeta(slot, id, badgeSlug);
+    inspectWardrobeEntry({ slot = null, id = null, badgeSlug = null, regaliaId = null } = {}) {
+        const meta = this.findWardrobeInspectMeta(slot, id, badgeSlug, regaliaId);
         if (!meta) return null;
         this.avatarState.inspectedSwatch = meta;
         const barEl = this.sheetEl && typeof this.sheetEl.querySelector === 'function'
@@ -14091,8 +14287,12 @@ const EmberHavenEngine = {
     inspectWardrobeTarget(target) {
         if (!target || typeof target.closest !== 'function') return null;
         if (!this.avatarState || !this.avatarState.open) return null;
-        const swatch = target.closest('[data-eh-avatar-pick], [data-eh-inspect-badge], [data-eh-buy-shop-item]');
+        const swatch = target.closest('[data-eh-avatar-pick], [data-eh-inspect-badge], [data-eh-inspect-regalia], [data-eh-buy-shop-item]');
         if (!swatch) return null;
+        const regaliaId = swatch.getAttribute('data-eh-inspect-regalia');
+        if (regaliaId) {
+            return this.inspectWardrobeEntry({ regaliaId });
+        }
         const badgeSlug = swatch.getAttribute('data-eh-inspect-badge');
         if (badgeSlug) {
             return this.inspectWardrobeEntry({ badgeSlug });
@@ -14464,11 +14664,36 @@ const EmberHavenEngine = {
         const highestIcon = (sc && sc.highestTitleIcon) || '🧭';
         const pinned = (!isGuest && !hideBadges && sc && Array.isArray(sc.pinnedBadges)) ? sc.pinnedBadges.slice(0, 3) : [];
         const realLifePerks = (!isGuest && !hideBadges && sc && Array.isArray(sc.equippedRealLifePerks)) ? sc.equippedRealLifePerks : [];
+        const regaliaItemsRaw = (!isGuest && !hideBadges && sc && Array.isArray(sc.regaliaItems))
+            ? sc.regaliaItems
+            : (isSelf && !isGuest && !hideBadges
+                ? this.getRegaliaCatalogList().filter((r) => r && r.earned && !((this.avatarState.savedExtras && this.avatarState.savedExtras.hiddenRegaliaIds) || []).includes(r.id))
+                : []);
         const attended = (!isGuest && !hideBadges && sc && Number.isFinite(Number(sc.attendedEvents))) ? Number(sc.attendedEvents) : null;
         const served = (!isGuest && !hideBadges && sc && Number.isFinite(Number(sc.servedEvents))) ? Number(sc.servedEvents) : null;
         const statsParts = [];
         if (attended !== null && attended > 0) statsParts.push(`${attended} ${attended === 1 ? 'Gathering' : 'Gatherings'}`);
         if (served !== null && served > 0) statsParts.push(`${served} ${served === 1 ? 'Event' : 'Events'} Served`);
+
+        const regaliaSectionHtml = !isGuest && !hideBadges && regaliaItemsRaw.length > 0
+            ? `<div class="eh-spotlight-regalia" data-eh-spotlight-regalia="1">
+                    <div class="eh-spotlight-perks__head">🎖️ Real-Life Calling &amp; Lifetime Regalia</div>
+                    <div class="eh-spotlight-regalia-grid">
+                        ${regaliaItemsRaw.map((reg) => {
+                            const svgIcon = renderWardrobeTileIconSvgSafe('regalia', reg.id, { size: 38, tier: reg.tier || 'steward' });
+                            return `
+                                <div class="eh-spotlight-regalia-card eh-tier-border--${escapeHtml(reg.tier || 'steward')}" data-eh-spotlight-regalia-card="${escapeHtml(reg.id)}">
+                                    <span class="eh-spotlight-regalia-card__icon" aria-hidden="true">${svgIcon}</span>
+                                    <div class="eh-spotlight-regalia-card__copy">
+                                        <strong>${escapeHtml(reg.label || 'Community Regalia')}</strong>
+                                        <small>${escapeHtml(reg.meaning || reg.roleLabel || reg.subtitle || 'Joyful reminder of community belonging & service')}</small>
+                                    </div>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+               </div>`
+            : '';
 
         const detailCards = [];
         for (let i = 0; i < pinned.length; i += 1) {
@@ -14554,6 +14779,7 @@ const EmberHavenEngine = {
                     </div>
                 </div>
                 <div class="eh-spotlight__body" data-scrollable="1">
+                    ${regaliaSectionHtml}
                     ${perksSectionHtml}
                     ${footerHtml}
                 </div>
@@ -14599,7 +14825,7 @@ const EmberHavenEngine = {
         this.avatarState.offlineNotice = '';
         this.avatarState.previewLockInfo = null;
         this.avatarState.editingIgnInline = false;
-        const savedEx = this.avatarState.savedExtras || { headwear: 'none', backGear: 'none', aura: 'none', pinnedBadges: [], hideBadges: false, roomPrivacy: 'private' };
+        const savedEx = this.avatarState.savedExtras || { headwear: 'none', backGear: 'none', aura: 'none', pinnedBadges: [], hideBadges: false, roomPrivacy: 'private', hiddenRegaliaIds: [] };
         this.avatarState.draft = {
             ...this.sanitizeAvatarConfigSafe(this.avatarState.saved),
             headwear: savedEx.headwear || 'none',
@@ -14608,12 +14834,17 @@ const EmberHavenEngine = {
         };
         this.avatarState.draftExtras = {
             ...savedEx,
-            pinnedBadges: Array.isArray(savedEx.pinnedBadges) ? [...savedEx.pinnedBadges] : []
+            pinnedBadges: Array.isArray(savedEx.pinnedBadges) ? [...savedEx.pinnedBadges] : [],
+            hiddenRegaliaIds: Array.isArray(savedEx.hiddenRegaliaIds) ? [...savedEx.hiddenRegaliaIds] : []
         };
         this.avatarState.inspectedSwatch = this.findWardrobeInspectMeta('robeColor', this.avatarState.draft.robeColor);
 
         if (this.sanctuaryCtx && this.sanctuaryCtx.playerWalker) {
-            previewLocalAvatar(this.sanctuaryCtx.playerWalker, { ...this.avatarState.draft, pinnedBadges: this.avatarState.draftExtras.pinnedBadges });
+            previewLocalAvatar(this.sanctuaryCtx.playerWalker, {
+                ...this.avatarState.draft,
+                pinnedBadges: this.avatarState.draftExtras.pinnedBadges,
+                regaliaIds: this.getActiveRegaliaIds(true)
+            });
             this.syncLocalAvatarPinnedBadges(this.avatarState.draftExtras.pinnedBadges);
             this.frameCameraForAvatarPreview();
         }
@@ -14727,7 +14958,8 @@ const EmberHavenEngine = {
             backGear: baseClean.backGear || draftEx.backGear || 'none',
             aura: baseClean.aura || draftEx.aura || 'none',
             pinnedBadges: Array.isArray(draftEx.pinnedBadges) ? draftEx.pinnedBadges.slice(0, 3) : [],
-            hideBadges: Boolean(draftEx.hideBadges)
+            hideBadges: Boolean(draftEx.hideBadges),
+            hiddenRegaliaIds: Array.isArray(draftEx.hiddenRegaliaIds) ? [...draftEx.hiddenRegaliaIds] : []
         };
         this.avatarState.saving = true;
         this.avatarState.errorMsg = '';
@@ -14784,20 +15016,31 @@ const EmberHavenEngine = {
                         aura: data.extras.aura || 'none',
                         pinnedBadges: Array.isArray(data.extras.pinnedBadges) ? data.extras.pinnedBadges.slice(0, 3) : [],
                         hideBadges: Boolean(data.extras.hideBadges),
-                        roomPrivacy: data.extras.roomPrivacy === 'community' ? 'community' : 'private'
+                        roomPrivacy: data.extras.roomPrivacy === 'community' ? 'community' : 'private',
+                        hiddenRegaliaIds: Array.isArray(data.extras.hiddenRegaliaIds) ? [...data.extras.hiddenRegaliaIds] : []
                     }
-                    : { ...draftEx, headwear: payload.headwear, backGear: payload.backGear, aura: payload.aura, pinnedBadges: payload.pinnedBadges, hideBadges: payload.hideBadges };
+                    : { ...draftEx, headwear: payload.headwear, backGear: payload.backGear, aura: payload.aura, pinnedBadges: payload.pinnedBadges, hideBadges: payload.hideBadges, hiddenRegaliaIds: payload.hiddenRegaliaIds };
+                if (data.regalia && typeof data.regalia === 'object') {
+                    this.avatarState.regalia = data.regalia;
+                    if (this.avatarState.unlocks) {
+                        this.avatarState.unlocks.regalia = data.regalia;
+                    }
+                }
+                const savedActiveRegalia = (data.regalia && Array.isArray(data.regalia.activeIds))
+                    ? data.regalia.activeIds
+                    : this.getActiveRegaliaIds(false);
                 const combinedSaved = {
                     ...savedClean,
                     headwear: savedEx.headwear,
                     backGear: savedEx.backGear,
-                    aura: savedEx.aura
+                    aura: savedEx.aura,
+                    regaliaIds: savedActiveRegalia
                 };
                 this.avatarState.saved = { ...savedClean };
                 this.avatarState.savedExtras = { ...savedEx };
                 this.avatarState.config = { ...combinedSaved };
                 this.avatarState.draft = { ...combinedSaved };
-                this.avatarState.draftExtras = { ...savedEx, pinnedBadges: [...savedEx.pinnedBadges] };
+                this.avatarState.draftExtras = { ...savedEx, pinnedBadges: [...savedEx.pinnedBadges], hiddenRegaliaIds: [...(savedEx.hiddenRegaliaIds || [])] };
                 if (this.publicModeState && this.publicModeState.profile) {
                     this.publicModeState.profile = { ...this.publicModeState.profile, avatar: { ...savedClean } };
                 }
@@ -14849,7 +15092,7 @@ const EmberHavenEngine = {
         const draftHeadwear = draft.headwear || draftEx.headwear || 'none';
         const draftBackGear = draft.backGear || draftEx.backGear || 'none';
         const draftAura = draft.aura || draftEx.aura || 'none';
-        const validTabs = ['robe', 'hair', 'skin', 'headwear', 'prop', 'back', 'aura', 'badges', 'shop'];
+        const validTabs = ['robe', 'hair', 'skin', 'headwear', 'prop', 'back', 'aura', 'regalia', 'badges', 'shop'];
         const tab = validTabs.includes(this.avatarState.activeTab) ? this.avatarState.activeTab : 'robe';
         const isGuestActor = Boolean(this.publicModeState && this.publicModeState.actorMode === 'guest');
         const saving = Boolean(this.avatarState.saving || this.avatarState.claiming || this.avatarState.claimingDailySparks || this.avatarState.buyingShopItemId);
@@ -14955,6 +15198,17 @@ const EmberHavenEngine = {
             </div>
         `;
 
+        const renderLockChip = (item) => {
+            if (!item || item.unlocked !== false) return '';
+            if (item.tier === 'spark_shop' && Number.isFinite(Number(item.price))) {
+                return `<span class="eh-tile-lock-chip eh-tile-lock-chip--shop" aria-hidden="true">✨ ${Number(item.price)}</span>`;
+            }
+            if (item.isRealLife || item.unbuyableRealLife) {
+                return '<span class="eh-tile-lock-chip eh-tile-lock-chip--rl" aria-hidden="true">🔥</span>';
+            }
+            return '<span class="eh-tile-lock-chip" aria-hidden="true">🔒</span>';
+        };
+
         let panelHtml = '';
         if (tab === 'robe') {
             const robeItems = resolveSlotItems('robeColor', extOpts.robeColor || opts.robeColor);
@@ -14965,17 +15219,22 @@ const EmberHavenEngine = {
                         <span>Outfits &amp; Coastal Tunics</span>
                         <small>${escapeHtml(activeRobe.label)} · Real-Life tiers cannot be bought</small>
                     </div>
-                    <div class="eh-avatar-swatch-grid eh-avatar-swatch-grid--robe" role="radiogroup" aria-label="Outfit color swatches">
+                    <div class="eh-wardrobe-tile-grid eh-avatar-swatch-grid eh-avatar-swatch-grid--robe" role="radiogroup" aria-label="Outfit color swatches">
                         ${robeItems.map((item) => {
                             const sel = draft.robeColor === item.id;
                             const isLocked = item.unlocked === false;
                             const hoverTip = `${item.label} (${item.tierLabel || 'Starter'}) — ${item.howToUnlock || item.requirementHint || 'Available from Day 1'}`;
+                            const iconSvg = renderWardrobeTileIconSvgSafe('robeColor', item.id, {
+                                size: 50,
+                                hex: item.hex || this.getAvatarRobeHex(item.id),
+                                tier: item.tier || 'starter'
+                            });
                             return `
-                                <button type="button" class="eh-avatar-swatch eh-tier-border--${escapeHtml(item.tier || 'starter')} ${sel ? 'eh-avatar-swatch--active' : ''} ${isLocked ? 'eh-avatar-item--locked' : ''}" data-eh-avatar-pick="robeColor" data-eh-avatar-value="${escapeHtml(item.id)}" data-eh-inspect-slot="robeColor" data-eh-inspect-id="${escapeHtml(item.id)}" role="radio" aria-checked="${sel ? 'true' : 'false'}" aria-label="${escapeHtml(item.label)}${isLocked ? ' (Locked — Try On)' : ''}" title="${escapeHtml(hoverTip)}" ${disabledAttr}>
+                                <button type="button" class="eh-wardrobe-tile eh-avatar-swatch eh-tier-border--${escapeHtml(item.tier || 'starter')} ${sel ? 'eh-wardrobe-tile--active eh-avatar-swatch--active' : ''} ${isLocked ? 'eh-wardrobe-tile--locked eh-avatar-item--locked' : ''}" data-eh-avatar-pick="robeColor" data-eh-avatar-value="${escapeHtml(item.id)}" data-eh-inspect-slot="robeColor" data-eh-inspect-id="${escapeHtml(item.id)}" role="radio" aria-checked="${sel ? 'true' : 'false'}" aria-label="${escapeHtml(item.label)}${isLocked ? ' (Locked — Try On)' : ''}" title="${escapeHtml(hoverTip)}" ${disabledAttr}>
+                                    ${renderLockChip(item)}
                                     ${sel ? '<span class="eh-swatch-check" aria-hidden="true">✓</span>' : ''}
-                                    <span class="eh-avatar-swatch__circle" style="background:${escapeHtml(item.hex || this.getAvatarRobeHex(item.id))}">${isLocked ? '<span class="eh-lock-pip" aria-hidden="true">🔒</span>' : ''}</span>
-                                    <span class="eh-avatar-swatch__label">${escapeHtml(item.label)}</span>
-                                    ${renderTierTag(item)}
+                                    <span class="eh-wardrobe-tile__art" aria-hidden="true">${iconSvg}</span>
+                                    <span class="eh-wardrobe-tile__label eh-avatar-swatch__label">${escapeHtml(item.label)}</span>
                                 </button>
                             `;
                         }).join('')}
@@ -14989,10 +15248,22 @@ const EmberHavenEngine = {
                         <span>Hair Style</span>
                         <small>${escapeHtml((opts.hairStyle.find((o) => o.id === draft.hairStyle) || {}).label || 'Short')}</small>
                     </div>
-                    <div class="eh-avatar-chip-grid" role="radiogroup" aria-label="Hair styles">
+                    <div class="eh-wardrobe-tile-grid eh-wardrobe-tile-grid--six eh-avatar-chip-grid" role="radiogroup" aria-label="Hair styles">
                         ${opts.hairStyle.map((item) => {
                             const sel = draft.hairStyle === item.id;
-                            return `<button type="button" class="eh-avatar-chip ${sel ? 'eh-avatar-chip--active' : ''}" data-eh-avatar-pick="hairStyle" data-eh-avatar-value="${escapeHtml(item.id)}" data-eh-inspect-slot="hairStyle" data-eh-inspect-id="${escapeHtml(item.id)}" role="radio" aria-checked="${sel ? 'true' : 'false'}" title="${escapeHtml(item.label)} — Starter Hair Style" ${disabledAttr}>${sel ? '✓ ' : ''}${escapeHtml(item.label)}</button>`;
+                            const iconSvg = renderWardrobeTileIconSvgSafe('hairStyle', item.id, {
+                                size: 48,
+                                hairColor: draft.hairColor,
+                                skinTone: draft.skinTone,
+                                robeColor: draft.robeColor
+                            });
+                            return `
+                                <button type="button" class="eh-wardrobe-tile eh-avatar-chip ${sel ? 'eh-wardrobe-tile--active eh-avatar-chip--active' : ''}" data-eh-avatar-pick="hairStyle" data-eh-avatar-value="${escapeHtml(item.id)}" data-eh-inspect-slot="hairStyle" data-eh-inspect-id="${escapeHtml(item.id)}" role="radio" aria-checked="${sel ? 'true' : 'false'}" title="${escapeHtml(item.label)} — Starter Hair Style" ${disabledAttr}>
+                                    ${sel ? '<span class="eh-swatch-check" aria-hidden="true">✓</span>' : ''}
+                                    <span class="eh-wardrobe-tile__art" aria-hidden="true">${iconSvg}</span>
+                                    <span class="eh-wardrobe-tile__label">${escapeHtml(item.label)}</span>
+                                </button>
+                            `;
                         }).join('')}
                     </div>
                 </div>
@@ -15001,14 +15272,15 @@ const EmberHavenEngine = {
                         <span>Hair Color</span>
                         <small>${escapeHtml((opts.hairColor.find((o) => o.id === draft.hairColor) || {}).label || 'Espresso')}</small>
                     </div>
-                    <div class="eh-avatar-swatch-grid eh-avatar-swatch-grid--six" role="radiogroup" aria-label="Hair color swatches">
+                    <div class="eh-wardrobe-tile-grid eh-wardrobe-tile-grid--six eh-avatar-swatch-grid eh-avatar-swatch-grid--six" role="radiogroup" aria-label="Hair color swatches">
                         ${opts.hairColor.map((item) => {
                             const sel = draft.hairColor === item.id;
+                            const iconSvg = renderWardrobeTileIconSvgSafe('hairColor', item.id, { size: 46, hex: item.hex });
                             return `
-                                <button type="button" class="eh-avatar-swatch ${sel ? 'eh-avatar-swatch--active' : ''}" data-eh-avatar-pick="hairColor" data-eh-avatar-value="${escapeHtml(item.id)}" data-eh-inspect-slot="hairColor" data-eh-inspect-id="${escapeHtml(item.id)}" role="radio" aria-checked="${sel ? 'true' : 'false'}" aria-label="${escapeHtml(item.label)}" title="${escapeHtml(item.label)} — Starter Hair Color" ${disabledAttr}>
+                                <button type="button" class="eh-wardrobe-tile eh-avatar-swatch ${sel ? 'eh-wardrobe-tile--active eh-avatar-swatch--active' : ''}" data-eh-avatar-pick="hairColor" data-eh-avatar-value="${escapeHtml(item.id)}" data-eh-inspect-slot="hairColor" data-eh-inspect-id="${escapeHtml(item.id)}" role="radio" aria-checked="${sel ? 'true' : 'false'}" aria-label="${escapeHtml(item.label)}" title="${escapeHtml(item.label)} — Starter Hair Color" ${disabledAttr}>
                                     ${sel ? '<span class="eh-swatch-check" aria-hidden="true">✓</span>' : ''}
-                                    <span class="eh-avatar-swatch__circle" style="background:${escapeHtml(item.hex)}"></span>
-                                    <span class="eh-avatar-swatch__label">${escapeHtml(item.label)}</span>
+                                    <span class="eh-wardrobe-tile__art" aria-hidden="true">${iconSvg}</span>
+                                    <span class="eh-wardrobe-tile__label eh-avatar-swatch__label">${escapeHtml(item.label)}</span>
                                 </button>
                             `;
                         }).join('')}
@@ -15022,14 +15294,15 @@ const EmberHavenEngine = {
                         <span>Skin Tone</span>
                         <small>${escapeHtml((opts.skinTone.find((o) => o.id === draft.skinTone) || {}).label || 'Tone 3')}</small>
                     </div>
-                    <div class="eh-avatar-swatch-grid eh-avatar-swatch-grid--six" role="radiogroup" aria-label="Skin tone swatches">
+                    <div class="eh-wardrobe-tile-grid eh-wardrobe-tile-grid--six eh-avatar-swatch-grid eh-avatar-swatch-grid--six" role="radiogroup" aria-label="Skin tone swatches">
                         ${opts.skinTone.map((item) => {
                             const sel = draft.skinTone === item.id;
+                            const iconSvg = renderWardrobeTileIconSvgSafe('skinTone', item.id, { size: 50, hex: item.hex });
                             return `
-                                <button type="button" class="eh-avatar-swatch ${sel ? 'eh-avatar-swatch--active' : ''}" data-eh-avatar-pick="skinTone" data-eh-avatar-value="${escapeHtml(item.id)}" data-eh-inspect-slot="skinTone" data-eh-inspect-id="${escapeHtml(item.id)}" role="radio" aria-checked="${sel ? 'true' : 'false'}" aria-label="${escapeHtml(item.label)}" title="${escapeHtml(item.label)} — Starter Skin Tone" ${disabledAttr}>
+                                <button type="button" class="eh-wardrobe-tile eh-avatar-swatch ${sel ? 'eh-wardrobe-tile--active eh-avatar-swatch--active' : ''}" data-eh-avatar-pick="skinTone" data-eh-avatar-value="${escapeHtml(item.id)}" data-eh-inspect-slot="skinTone" data-eh-inspect-id="${escapeHtml(item.id)}" role="radio" aria-checked="${sel ? 'true' : 'false'}" aria-label="${escapeHtml(item.label)}" title="${escapeHtml(item.label)} — Starter Skin Tone" ${disabledAttr}>
                                     ${sel ? '<span class="eh-swatch-check" aria-hidden="true">✓</span>' : ''}
-                                    <span class="eh-avatar-swatch__circle eh-avatar-swatch__circle--lg" style="background:${escapeHtml(item.hex)}"></span>
-                                    <span class="eh-avatar-swatch__label">${escapeHtml(item.label)}</span>
+                                    <span class="eh-wardrobe-tile__art" aria-hidden="true">${iconSvg}</span>
+                                    <span class="eh-wardrobe-tile__label eh-avatar-swatch__label">${escapeHtml(item.label)}</span>
                                 </button>
                             `;
                         }).join('')}
@@ -15049,24 +15322,65 @@ const EmberHavenEngine = {
                 <div class="eh-avatar-section">
                     <div class="eh-avatar-section__head">
                         <span>${escapeHtml(slotMeta.title)}</span>
-                        <small>Fun fellowship gear · never a holiness score</small>
+                        <small>Tap any tile to Try On · full details in guide bar above</small>
                     </div>
-                    <div class="eh-avatar-prop-grid" role="radiogroup" aria-label="${escapeHtml(slotMeta.title)}">
+                    <div class="eh-wardrobe-tile-grid eh-avatar-prop-grid" role="radiogroup" aria-label="${escapeHtml(slotMeta.title)}">
                         ${slotItems.map((item) => {
                             const sel = slotMeta.selected === item.id;
                             const isLocked = item.unlocked === false;
                             const hoverTip = `${item.label} (${item.tierLabel || 'Starter'}) — ${item.howToUnlock || item.requirementHint || item.propNote || 'Available from Day 1'}`;
+                            const iconSvg = renderWardrobeTileIconSvgSafe(slotMeta.key, item.id, {
+                                size: 50,
+                                tier: item.tier || 'starter'
+                            });
                             return `
-                                <button type="button" class="eh-avatar-prop-chip eh-tier-border--${escapeHtml(item.tier || 'starter')} ${sel ? 'eh-avatar-prop-chip--active' : ''} ${isLocked ? 'eh-avatar-item--locked' : ''}" data-eh-avatar-pick="${escapeHtml(slotMeta.key)}" data-eh-avatar-value="${escapeHtml(item.id)}" data-eh-inspect-slot="${escapeHtml(slotMeta.key)}" data-eh-inspect-id="${escapeHtml(item.id)}" role="radio" aria-checked="${sel ? 'true' : 'false'}" title="${escapeHtml(hoverTip)}" ${disabledAttr}>
+                                <button type="button" class="eh-wardrobe-tile eh-avatar-prop-chip eh-tier-border--${escapeHtml(item.tier || 'starter')} ${sel ? 'eh-wardrobe-tile--active eh-avatar-prop-chip--active' : ''} ${isLocked ? 'eh-wardrobe-tile--locked eh-avatar-item--locked' : ''}" data-eh-avatar-pick="${escapeHtml(slotMeta.key)}" data-eh-avatar-value="${escapeHtml(item.id)}" data-eh-inspect-slot="${escapeHtml(slotMeta.key)}" data-eh-inspect-id="${escapeHtml(item.id)}" role="radio" aria-checked="${sel ? 'true' : 'false'}" aria-label="${escapeHtml(item.label)}${isLocked ? ' (Locked — Try On)' : ''}" title="${escapeHtml(hoverTip)}" ${disabledAttr}>
+                                    ${renderLockChip(item)}
                                     ${sel ? '<span class="eh-swatch-check" aria-hidden="true">✓</span>' : ''}
-                                    <div class="eh-avatar-prop-chip__top">
-                                        <strong>${isLocked ? '🔒 ' : ''}${escapeHtml(item.label)}</strong>
-                                        ${renderTierTag(item)}
-                                    </div>
-                                    <small>${isLocked ? `👀 Try On · ${escapeHtml(item.requirementHint || 'Locked')}` : escapeHtml(item.propNote || 'Community participation prop')}</small>
+                                    <span class="eh-wardrobe-tile__art" aria-hidden="true">${iconSvg}</span>
+                                    <span class="eh-wardrobe-tile__label">${escapeHtml(item.label)}</span>
                                 </button>
                             `;
                         }).join('')}
+                    </div>
+                </div>
+            `;
+        } else if (tab === 'regalia') {
+            const regCatalog = this.getRegaliaCatalogList();
+            const draftHiddenSet = new Set(Array.isArray(draftEx.hiddenRegaliaIds) ? draftEx.hiddenRegaliaIds : []);
+            const roleItems = regCatalog.filter((r) => r && r.kind === 'role');
+            const lifeItems = regCatalog.filter((r) => r && r.kind === 'lifetime');
+            const renderRegaliaTile = (r) => {
+                const isEarned = Boolean(r.earned);
+                const isWorn = Boolean(isEarned && !draftHiddenSet.has(r.id));
+                const iconSvg = renderWardrobeTileIconSvgSafe('regalia', r.id, { size: 50, tier: r.tier || 'steward' });
+                const tip = `${r.label} (${r.roleLabel || 'Real-Life Calling'}) — ${isEarned ? (r.meaning || r.subtitle) : (r.howToUnlock || r.requirementHint)}`;
+                return `
+                    <button type="button" class="eh-wardrobe-tile eh-regalia-tile eh-tier-border--${escapeHtml(r.tier || 'steward')} ${isWorn ? 'eh-wardrobe-tile--active' : ''} ${!isEarned ? 'eh-wardrobe-tile--locked eh-avatar-item--locked' : ''}" data-eh-toggle-regalia="${escapeHtml(r.id)}" data-eh-inspect-regalia="${escapeHtml(r.id)}" aria-pressed="${isWorn ? 'true' : 'false'}" title="${escapeHtml(tip)}" ${disabledAttr}>
+                        ${!isEarned ? '<span class="eh-tile-lock-chip eh-tile-lock-chip--rl" aria-hidden="true">🔥</span>' : ''}
+                        ${isWorn ? '<span class="eh-swatch-check" aria-hidden="true">✓</span>' : ''}
+                        <span class="eh-wardrobe-tile__art" aria-hidden="true">${iconSvg}</span>
+                        <span class="eh-wardrobe-tile__label">${escapeHtml(r.label)}</span>
+                    </button>
+                `;
+            };
+            panelHtml = `
+                <div class="eh-avatar-section" data-eh-regalia-panel="1">
+                    <div class="eh-avatar-section__head">
+                        <span>🎖️ Calling &amp; Service Regalia</span>
+                        <small>Worn automatically when earned · joyful reminder of belonging</small>
+                    </div>
+                    <div class="eh-wardrobe-tile-grid eh-regalia-grid" role="group" aria-label="Real-life calling and service regalia">
+                        ${roleItems.length > 0 ? roleItems.map(renderRegaliaTile).join('') : '<div class="eh-spotlight-empty">Sign in as a FOG member to view your calling &amp; service regalia.</div>'}
+                    </div>
+                </div>
+                <div class="eh-avatar-section">
+                    <div class="eh-avatar-section__head">
+                        <span>🔥 Lifetime Gathering Wearables</span>
+                        <small>3 · 5 · 10 · 20 real-life gatherings · never a holiness score</small>
+                    </div>
+                    <div class="eh-wardrobe-tile-grid eh-regalia-grid" role="group" aria-label="Lifetime gathering wearables">
+                        ${lifeItems.length > 0 ? lifeItems.map(renderRegaliaTile).join('') : '<div class="eh-spotlight-empty">Attend real-life FOG gatherings to layer lifetime wearables on your character.</div>'}
                     </div>
                 </div>
             `;
@@ -15085,24 +15399,28 @@ const EmberHavenEngine = {
                         <strong>🔥 Real-Life Gatherer, Steward &amp; Legend perks are NEVER sold here.</strong>
                         <span>Only real-life FOG gatherings, serving, and fellowship unlock rare &amp; legendary tiers — zero pay-to-win, never a holiness score.</span>
                     </div>
-                    <div class="eh-avatar-prop-grid eh-shop-grid" role="list" aria-label="Everyday Spark Shop items">
+                    <div class="eh-wardrobe-tile-grid eh-shop-tile-grid eh-shop-grid" role="list" aria-label="Everyday Spark Shop items">
                         ${shopItems.map((item) => {
                             const owned = Boolean(item.owned || ownedSet.has(item.id));
                             const canAfford = !owned && sparkBalance >= Number(item.price || 0);
                             const isBuying = this.avatarState.buyingShopItemId === item.id;
                             const hoverTip = `${item.label} (Spark Shop · ${item.price} Sparks) — ${item.howToUnlock || item.propNote || ''}`;
+                            const iconSvg = renderWardrobeTileIconSvgSafe('shop', item.id, {
+                                size: 48,
+                                slot: item.slot,
+                                hex: item.hex || undefined,
+                                tier: 'spark_shop'
+                            });
                             return `
-                                <div class="eh-shop-card eh-tier-border--spark_shop ${owned ? 'eh-shop-card--owned' : ''}" role="listitem" data-eh-inspect-slot="${escapeHtml(item.slot)}" data-eh-inspect-id="${escapeHtml(item.id)}" title="${escapeHtml(hoverTip)}">
-                                    <div class="eh-avatar-prop-chip__top">
-                                        <strong>${escapeHtml(item.icon || '✨')} ${escapeHtml(item.label)}</strong>
-                                        <span class="eh-tier-mini eh-tier-mini--spark_shop">✨ ${Number(item.price) || 40}</span>
-                                    </div>
-                                    <small>${escapeHtml(item.propNote || '')}</small>
+                                <div class="eh-wardrobe-tile eh-shop-card eh-tier-border--spark_shop ${owned ? 'eh-shop-card--owned eh-wardrobe-tile--active' : ''}" role="listitem" data-eh-inspect-slot="${escapeHtml(item.slot)}" data-eh-inspect-id="${escapeHtml(item.id)}" title="${escapeHtml(hoverTip)}">
+                                    ${owned ? '<span class="eh-swatch-check" aria-hidden="true">✓</span>' : `<span class="eh-tile-lock-chip eh-tile-lock-chip--shop" aria-hidden="true">✨ ${Number(item.price) || 40}</span>`}
+                                    <span class="eh-wardrobe-tile__art" aria-hidden="true">${iconSvg}</span>
+                                    <span class="eh-wardrobe-tile__label">${escapeHtml(item.label)}</span>
                                     <div class="eh-shop-card__foot">
-                                        <button type="button" class="eh-btn-secondary eh-btn-xs" data-eh-avatar-pick="${escapeHtml(item.slot)}" data-eh-avatar-value="${escapeHtml(item.id)}" data-eh-inspect-slot="${escapeHtml(item.slot)}" data-eh-inspect-id="${escapeHtml(item.id)}" ${disabledAttr}>👀 Try On</button>
+                                        <button type="button" class="eh-btn-secondary eh-btn-xs" data-eh-avatar-pick="${escapeHtml(item.slot)}" data-eh-avatar-value="${escapeHtml(item.id)}" data-eh-inspect-slot="${escapeHtml(item.slot)}" data-eh-inspect-id="${escapeHtml(item.id)}" ${disabledAttr}>Try On</button>
                                         ${owned
-                                            ? `<button type="button" class="eh-badge-pin-btn eh-badge-pin-btn--pinned" data-eh-avatar-pick="${escapeHtml(item.slot)}" data-eh-avatar-value="${escapeHtml(item.id)}" ${disabledAttr}>✅ Owned · Equip</button>`
-                                            : `<button type="button" class="eh-shop-buy-btn eh-shop-buy-btn--xs" data-eh-buy-shop-item="${escapeHtml(item.id)}" data-eh-inspect-slot="${escapeHtml(item.slot)}" data-eh-inspect-id="${escapeHtml(item.id)}" ${disabledAttr || (!canAfford ? 'data-eh-insufficient="1"' : '')}>${isBuying ? 'Unlocking…' : `🛍️ Buy · ${Number(item.price)} ✨`}</button>`}
+                                            ? `<button type="button" class="eh-badge-pin-btn eh-badge-pin-btn--pinned" data-eh-avatar-pick="${escapeHtml(item.slot)}" data-eh-avatar-value="${escapeHtml(item.id)}" ${disabledAttr}>Equip</button>`
+                                            : `<button type="button" class="eh-shop-buy-btn eh-shop-buy-btn--xs" data-eh-buy-shop-item="${escapeHtml(item.id)}" data-eh-inspect-slot="${escapeHtml(item.slot)}" data-eh-inspect-id="${escapeHtml(item.id)}" ${disabledAttr || (!canAfford ? 'data-eh-insufficient="1"' : '')}>${isBuying ? '…' : `Buy · ${Number(item.price)} ✨`}</button>`}
                                     </div>
                                 </div>
                             `;
@@ -15134,10 +15452,11 @@ const EmberHavenEngine = {
                             const isPinned = pinnedSet.has(b.slug);
                             const pct = Math.max(0, Math.min(100, Math.round(((Number(b.progress) || 0) / Math.max(1, Number(b.target) || 1)) * 100)));
                             const hoverTip = `${b.name} (${b.tierLabel || 'Community'} · ${Number(b.value) || 10} pts) — ${b.howToUnlock || b.howEarned || ''}`;
+                            const badgeSvg = renderWardrobeTileIconSvgSafe('badge', b.slug, { size: 32, tier: b.tier || 'starter' });
                             return `
                                 <div class="eh-badge-card eh-tier-border--${escapeHtml(b.tier || 'starter')} ${b.claimed ? 'eh-badge-card--claimed' : ''}" role="listitem" data-eh-inspect-badge="${escapeHtml(b.slug)}" title="${escapeHtml(hoverTip)}">
                                     <div class="eh-badge-card__head">
-                                        <strong>${escapeHtml(b.icon || '🏅')} ${escapeHtml(b.name)}</strong>
+                                        <strong><span class="eh-badge-card__svg" aria-hidden="true">${badgeSvg}</span> ${escapeHtml(b.name)}</strong>
                                         ${renderTierTag(b)}
                                     </div>
                                     <small class="eh-badge-card__desc">${escapeHtml(b.howToUnlock || b.howEarned || '')}</small>
@@ -15157,6 +15476,7 @@ const EmberHavenEngine = {
             `;
         }
 
+        const activeRegaliaCount = this.getActiveRegaliaIds(true).length;
         const tabs = [
             { id: 'robe', label: 'Robe' },
             { id: 'hair', label: 'Hair' },
@@ -15165,6 +15485,7 @@ const EmberHavenEngine = {
             { id: 'prop', label: 'Prop' },
             { id: 'back', label: 'Back' },
             { id: 'aura', label: 'Aura' },
+            { id: 'regalia', label: 'Regalia' },
             { id: 'badges', label: 'Badges' },
             { id: 'shop', label: 'Shop' }
         ];
@@ -15176,6 +15497,7 @@ const EmberHavenEngine = {
             prop: { icon: '🎸', text: 'Gear' },
             back: { icon: '🎒', text: 'Back' },
             aura: { icon: '✨', text: 'Aura' },
+            regalia: { icon: '🎖️', text: activeRegaliaCount > 0 ? `Regalia (${activeRegaliaCount})` : 'Regalia' },
             badges: { icon: '🏅', text: unclaimedSlugs.length > 0 ? `Badges (${unclaimedSlugs.length})` : 'Badges' },
             shop: { icon: '🛍️', text: 'Shop' }
         };
@@ -17083,6 +17405,13 @@ const EmberHavenEngine = {
                         this.inspectWardrobeEntry({ slot: field, id: val });
                         this.previewAvatarDraft({ [field]: val });
                     }
+                    return;
+                }
+                const toggleRegaliaBtn = target.closest('[data-eh-toggle-regalia]');
+                if (toggleRegaliaBtn) {
+                    this.audio.playSoftClick();
+                    const regId = toggleRegaliaBtn.getAttribute('data-eh-toggle-regalia');
+                    if (regId) this.toggleRegaliaVisibility(regId);
                     return;
                 }
                 const inspectBadgeEl = target.closest('[data-eh-inspect-badge]');

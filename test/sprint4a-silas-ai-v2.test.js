@@ -932,13 +932,13 @@ test('Sprint 4A (6): XSS protection, frontend asset HTTP 200, scroll-safe modal 
         const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
         const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
 
-        assert.ok(html.includes('/css/silas-ai.css?v=236'));
-        assert.ok(html.includes('/js/silas-ai.js?v=236'));
+        assert.ok(html.includes('/css/silas-ai.css?v=237'));
+        assert.ok(html.includes('/js/silas-ai.js?v=237'));
         assert.ok(html.includes('fog_sw_reloaded_v199'));
 
-        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v236'"));
-        assert.ok(sw.includes('/css/silas-ai.css?v=236'));
-        assert.ok(sw.includes('/js/silas-ai.js?v=236'));
+        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v237'"));
+        assert.ok(sw.includes('/css/silas-ai.css?v=237'));
+        assert.ok(sw.includes('/js/silas-ai.js?v=237'));
     } finally {
         if (prevKey === undefined) delete process.env.GEMINI_API_KEY;
         else process.env.GEMINI_API_KEY = prevKey;

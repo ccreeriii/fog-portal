@@ -54,7 +54,8 @@ const {
 } = require('../lib/koinonia-schema');
 const {
     computeMemberUnlockState,
-    buildPublicShowcase
+    buildPublicShowcase,
+    batchHydrateLeaderboardAvatars
 } = require('../lib/koinonia-unlocks');
 const { getManilaDateKey, getManilaTimestamp } = require('../lib/ember-haven-schema');
 const {
@@ -1804,13 +1805,18 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
                 ).catch(() => []),
                 dbAll(
                     db,
-                    `SELECT id, display_name, progress_json
+                    `SELECT id, display_name, avatar_json, progress_json
                      FROM koinonia_guests
                      WHERE is_active = 1 AND merged_to_youth_id IS NULL
                      ORDER BY last_seen_at DESC
                      LIMIT 100`
                 ).catch(() => [])
             ]);
+
+            const hoopsAvatarMap = await batchHydrateLeaderboardAvatars(
+                db,
+                memberRows.map((r) => r.youth_id)
+            ).catch(() => new Map());
 
             const combined = [];
             for (let i = 0; i < memberRows.length; i += 1) {
@@ -1822,19 +1828,31 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
                     actorType: 'member',
                     displayName: formatSafeShortFirstName(r.member_name, 'Friend'),
                     bestScore: best,
-                    medal: best >= 120 ? 'gold' : (best >= 80 ? 'silver' : 'bronze')
+                    medal: best >= 120 ? 'gold' : (best >= 80 ? 'silver' : 'bronze'),
+                    avatar: hoopsAvatarMap.get(Number(r.youth_id)) || null
                 });
             }
             for (let i = 0; i < guestRows.length; i += 1) {
                 const g = guestRows[i];
                 const prog = parseSafeProgressJson(g.progress_json);
                 if (prog.hoopsBestScore <= 0) continue;
+                let gAvRaw = null;
+                try { gAvRaw = g.avatar_json ? JSON.parse(g.avatar_json) : null; } catch (_e) {}
+                const gAv = sanitizeAvatarConfig(gAvRaw, { strict: false });
                 combined.push({
                     actorKey: deriveOpaqueActorKey('guest', g.id),
                     actorType: 'guest',
                     displayName: formatSafeShortFirstName(g.display_name, 'Guest'),
                     bestScore: prog.hoopsBestScore,
-                    medal: prog.hoopsBestScore >= 120 ? 'gold' : (prog.hoopsBestScore >= 80 ? 'silver' : 'bronze')
+                    medal: prog.hoopsBestScore >= 120 ? 'gold' : (prog.hoopsBestScore >= 80 ? 'silver' : 'bronze'),
+                    avatar: {
+                        robeColor: gAv.robeColor,
+                        hairStyle: gAv.hairStyle,
+                        hairColor: gAv.hairColor,
+                        skinTone: gAv.skinTone,
+                        headwear: 'none',
+                        regaliaIds: []
+                    }
                 });
             }
 
@@ -3207,6 +3225,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
                     db,
                     `SELECT a.guest_id AS entity_id,
                             COALESCE(g.display_name, 'Guest') AS raw_name,
+                            g.avatar_json AS guest_avatar_json,
                             SUM(a.points_earned) AS total_points,
                             SUM(CASE WHEN a.rank_matched = 1 THEN 1 ELSE 0 END) AS top_matches,
                             COUNT(DISTINCT a.day_num) AS days_answered,
@@ -3225,6 +3244,11 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
                 ).catch(() => [])
             ]);
 
+            const pulseAvatarMap = await batchHydrateLeaderboardAvatars(
+                db,
+                memberLeaders.map((m) => m.entity_id)
+            ).catch(() => new Map());
+
             const mergedLeaders = [
                 ...memberLeaders.map((m) => ({
                     displayName: formatSafeShortFirstName(m.raw_name, 'Friend'),
@@ -3233,17 +3257,31 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
                     topMatches: Number(m.top_matches) || 0,
                     daysAnswered: Number(m.days_answered) || 0,
                     answersCount: Number(m.answers_count) || 0,
+                    avatar: pulseAvatarMap.get(Number(m.entity_id)) || null,
                     isSelf: Boolean(youthId && Number(m.entity_id) === youthId)
                 })),
-                ...guestLeaders.map((g) => ({
-                    displayName: formatSafeShortFirstName(g.raw_name, 'Guest'),
-                    badgeKind: 'guest',
-                    totalPoints: Number(g.total_points) || 0,
-                    topMatches: Number(g.top_matches) || 0,
-                    daysAnswered: Number(g.days_answered) || 0,
-                    answersCount: Number(g.answers_count) || 0,
-                    isSelf: Boolean(guestId && String(g.entity_id) === guestId)
-                }))
+                ...guestLeaders.map((g) => {
+                    let gAvRaw = null;
+                    try { gAvRaw = g.guest_avatar_json ? JSON.parse(g.guest_avatar_json) : null; } catch (_e) {}
+                    const gAv = sanitizeAvatarConfig(gAvRaw, { strict: false });
+                    return {
+                        displayName: formatSafeShortFirstName(g.raw_name, 'Guest'),
+                        badgeKind: 'guest',
+                        totalPoints: Number(g.total_points) || 0,
+                        topMatches: Number(g.top_matches) || 0,
+                        daysAnswered: Number(g.days_answered) || 0,
+                        answersCount: Number(g.answers_count) || 0,
+                        avatar: {
+                            robeColor: gAv.robeColor,
+                            hairStyle: gAv.hairStyle,
+                            hairColor: gAv.hairColor,
+                            skinTone: gAv.skinTone,
+                            headwear: 'none',
+                            regaliaIds: []
+                        },
+                        isSelf: Boolean(guestId && String(g.entity_id) === guestId)
+                    };
+                })
             ].sort((a, b) => {
                 if (b.totalPoints !== a.totalPoints) return b.totalPoints - a.totalPoints;
                 if (b.topMatches !== a.topMatches) return b.topMatches - a.topMatches;

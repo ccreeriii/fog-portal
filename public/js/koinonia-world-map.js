@@ -3975,6 +3975,8 @@ function isSameAvatarConfig(a, b) {
     if (!a || !b) return false;
     const aPins = Array.isArray(a.pinnedBadges) ? a.pinnedBadges.map((p) => (typeof p === 'string' ? p : (p && p.slug) || '')).join('|') : '';
     const bPins = Array.isArray(b.pinnedBadges) ? b.pinnedBadges.map((p) => (typeof p === 'string' ? p : (p && p.slug) || '')).join('|') : '';
+    const aReg = Array.isArray(a.regaliaIds) ? a.regaliaIds.join('|') : '';
+    const bReg = Array.isArray(b.regaliaIds) ? b.regaliaIds.join('|') : '';
     return a.robeColor === b.robeColor
         && a.hairStyle === b.hairStyle
         && a.hairColor === b.hairColor
@@ -3983,7 +3985,8 @@ function isSameAvatarConfig(a, b) {
         && (a.headwear || 'none') === (b.headwear || 'none')
         && (a.backGear || 'none') === (b.backGear || 'none')
         && (a.aura || 'none') === (b.aura || 'none')
-        && aPins === bPins;
+        && aPins === bPins
+        && aReg === bReg;
 }
 
 export function createPilgrimAvatar({
