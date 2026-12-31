@@ -17,9 +17,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=239';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=239';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=239';
+import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=240';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=240';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=240';
 
 const OVERLAY_ID = 'koinoniaSportsFestOverlay';
 
@@ -3173,6 +3173,7 @@ const KoinoniaSportsFest = {
                 <button type="button" class="kst-btn kst-btn--primary" data-ksf-mp-host="1">🏠 Host Room</button>
                 <button type="button" class="kst-btn kst-btn--secondary" data-ksf-mp-quick="1">⚡ Quick Match</button>
             </div>
+            <button type="button" class="kst-btn kst-btn--secondary" data-ksf-open-online-lobby="1" style="width:100%;margin-top:6px;">🎮 Invite Online Friends</button>
             <div class="ksf-mp-join-row">
                 <input type="text" maxlength="4" class="ksf-mp-code-input" data-ksf-mp-code-input="1" placeholder="ABCD" aria-label="4-letter Room Code">
                 <button type="button" class="kst-btn kst-btn--secondary" data-ksf-mp-join="1">Join Code</button>
@@ -3337,6 +3338,23 @@ const KoinoniaSportsFest = {
                 this.mpState.selectedMode = modeBtn.getAttribute('data-ksf-mp-mode') || this.mpState.selectedMode;
                 this.mpState.selectedVariant = modeBtn.getAttribute('data-ksf-mp-variant') || this.mpState.selectedVariant;
                 this.updateLobbyDom();
+                return;
+            }
+            if (target.closest('[data-ksf-open-online-lobby]')) {
+                const slug = (this.uiState && this.uiState.sportSlug) || 'pickleball';
+                const modeMap = {
+                    pickleball: 'pickleball',
+                    'volley-rally': 'beach_volley',
+                    'beach-tennis': 'beach_tennis',
+                    hoops: 'hoops_showdown',
+                    'penalty-kick': 'penalty_showdown'
+                };
+                const mode = modeMap[slug] || 'pickleball';
+                const rc = (this.mpState && this.mpState.roomCode) || '';
+                if (typeof window !== 'undefined' && window.EmberHaven3D && typeof window.EmberHaven3D.openOnlineLobbyModal === 'function') {
+                    this.close();
+                    void window.EmberHaven3D.openOnlineLobbyModal({ mode, roomCode: rc });
+                }
                 return;
             }
             if (target.closest('[data-ksf-mp-host]')) {

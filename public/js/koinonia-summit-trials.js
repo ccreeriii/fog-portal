@@ -16,8 +16,8 @@
      100% delegated data-kst-* listeners, strict escapeHtml(), zero WebGL leaks.
    ========================================================================== */
 
-import { KoinoniaObbyEngine, formatSpeedrunMs } from './koinonia-obby-core.js?v=239';
-import { createMainMapCameraRig, resolveActivePlayerAvatarConfig, resolveActivePlayerDisplayName } from './koinonia-main-map-rig.js?v=239';
+import { KoinoniaObbyEngine, formatSpeedrunMs } from './koinonia-obby-core.js?v=240';
+import { createMainMapCameraRig, resolveActivePlayerAvatarConfig, resolveActivePlayerDisplayName } from './koinonia-main-map-rig.js?v=240';
 
 const OVERLAY_ID = 'koinoniaSummitTrialsOverlay';
 
@@ -597,6 +597,14 @@ export const KoinoniaSummitTrials = {
                 void this.fetchLeaderboard();
                 return;
             }
+            if (target.closest('[data-kst-open-online-lobby]')) {
+                const slug = (this.state && this.state.selectedCourse) || 'sky-ridge-run';
+                if (typeof window !== 'undefined' && window.EmberHaven3D && typeof window.EmberHaven3D.openOnlineLobbyModal === 'function') {
+                    this.close();
+                    void window.EmberHaven3D.openOnlineLobbyModal({ mode: 'summit_race', subMode: slug });
+                }
+                return;
+            }
             if (target.closest('[data-kst-share]')) {
                 this.shareSpeedrunPostcard();
                 return;
@@ -874,6 +882,7 @@ export const KoinoniaSummitTrials = {
                     </div>
                     <div class="kst-sub-actions">
                         <button type="button" class="kst-btn kst-btn--ghost" data-kst-toggle-board="1">🏆 Top 15 ${this.state.showBoard ? '▴' : '▾'}</button>
+                        <button type="button" class="kst-btn kst-btn--ghost" data-kst-open-online-lobby="1">🎮 Invite Friends</button>
                         <button type="button" class="kst-btn kst-btn--ghost" data-kst-share="1">🔗 Share</button>
                     </div>
                     <div class="kst-board" ${this.state.showBoard ? '' : 'hidden'}>

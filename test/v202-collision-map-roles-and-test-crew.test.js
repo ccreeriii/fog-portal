@@ -410,7 +410,7 @@ test('v202 (4): Crew Role abilities (Navigator trail, Builder lift, Light-Bearer
 });
 
 // ============================================================================
-// 5. Exact 30 koinonia_* Tables, Per-User Test Crew RBAC & fog-portal-v239 Parity
+// 5. Exact 30 koinonia_* Tables, Per-User Test Crew RBAC & fog-portal-v240 Parity
 // ============================================================================
 test('v202 (5): exact 30 koinonia_* tables, Per-User Test Crew RBAC, per-user playtest/preview isolation, feedback inbox & zero PII', async () => {
     const db = new sqlite3.Database(':memory:');
@@ -553,16 +553,16 @@ test('v202 (5): exact 30 koinonia_* tables, Per-User Test Crew RBAC, per-user pl
         await new Promise((r) => db.close(r));
     }
 
-    // 10. Release parity: fog-portal-v239 across sw.js, index.html, play.html, play-join.html, faq
+    // 10. Release parity: fog-portal-v240 across sw.js, index.html, play.html, play-join.html, faq
     const sw = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
     const idx = fs.readFileSync(path.join(ROOT, 'public/index.html'), 'utf8');
     const play = fs.readFileSync(path.join(ROOT, 'public/play.html'), 'utf8');
     const join = fs.readFileSync(path.join(ROOT, 'public/play-join.html'), 'utf8');
     const faqHtml = fs.readFileSync(path.join(ROOT, 'public/faq/index.html'), 'utf8');
-    assert.match(sw, /fog-portal-v239/);
+    assert.match(sw, /fog-portal-v240/);
     assert.match(sw, /staleWhileRevalidateStatic/);
-    assert.match(idx, /\?v=239/);
-    assert.match(play, /\?v=239/);
-    assert.match(join, /\?v=239/);
-    assert.match(faqHtml, /\?v=239/);
+    assert.match(idx, /\?v=240/);
+    assert.match(play, /\?v=240/);
+    assert.match(join, /\?v=240/);
+    assert.match(faqHtml, /\?v=240/);
 });

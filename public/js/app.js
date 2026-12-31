@@ -2226,6 +2226,7 @@ const PERMISSION_DISPLAY_LABELS = Object.freeze({
     manage_koinonia_features: 'Koinonia: Feature Access & Rollout Controls',
     moderate_koinonia_igns: 'Koinonia: Moderate Player IGNs (I Am Loved Shield)',
     view_koinonia_online: 'Koinonia: View Live Online Players Roster',
+    view_koinonia_chat_logs: 'Koinonia: View Chat Safety Audit Log & Alerts',
     add_entries: 'Add Entries',
     edit_entries: 'Edit Entries',
     delete_entries: 'Delete Entries'

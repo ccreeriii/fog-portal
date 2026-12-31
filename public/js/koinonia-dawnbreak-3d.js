@@ -29,9 +29,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=239';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=239';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading, getManilaTimeOfDayPalette, createLiveRoomSync } from './koinonia-main-map-rig.js?v=239';
+import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=240';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=240';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading, getManilaTimeOfDayPalette, createLiveRoomSync } from './koinonia-main-map-rig.js?v=240';
 import {
     createProceduralPBRTextureSet,
     applyHighContrastCitadelLighting,
@@ -63,7 +63,7 @@ import {
     createFriendlyIslandDogs,
     createStorybookSurfaceMaps,
     applyStorybookIslandAtmosphereAndTrim
-} from './koinonia-visual-pbr.js?v=239';
+} from './koinonia-visual-pbr.js?v=240';
 
 function _getPbrApi() {
     const winPbr = (typeof window !== 'undefined' && window.KoinoniaVisualPBR) ? window.KoinoniaVisualPBR : null;
@@ -1974,6 +1974,7 @@ export class DawnbreakMissionEngine {
         this.roleAbilityTimer = 0;
         this.roleAbilityCooldown = 0;
         this.roleDrawerOpen = false;
+        this.hudDetailsExpanded = true;
         this.miniMapOpen = false;
         this._miniMapCanvas = null;
         this._lastJumpPtrAt = 0;
@@ -8608,26 +8609,26 @@ export class DawnbreakMissionEngine {
                 <canvas class="kdb-canvas" data-kdb-canvas="1"></canvas>
             </div>
             <div class="kdb-hud-top">
-                <div class="kdb-hud-title" data-no-orbit="1">
+                <div class="kdb-hud-title kdb-hud-title--v240" data-no-orbit="1">
                     <div class="kdb-hud-head-row">
-                        <span class="kdb-pill">Day ${this.layout.day} · ${escapeHtml(this.layout.biomeIcon)} <span data-kdb-progress-val="1">0/${this.layout.targets.length} Goals</span></span>
+                        <span class="kdb-pill">Day ${this.layout.day} · ${escapeHtml(this.layout.biomeIcon)} <strong data-kdb-progress-val="1">0/${this.layout.targets.length}</strong></span>
                         ${pingChipHtml}
-                        <button type="button" class="kdb-hud-more-btn" data-kdb-hud-expand="1" aria-expanded="false" aria-label="Mission details">▾</button>
+                        <button type="button" class="kdb-hud-more-btn" data-kdb-hud-expand="1" aria-expanded="true" aria-label="Toggle mission details">▴</button>
                     </div>
-                    <div class="kdb-step-banner" data-kdb-step-banner="1">${escapeHtml(this.getLiveStepPrompt())}</div>
-                    <div class="kdb-hud-build-row">
-                        <span class="kdb-stat-chip kdb-stat-chip--build" data-kdb-build-chip="1">🔨 ${escapeHtml((this.buildProjectDef && this.buildProjectDef.projectTitle) || 'Harbor Project')} · 0/3 Built</span>
-                        <span class="kdb-stat-chip kdb-stat-chip--crew" data-kdb-crew-chip="1"${this.crewTogether ? '' : ' hidden'}>🤝 Building together</span>
-                        <span class="kdb-stat-chip kdb-stat-chip--coop" data-kdb-coop-hud="1" hidden></span>
-                        <button type="button" class="kdb-finish-pill" data-kdb-finish-pill="1" hidden>🎉 Finish Day</button>
-                    </div>
-                    <div class="kdb-coop-score-strip" data-kdb-coop-score-strip="1" hidden></div>
-                    <div class="kdb-hud-extra" data-kdb-hud-extra="1" hidden>
-                        <strong>${escapeHtml(this.dayDef.title)}</strong>
-                        <div class="kdb-hud-stats kdb-resolve-bar">
-                            <span class="kdb-stat-chip">🏮 <strong data-kdb-resolve-val="1">100%</strong></span>
-                            <span class="kdb-stat-chip kdb-stat-chip--peace" data-kdb-anchor-badge="1">✨ Peace Boost Ready</span>
+                    <div class="kdb-hud-extra kdb-hud-dropdown" data-kdb-hud-extra="1">
+                        <div class="kdb-step-banner" data-kdb-step-banner="1">${escapeHtml(this.getLiveStepPrompt())}</div>
+                        <div class="kdb-hud-project-row">
+                            <span class="kdb-stat-chip kdb-stat-chip--build" data-kdb-build-chip="1">🔨 ${escapeHtml((this.buildProjectDef && this.buildProjectDef.projectTitle) || 'Harbor Project')} · 0/3 Built</span>
+                            <span class="kdb-hud-day-title">${escapeHtml(this.dayDef.title)}</span>
                         </div>
+                        <div class="kdb-hud-status-row kdb-hud-stats kdb-resolve-bar">
+                            <span class="kdb-stat-chip kdb-stat-chip--resolve">🏮 <strong data-kdb-resolve-val="1">100%</strong></span>
+                            <span class="kdb-stat-chip kdb-stat-chip--peace" data-kdb-anchor-badge="1">✨ Peace Ready</span>
+                            <span class="kdb-stat-chip kdb-stat-chip--crew" data-kdb-crew-chip="1"${this.crewTogether ? '' : ' hidden'}>🤝 Building together</span>
+                            <span class="kdb-stat-chip kdb-stat-chip--coop" data-kdb-coop-hud="1" hidden></span>
+                            <button type="button" class="kdb-finish-pill" data-kdb-finish-pill="1" hidden>🎉 Finish Day</button>
+                        </div>
+                        <div class="kdb-coop-score-strip" data-kdb-coop-score-strip="1" hidden></div>
                     </div>
                 </div>
                 <div class="kdb-hud-actions" data-no-orbit="1">
@@ -8711,10 +8712,10 @@ export class DawnbreakMissionEngine {
         if (resEl) resEl.textContent = `${Math.round(this.resolveLevel)}%`;
         const progEl = this.overlayEl.querySelector('[data-kdb-progress-val="1"]');
         const doneCount = this.layout.targets.filter((t) => t.completed).length;
-        if (progEl) progEl.textContent = `${doneCount}/${this.layout.targets.length} Goals`;
+        if (progEl) progEl.textContent = `${doneCount}/${this.layout.targets.length}`;
         const anchorEl = this.overlayEl.querySelector('[data-kdb-anchor-badge="1"]');
         if (anchorEl) {
-            anchorEl.textContent = this.anchorPrayerUsed ? '💛 Peace Glow On' : '✨ Peace Boost Ready';
+            anchorEl.textContent = this.anchorPrayerUsed ? '💛 Peace On' : '✨ Peace Ready';
             if (anchorEl.classList) anchorEl.classList.toggle('is-active', Boolean(this.anchorPrayerUsed));
         }
         const stepEl = this.overlayEl.querySelector('[data-kdb-step-banner="1"]');
@@ -8856,9 +8857,19 @@ export class DawnbreakMissionEngine {
             if (hudExpBtn) {
                 const extra = this.overlayEl && this.overlayEl.querySelector('[data-kdb-hud-extra="1"]');
                 if (extra) {
-                    extra.hidden = !extra.hidden;
-                    hudExpBtn.textContent = extra.hidden ? '\u25BE' : '\u25B4';
-                    hudExpBtn.setAttribute('aria-expanded', extra.hidden ? 'false' : 'true');
+                    this.hudDetailsExpanded = Boolean(extra.hidden);
+                    extra.hidden = !this.hudDetailsExpanded;
+                    hudExpBtn.textContent = this.hudDetailsExpanded ? '\u25B4' : '\u25BE';
+                    hudExpBtn.setAttribute('aria-expanded', this.hudDetailsExpanded ? 'true' : 'false');
+                }
+                return;
+            }
+            if (target.closest('[data-kdb-open-online-lobby]')) {
+                const mode = this.coopState && this.coopState.selectedMode === 'clash_2v2' ? 'dawnbreak_clash' : 'dawnbreak_coop';
+                const rc = this.coopState && this.coopState.code ? this.coopState.code : '';
+                if (typeof window !== 'undefined' && window.EmberHaven3D && typeof window.EmberHaven3D.openOnlineLobbyModal === 'function') {
+                    this.close();
+                    void window.EmberHaven3D.openOnlineLobbyModal({ mode, subMode: `day_${this.layout.day}`, roomCode: rc });
                 }
                 return;
             }
@@ -9066,6 +9077,7 @@ export class DawnbreakMissionEngine {
             if (roleBtn) {
                 this.switchRole(roleBtn.getAttribute('data-kdb-role'));
                 this.roleDrawerOpen = false;
+        this.hudDetailsExpanded = true;
                 const dr = this.overlayEl.querySelector('[data-kdb-role-drawer="1"]');
                 if (dr) dr.hidden = true;
                 return;
@@ -10086,6 +10098,7 @@ export class DawnbreakMissionEngine {
                     <button type="button" class="kdb-btn-secondary" data-kdb-host-room="1">🏠 Host Squad</button>
                     <button type="button" class="kdb-btn-secondary" data-kdb-quick-match="1">⚡ Quick Match</button>
                 </div>
+                <button type="button" class="kdb-btn-secondary" data-kdb-open-online-lobby="1" style="width:100%;">🎮 Invite Online Friends</button>
                 <div class="kdb-lobby-join-row">
                     <input type="text" class="kdb-lobby-code-input" data-kdb-join-code="1" maxlength="4" placeholder="CODE" aria-label="4-letter squad room code" />
                     <button type="button" class="kdb-btn-chip" data-kdb-join-room="1">Join Room</button>

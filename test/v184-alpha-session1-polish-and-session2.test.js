@@ -777,7 +777,7 @@ test('v184 — 4. Lush Visual Overhaul: Sculpted Islands, InstancedMesh Nature, 
 // =========================================================================
 // 5. SESSION 2 ("JESUS IS...?") CONTENT, RUNTIME & MULTI-SESSION BACKEND API + v184 PARITY
 // =========================================================================
-test('v184 — 5. Alpha Session 2 Content, Node VM Pre/Post Run (Romans 8:28 GOOD Lock), Backend API Isolation & fog-portal-v239 Parity', async () => {
+test('v184 — 5. Alpha Session 2 Content, Node VM Pre/Post Run (Romans 8:28 GOOD Lock), Backend API Isolation & fog-portal-v240 Parity', async () => {
     // 5a. Registry & Content Checks (100% International English, 4 Stages, 10 Pre + 10 Post Gates)
     assert.deepEqual(ALPHA_MINI_ISLAND_SESSIONS, [1, 2]);
     assert.equal(isAlphaMiniIslandSession(1), true);
@@ -982,29 +982,29 @@ test('v184 — 5. Alpha Session 2 Content, Node VM Pre/Post Run (Romans 8:28 GOO
         assert.equal(leaderS2.text.includes('Session 1 unique secret note'), false, 'Session 2 Leader Insights must be 100% isolated from Session 1');
         assert.equal(/Hannah|Reyes|hannah@|0917/i.test(leaderS2.text), false, 'Leader Insights must contain ZERO youth PII');
 
-        // 5d. SW fog-portal-v239 precache, index.html, ember-haven-3d.js & /faq/ v184 parity
+        // 5d. SW fog-portal-v240 precache, index.html, ember-haven-3d.js & /faq/ v184 parity
         const swSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
-        assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v239';"));
-        assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v239';"));
-        assert.ok(swSrc.includes('/js/koinonia-alpha-session2.js?v=239'));
-        assert.ok(swSrc.includes('/js/koinonia-alpha-hub.js?v=239'));
+        assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v240';"));
+        assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v240';"));
+        assert.ok(swSrc.includes('/js/koinonia-alpha-session2.js?v=240'));
+        assert.ok(swSrc.includes('/js/koinonia-alpha-hub.js?v=240'));
         assert.ok(swSrc.includes('staleWhileRevalidateStatic'));
 
         const indexHtml = fs.readFileSync(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
         assert.ok(indexHtml.includes('fog_sw_reloaded_v199'));
-        assert.ok(indexHtml.includes('/js/koinonia-alpha-session2.js?v=239'));
-        assert.ok(indexHtml.includes('/js/koinonia-alpha-hub.js?v=239'));
+        assert.ok(indexHtml.includes('/js/koinonia-alpha-session2.js?v=240'));
+        assert.ok(indexHtml.includes('/js/koinonia-alpha-hub.js?v=240'));
 
         const eh3dSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'js', 'ember-haven-3d.js'), 'utf8');
-        assert.ok(eh3dSrc.includes('./koinonia-alpha-session2.js?v=239'));
+        assert.ok(eh3dSrc.includes('./koinonia-alpha-session2.js?v=240'));
         assert.ok(eh3dSrc.includes('openAlphaMiniIsland('));
         assert.ok(eh3dSrc.includes('Who Is He?'));
         assert.ok(eh3dSrc.includes('More Than a Man'));
 
-        assert.equal(FAQ_ASSET_VERSION, '239');
+        assert.equal(FAQ_ASSET_VERSION, '240');
         const faqHtml = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'index.html'), 'utf8');
         assert.equal(faqHtml, renderFaqPageHtml({ authenticated: false, role: 'guest' }));
-        assert.ok(faqHtml.includes('Synced · v239 / Current Portal Features'));
+        assert.ok(faqHtml.includes('Synced · v240 / Current Portal Features'));
         assert.ok(faqHtml.includes('Who Is He?'));
         assert.ok(faqHtml.includes('More Than a Man'));
         assert.ok(faqHtml.includes('Galilean Harbor Table'));

@@ -481,7 +481,7 @@ test('v174 Story Rescue — 3. Offline Allowlists, 3D Engine Hygiene, Hub Parity
 
     // 3c. Koinonia Hub integration & 5-icon topbar guardrail
     const hubSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'js', 'ember-haven-3d.js'), 'utf8');
-    assert.ok(hubSrc.includes("from './koinonia-story-rescue.js?v=239'"), 'Hub must import koinonia-story-rescue.js?v=239');
+    assert.ok(hubSrc.includes("from './koinonia-story-rescue.js?v=240'"), 'Hub must import koinonia-story-rescue.js?v=240');
     assert.ok(hubSrc.includes('id="ehRescueModeModal"'), 'Hub must render #ehRescueModeModal chooser');
     assert.ok(hubSrc.includes('id="ehStoryTreasuryModal"'), 'Hub must render #ehStoryTreasuryModal album');
     assert.ok(hubSrc.includes('enterDailyRescue()'), 'Existing 90s Daily Lantern Rescue must stay intact');
@@ -495,21 +495,21 @@ test('v174 Story Rescue — 3. Offline Allowlists, 3D Engine Hygiene, Hub Parity
     // 3d. SW v174 + SWR + precache parity & index.html
     const swSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const indexSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
-    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v239'"), 'SW must bump CACHE_NAME to fog-portal-v239');
-    assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v239'"), 'SW must bump MEDIA_CACHE_NAME to fog-portal-media-v239');
-    assert.ok(swSrc.includes("'/js/koinonia-story-rescue.js?v=239'"), 'SW must precache koinonia-story-rescue.js?v=239');
+    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v240'"), 'SW must bump CACHE_NAME to fog-portal-v240');
+    assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v240'"), 'SW must bump MEDIA_CACHE_NAME to fog-portal-media-v240');
+    assert.ok(swSrc.includes("'/js/koinonia-story-rescue.js?v=240'"), 'SW must precache koinonia-story-rescue.js?v=240');
     assert.ok(swSrc.includes('staleWhileRevalidateStatic'), 'SW must preserve v173 stale-while-revalidate caching for /js/* and /css/*');
     assert.ok(swSrc.includes('isRuntimeJsOrCssPath'), 'SW must preserve isRuntimeJsOrCssPath SWR routing');
     assert.ok(indexSrc.includes('fog_sw_reloaded_v199'), 'index.html must bump reload guard to v174');
-    assert.ok(indexSrc.includes('<script type="module" src="/js/koinonia-story-rescue.js?v=239"></script>'), 'index.html must link koinonia-story-rescue.js?v=239');
+    assert.ok(indexSrc.includes('<script type="module" src="/js/koinonia-story-rescue.js?v=240"></script>'), 'index.html must link koinonia-story-rescue.js?v=240');
 
     // 3e. /faq/ v174 sync
-    assert.equal(FAQ_ASSET_VERSION, '239');
+    assert.equal(FAQ_ASSET_VERSION, '240');
     const faqHtmlDisk = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'index.html'), 'utf8');
     const faqJsDisk = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'faq.js'), 'utf8');
     assert.equal(faqHtmlDisk, renderFaqPageHtml({ authenticated: false }), 'public/faq/index.html must match lib/help-faq.js render output');
     assert.ok(faqHtmlDisk.includes('Story Rescue') && faqHtmlDisk.includes('Story Treasury'), 'FAQ HTML must document Story Rescue & Story Treasury');
-    assert.ok(faqHtmlDisk.includes('/css/fog-faq.css?v=239') && faqHtmlDisk.includes('/js/fog-faq.js?v=239'));
+    assert.ok(faqHtmlDisk.includes('/css/fog-faq.css?v=240') && faqHtmlDisk.includes('/js/fog-faq.js?v=240'));
     assert.ok(faqJsDisk.includes('v193') && faqJsDisk.includes('Story Rescue'));
 });
 

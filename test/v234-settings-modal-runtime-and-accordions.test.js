@@ -3,7 +3,7 @@
 /**
  * FOG Portal v234 — Koinonia Settings Modal Runtime Proof, Collapsible Accordions,
  * Leader Controls Async Hydration, Empty-Backdrop Prevention, CSS Guardrails &
- * fog-portal-v239 / fog-portal-media-v239 Full Parity
+ * fog-portal-v240 / fog-portal-media-v240 Full Parity
  *
  * test/v234-settings-modal-runtime-and-accordions.test.js
  */
@@ -555,17 +555,17 @@ test('v234 — 2. CSS Accordions, Backdrop Ordering, Zero isGuest/Method Mismatc
     assert.equal(obbyStaticImports.length, 3, `koinonia-obby-core.js must have exact 3 top-level static ESM imports, found ${obbyStaticImports.length}`);
 
     // 2D. Full v234 SW, HTML, JS & FAQ Parity (zero stale ?v=233)
-    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v239';"), 'public/sw.js must use fog-portal-v239');
-    assert.ok(sw.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v239';"), 'public/sw.js must use fog-portal-media-v239');
+    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v240';"), 'public/sw.js must use fog-portal-v240');
+    assert.ok(sw.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v240';"), 'public/sw.js must use fog-portal-media-v240');
     assert.equal(sw.includes('?v=233'), false, 'public/sw.js must have zero stale ?v=233 refs');
     assert.equal(sw.includes('fog-portal-v233'), false, 'public/sw.js must have zero stale fog-portal-v233 refs');
     assert.equal(indexHtml.includes('?v=233'), false, 'public/index.html must have zero stale ?v=233 refs');
     assert.equal(playHtml.includes('?v=233'), false, 'public/play.html must have zero stale ?v=233 refs');
     assert.equal(playJoinHtml.includes('?v=233'), false, 'public/play-join.html must have zero stale ?v=233 refs');
-    assert.equal(FAQ_ASSET_VERSION, '239', 'FAQ_ASSET_VERSION must be 234');
-    assert.ok(faqJs.includes('?v=239'), 'public/faq/faq.js must reference ?v=239');
-    assert.ok(faqHtml.includes('Synced · v239'), 'public/faq/index.html must display Synced · v239');
-    assert.ok(faqHtml.includes('v239 / Current Portal Features'), 'public/faq/index.html must display v238 / Current Portal Features');
+    assert.equal(FAQ_ASSET_VERSION, '240', 'FAQ_ASSET_VERSION must be 234');
+    assert.ok(faqJs.includes('?v=240'), 'public/faq/faq.js must reference ?v=240');
+    assert.ok(faqHtml.includes('Synced · v240'), 'public/faq/index.html must display Synced · v240');
+    assert.ok(faqHtml.includes('v240 / Current Portal Features'), 'public/faq/index.html must display v238 / Current Portal Features');
     assert.equal(faqHtml, renderFaqPageHtml({ authenticated: false }), 'public/faq/index.html must match renderFaqPageHtml() byte-for-byte');
 
     const jsDir = path.join(ROOT, 'public', 'js');

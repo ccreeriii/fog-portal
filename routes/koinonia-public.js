@@ -868,6 +868,17 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
                     if (!client.actorKey || client.actorKey !== cleanTarget) continue;
                     if (!writeSse(client.res, 'inbox_event', { ok: true, notification, unreadNotificationsCount: Number(unreadCount) || 1 })) clients.delete(client);
                 }
+            },
+            pushEvent(targetActorKey, eventName, payload) {
+                if (!targetActorKey || !eventName || !payload || clients.size === 0) return 0;
+                const cleanTarget = String(targetActorKey);
+                let sent = 0;
+                for (const client of clients) {
+                    if (!client.actorKey || client.actorKey !== cleanTarget) continue;
+                    if (writeSse(client.res, String(eventName), payload)) sent += 1;
+                    else clients.delete(client);
+                }
+                return sent;
             }
         };
         if (app.locals) app.locals.koinoniaPresenceHub = hub;

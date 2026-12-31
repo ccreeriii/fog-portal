@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=239';
+} from './ember-haven-chapters.js?v=240';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -63,38 +63,38 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=239';
+} from './koinonia-world-map.js?v=240';
 import {
     loadTorchLabsLandmark
-} from './koinonia-glb-loader.js?v=239';
+} from './koinonia-glb-loader.js?v=240';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=239';
+} from './koinonia-postcard.js?v=240';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=239';
+} from './koinonia-sports.js?v=240';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=239';
+} from './koinonia-story-rescue.js?v=240';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=239';
+} from './koinonia-obby-core.js?v=240';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=239';
+} from './koinonia-alpha-session1.js?v=240';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=239';
+} from './koinonia-alpha-session2.js?v=240';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=239';
+} from './koinonia-scenic-horizon.js?v=240';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=239';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=239';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=239';
-import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=239';
+} from './koinonia-alpha-hub.js?v=240';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=240';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=240';
+import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=240';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -1612,6 +1612,42 @@ const EmberHavenEngine = {
         offlineNotice: ''
     },
 
+    // v240 — Live Online Party/Co-Op/Duel Invite Lobby, Verified Lobby Chat & Private Leader Chat Safety Audit State
+    onlineLobbyState: {
+        loading: false,
+        sendingInvite: false,
+        sendingChat: false,
+        selectedMode: 'dawnbreak_coop',
+        selectedSubMode: '',
+        selectedTargets: [],
+        roomCode: '',
+        onlinePlayers: [],
+        modes: [],
+        pendingInvites: [],
+        sentInvites: [],
+        chatEligibility: null,
+        chatMessages: [],
+        errorMsg: '',
+        chatErrorMsg: ''
+    },
+    partyInviteBannerState: {
+        activeInvite: null,
+        busy: false,
+        dismissedIds: []
+    },
+    chatAuditState: {
+        loading: false,
+        loaded: false,
+        flaggedOnly: false,
+        search: '',
+        logs: [],
+        unreadFlaggedCount: 0,
+        totalFlaggedCount: 0,
+        expandedIds: {},
+        reviewingId: null,
+        errorMsg: ''
+    },
+
     // v235 — Zoom-In Character Spotlight State (Self & Teammates on shared WebGLRenderer)
     spotlightState: {
         open: false,
@@ -1916,7 +1952,11 @@ const EmberHavenEngine = {
                 if (typeof data.guestModeEnabled === 'boolean') this.featureAccessState.guestModeEnabled = data.guestModeEnabled;
                 if (typeof data.canEnterKoinonia === 'boolean') this.featureAccessState.canEnterKoinonia = data.canEnterKoinonia;
                 if (typeof data.canViewOnlineRoster === 'boolean') this.featureAccessState.canViewOnlineRoster = data.canViewOnlineRoster;
+                if (typeof data.canViewChatAuditLogs === 'boolean') this.featureAccessState.canViewChatAuditLogs = data.canViewChatAuditLogs;
                 this.featureAccessState.loaded = true;
+                if (this.canViewChatAuditLogs()) {
+                    void this.fetchChatSafetyAlertCount();
+                }
                 if (this.isOpenFlag) {
                     if (this.featureAccessState.accessMode === 'testers_only' && this.featureAccessState.canEnterKoinonia === false) {
                         this.renderClosedBetaGateOverlay();
@@ -1976,10 +2016,97 @@ const EmberHavenEngine = {
             (this.campaignState && this.campaignState.canManagePacing)
             || (stInfo && stInfo.canManageSettings)
             || (this.placesState && this.placesState.canManagePlaces)
-            || (this.featureAccessState && (this.featureAccessState.canManageFeatures || this.featureAccessState.canModerateIgns))
+            || (this.featureAccessState && (this.featureAccessState.canManageFeatures || this.featureAccessState.canModerateIgns || this.featureAccessState.canViewChatAuditLogs))
         );
     },
     canModeratePlayerIgns() { return Boolean(this.featureAccessState && this.featureAccessState.canModerateIgns); },
+    canViewChatAuditLogs() {
+        return Boolean(
+            this.featureAccessState
+            && (this.featureAccessState.canViewChatAuditLogs || this.featureAccessState.canModerateIgns || this.featureAccessState.canManageFeatures)
+        );
+    },
+    async fetchChatSafetyAlertCount() {
+        if (!this.canViewChatAuditLogs()) return 0;
+        if (this.publicModeState && this.publicModeState.actorMode === 'guest') return 0;
+        try {
+            const res = await fetch('/api/koinonia/moderation/chat-alerts/count', { credentials: 'same-origin', cache: 'no-store' });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok) {
+                if (!this.chatAuditState) this.chatAuditState = { loading: false, loaded: false, flaggedOnly: false, search: '', logs: [], unreadFlaggedCount: 0, totalFlaggedCount: 0, expandedIds: {}, reviewingId: null, errorMsg: '' };
+                this.chatAuditState.unreadFlaggedCount = Number(data.unreadFlaggedCount) || 0;
+                this.chatAuditState.totalFlaggedCount = Number(data.totalFlaggedCount) || 0;
+                if (this.isOpenFlag && this.mode === 'sanctuary') this.renderHUD();
+                return this.chatAuditState.unreadFlaggedCount;
+            }
+        } catch (_err) {}
+        return 0;
+    },
+    async fetchChatSafetyAuditLogs() {
+        if (!this.canViewChatAuditLogs()) return;
+        if (!this.chatAuditState) this.chatAuditState = { loading: false, loaded: false, flaggedOnly: false, search: '', logs: [], unreadFlaggedCount: 0, totalFlaggedCount: 0, expandedIds: {}, reviewingId: null, errorMsg: '' };
+        this.chatAuditState.loading = true;
+        this.chatAuditState.errorMsg = '';
+        if (this.sheetEl && this.sheetEl.querySelector('#ehCampaignModal')) this.renderCampaignModal();
+        try {
+            const qs = new URLSearchParams();
+            if (this.chatAuditState.flaggedOnly) qs.set('flaggedOnly', '1');
+            qs.set('limit', '50');
+            if (this.chatAuditState.search && String(this.chatAuditState.search).trim()) {
+                qs.set('search', String(this.chatAuditState.search).trim());
+            }
+            const res = await fetch(`/api/koinonia/moderation/chat-logs?${qs.toString()}`, { credentials: 'same-origin', cache: 'no-store' });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok) {
+                this.chatAuditState.logs = Array.isArray(data.logs) ? data.logs : [];
+                this.chatAuditState.unreadFlaggedCount = Number(data.unreadFlaggedCount) || 0;
+                this.chatAuditState.totalFlaggedCount = Number(data.totalFlaggedCount) || 0;
+                this.chatAuditState.loaded = true;
+            } else {
+                this.chatAuditState.errorMsg = (data && data.error) || 'Unable to load chat safety audit logs.';
+            }
+        } catch (_err) {
+            this.chatAuditState.errorMsg = 'Network error loading chat safety audit logs.';
+        } finally {
+            this.chatAuditState.loading = false;
+            if (this.sheetEl && this.sheetEl.querySelector('#ehCampaignModal')) this.renderCampaignModal();
+            if (this.isOpenFlag && this.mode === 'sanctuary') this.renderHUD();
+        }
+    },
+    async markChatAuditLogReviewed(logId) {
+        if (!this.canViewChatAuditLogs() || !logId) return;
+        if (!this.chatAuditState) return;
+        this.chatAuditState.reviewingId = Number(logId);
+        if (this.sheetEl && this.sheetEl.querySelector('#ehCampaignModal')) this.renderCampaignModal();
+        try {
+            const res = await fetch(`/api/koinonia/moderation/chat-logs/${encodeURIComponent(String(logId))}/review`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                cache: 'no-store',
+                body: JSON.stringify({})
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok) {
+                this.chatAuditState.unreadFlaggedCount = Number(data.unreadFlaggedCount) || 0;
+                this.chatAuditState.totalFlaggedCount = Number(data.totalFlaggedCount) || 0;
+                const item = (this.chatAuditState.logs || []).find((l) => Number(l.id) === Number(logId));
+                if (item) {
+                    item.alertReviewedAt = data.alertReviewedAt || new Date().toISOString();
+                    item.alertReviewedBy = data.alertReviewedBy || 0;
+                }
+                this.showToast('✓ Chat safety alert marked reviewed.');
+            } else {
+                this.showToast((data && data.error) || 'Could not mark alert reviewed.');
+            }
+        } catch (_err) {
+            this.showToast('Network error marking alert reviewed.');
+        } finally {
+            this.chatAuditState.reviewingId = null;
+            if (this.sheetEl && this.sheetEl.querySelector('#ehCampaignModal')) this.renderCampaignModal();
+            if (this.isOpenFlag && this.mode === 'sanctuary') this.renderHUD();
+        }
+    },
     async fetchIgnModerationList() {
         if (!this.ignModState) this.ignModState = { loading: false, busyKey: '', players: [], errorMsg: '' };
         this.ignModState.loading = true; this.ignModState.errorMsg = '';
@@ -2256,6 +2383,20 @@ const EmberHavenEngine = {
                 this.closeOnlineRosterOverlay();
                 return;
             }
+            const acceptInvBtn = t.closest('[data-eh-party-invite-accept]');
+            if (acceptInvBtn) {
+                ev.preventDefault();
+                const invId = acceptInvBtn.getAttribute('data-eh-party-invite-accept');
+                if (invId) void this.respondToPartyInvite(invId, 'accept');
+                return;
+            }
+            const declineInvBtn = t.closest('[data-eh-party-invite-decline]');
+            if (declineInvBtn) {
+                ev.preventDefault();
+                const invId = declineInvBtn.getAttribute('data-eh-party-invite-decline');
+                if (invId) void this.respondToPartyInvite(invId, 'decline');
+                return;
+            }
             const rosterBackdrop = document.getElementById('ehOnlineRosterOverlay');
             if (rosterBackdrop && t === rosterBackdrop) {
                 this.closeOnlineRosterOverlay();
@@ -2326,6 +2467,7 @@ const EmberHavenEngine = {
         if (typeof document === 'undefined') return;
         const ov = document.getElementById('ehOnlineRosterOverlay');
         if (ov && ov.parentNode) ov.parentNode.removeChild(ov);
+        this.syncRoamJoystickVisibility();
     },
     async openOnlineRosterOverlay() {
         if (!this.canViewOnlineRoster() || typeof document === 'undefined' || !document.body) return;
@@ -2353,6 +2495,7 @@ const EmberHavenEngine = {
             </div>
         `;
         document.body.appendChild(ov);
+        this.syncRoamJoystickVisibility();
         await this.refreshOnlineRosterModal();
     },
     async refreshOnlineRosterModal() {
@@ -2870,6 +3013,7 @@ const EmberHavenEngine = {
             this.hintTimer = null;
         }
         this.hidePreloader(true);
+        this.dismissPartyInviteBanner(true);
         if (this.overlayEl) {
             this.overlayEl.hidden = true;
             this.overlayEl.setAttribute('aria-hidden', 'true');
@@ -3926,6 +4070,8 @@ const EmberHavenEngine = {
             es.addEventListener('peer_move', (ev) => { this.presenceStreamReady = true; try { const d = JSON.parse(ev.data); if (d && d.ok && d.peer) this.applyRealtimePeerMove(d.peer); } catch (_e) {} });
             es.addEventListener('peer_remove', (ev) => { try { const d = JSON.parse(ev.data); if (d && d.actorKey) this.applyRealtimePeerRemove(d.actorKey); } catch (_e) {} });
             es.addEventListener('inbox_event', (ev) => { try { const d = JSON.parse(ev.data); if (d && d.notification) this.applyRealtimeInboxEvent(d.notification, d.unreadNotificationsCount); } catch (_e) {} });
+            es.addEventListener('party_invite', (ev) => { try { const d = JSON.parse(ev.data); if (d && d.invite) this.showPartyInviteBanner(d.invite); } catch (_e) {} });
+            es.addEventListener('party_invite_response', (ev) => { try { const d = JSON.parse(ev.data); if (d && d.ok) this.handlePartyInviteResponseEvent(d); } catch (_e) {} });
             es.addEventListener('error', () => { this.presenceStreamReady = false; });
         } catch (_err) { this.presenceStreamReady = false; }
     },
@@ -4251,7 +4397,8 @@ const EmberHavenEngine = {
             : `<div class="eh-mirror-card"><div class="eh-mirror-card__head"><h4>1. Send To</h4><span class="eh-mirror-pill eh-mirror-pill--verified">${peers.length} Online</span></div><div class="eh-qa-target-list" role="group" aria-label="Select greeting recipient">${recipientChipsHtml}</div>${emptyNoteHtml}</div><div class="eh-mirror-card"><div class="eh-mirror-card__head"><h4>2. Pick Emote &amp; Preset Greeting</h4><span class="eh-mirror-pill">Safe Presets Only</span></div><div class="eh-peer-emotes" role="group" aria-label="Choose emote">${emotes.map(([k, emo]) => `<button type="button" class="eh-greet-emote-btn ${st.emote === k ? 'eh-greet-emote-btn--active' : ''}" data-eh-qa-emote="${escapeHtml(k)}" aria-pressed="${st.emote === k ? 'true' : 'false'}">${emo}</button>`).join('')}</div><div class="eh-peer-preset-grid">${presets.map((p) => `<button type="button" class="eh-greet-phrase-btn" data-eh-qa-send-greeting="${escapeHtml(p.code)}" ${st.sending || peers.length === 0 ? 'disabled' : ''}>${escapeHtml(p.label)}</button>`).join('')}</div></div>`;
         this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
         this.sheetEl.hidden = false;
-        this.sheetEl.innerHTML = `<div id="ehQuickActionsModal" class="eh-sheet eh-sheet--mirror eh-public-modal kpub-modal" role="dialog" aria-modal="true" aria-label="Island Quick Actions"><div class="eh-sheet__head"><div><span class="eh-eyebrow">Live Island Fellowship</span><h3>⚡ Quick Actions</h3></div><button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button></div><div class="eh-sheet__body" data-scrollable="1"><div class="eh-qa-tabs" role="tablist"><button type="button" role="tab" class="eh-qa-tab ${st.tab === 'greetings' ? 'eh-qa-tab--active' : ''}" data-eh-qa-tab="greetings" aria-selected="${st.tab === 'greetings' ? 'true' : 'false'}">👋 Send Greetings</button><button type="button" role="tab" class="eh-qa-tab ${st.tab === 'coop' ? 'eh-qa-tab--active' : ''}" data-eh-qa-tab="coop" aria-selected="${st.tab === 'coop' ? 'true' : 'false'}">⚓ Invite to Co-Op</button></div>${tabBodyHtml}<div class="eh-blessings-note">🛡️ Incognito members stay private. Zero free-text chat — safe preset greetings &amp; squad invites only.</div></div></div>`;
+        this.sheetEl.innerHTML = `<div id="ehQuickActionsModal" class="eh-sheet eh-sheet--mirror eh-public-modal kpub-modal" role="dialog" aria-modal="true" aria-label="Island Quick Actions"><div class="eh-sheet__head"><div><span class="eh-eyebrow">Live Island Fellowship</span><h3>⚡ Quick Actions</h3></div><button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button></div><div class="eh-sheet__body" data-scrollable="1"><div class="eh-lobby-banner-cta"><button type="button" class="eh-btn-primary eh-lobby-banner-cta__btn" data-eh-open-online-lobby="1">🎮 Live Lobby / Invite Friends</button></div><div class="eh-qa-tabs" role="tablist"><button type="button" role="tab" class="eh-qa-tab ${st.tab === 'greetings' ? 'eh-qa-tab--active' : ''}" data-eh-qa-tab="greetings" aria-selected="${st.tab === 'greetings' ? 'true' : 'false'}">👋 Send Greetings</button><button type="button" role="tab" class="eh-qa-tab ${st.tab === 'coop' ? 'eh-qa-tab--active' : ''}" data-eh-qa-tab="coop" aria-selected="${st.tab === 'coop' ? 'true' : 'false'}">⚓ Invite to Co-Op</button></div>${tabBodyHtml}<div class="eh-blessings-note">🛡️ Incognito members stay private. Safe preset greetings &amp; instant lobby invites only.</div></div></div>`;
+        this.syncRoamJoystickVisibility();
     },
     async handleQuickSendGreeting(presetCode) {
         const st = this.quickActionsState;
@@ -7035,6 +7182,7 @@ const EmberHavenEngine = {
         this.briefingEl.innerHTML = '';
         if (this.isOpenFlag && this.mode === 'sanctuary') {
             this.renderHUD();
+            this.syncRoamJoystickVisibility();
         }
     },
 
@@ -8270,7 +8418,70 @@ const EmberHavenEngine = {
 
             let leaderBodyHtml = '';
             if (activeLeaderTab === 'chatbadges') {
-                leaderBodyHtml = squadChatAndBadgePolicyHtml;
+                const ca = this.chatAuditState || (this.chatAuditState = { loading: false, loaded: false, flaggedOnly: false, search: '', logs: [], unreadFlaggedCount: 0, totalFlaggedCount: 0, expandedIds: {}, reviewingId: null, errorMsg: '' });
+                if (this.canViewChatAuditLogs() && !ca.loading && !ca.loaded && !ca._fetchedOnce) {
+                    ca._fetchedOnce = true;
+                    void this.fetchChatSafetyAuditLogs();
+                }
+                let chatAuditPanelHtml = '';
+                if (this.canViewChatAuditLogs()) {
+                    const unreadCount = Number(ca.unreadFlaggedCount) || 0;
+                    const auditLogs = Array.isArray(ca.logs) ? ca.logs : [];
+                    const logRowsHtml = auditLogs.map((row) => {
+                        const isFlagged = Boolean(row.wasFlagged);
+                        const isReviewed = Boolean(row.alertReviewedAt);
+                        const rawExpanded = Boolean(ca.expandedIds && ca.expandedIds[row.id]);
+                        const termsHtml = Array.isArray(row.matchedTerms) && row.matchedTerms.length > 0
+                            ? `<div class="eh-chat-audit-terms">${row.matchedTerms.map((term) => `<span class="eh-chat-audit-term-pill">🚨 ${escapeHtml(term)}</span>`).join('')}</div>`
+                            : '';
+                        const portalLabel = row.senderPortalName ? ` <span class="eh-chat-audit-real">(${escapeHtml(row.senderPortalName)})</span>` : '';
+                        const reviewActionHtml = isFlagged
+                            ? (isReviewed
+                                ? `<span class="eh-chat-audit-reviewed">✓ Reviewed</span>`
+                                : `<button type="button" class="eh-btn-secondary eh-btn-sm" data-eh-chat-audit-review="${Number(row.id)}" ${Number(ca.reviewingId) === Number(row.id) ? 'disabled' : ''}>✓ Mark Reviewed</button>`)
+                            : '<span class="eh-chat-audit-clean">Clean</span>';
+                        return `<div class="eh-chat-audit-row ${isFlagged ? 'eh-chat-audit-row--flagged' : ''}" data-eh-chat-audit-row="${Number(row.id)}">
+                            <div class="eh-chat-audit-row__head">
+                                <div>
+                                    <strong>${escapeHtml(row.senderIgn || 'Player')}</strong>${portalLabel}
+                                    <small>${escapeHtml(row.contextType || 'lobby')} · Room ${escapeHtml(row.roomCode || '—')} · ${escapeHtml(row.createdAt || '')}</small>
+                                </div>
+                                ${reviewActionHtml}
+                            </div>
+                            ${termsHtml}
+                            <div class="eh-chat-audit-msg">${escapeHtml(row.censoredMessage || row.rawMessage || '')}</div>
+                            ${isFlagged ? `<div class="eh-chat-audit-raw-wrap">
+                                <button type="button" class="eh-chat-audit-raw-toggle" data-eh-chat-audit-toggle-raw="${Number(row.id)}" aria-expanded="${rawExpanded ? 'true' : 'false'}">${rawExpanded ? 'Hide Raw Text' : 'Inspect Raw Text'}</button>
+                                ${rawExpanded ? `<div class="eh-chat-audit-raw-box">${escapeHtml(row.rawMessage || '')}</div>` : ''}
+                            </div>` : ''}
+                        </div>`;
+                    }).join('');
+                    chatAuditPanelHtml = `
+                        <div id="ehChatSafetyAuditPanel" class="eh-leader-form eh-chat-audit-panel" data-eh-chat-audit-panel="1">
+                            <div class="eh-squad-chat-policy-card__head">
+                                <strong>🛡️ Private Chat Safety Audit Log &amp; Alerts</strong>
+                                <span class="eh-squad-chat-policy-card__badge ${unreadCount > 0 ? 'eh-chat-audit-badge--alert' : ''}">${unreadCount > 0 ? `🚨 ${unreadCount} Unreviewed` : '✅ 0 Unreviewed'}</span>
+                            </div>
+                            <p class="eh-chapter-card__sub">Leader-only safeguarding log across Dawnbreak, Sports, Summit, and Live Lobby chat. Restricted words are automatically blocked from players and flagged here for pastoral follow-up.</p>
+                            ${ca.errorMsg ? `<div class="eh-coop-error">${escapeHtml(ca.errorMsg)}</div>` : ''}
+                            <div class="eh-chat-audit-toolbar">
+                                <div class="eh-chat-audit-filters" role="group" aria-label="Filter chat safety logs">
+                                    <button type="button" class="eh-squad-chat-preset-btn ${!ca.flaggedOnly ? 'is-active' : ''}" data-eh-chat-audit-filter="all">All Chats</button>
+                                    <button type="button" class="eh-squad-chat-preset-btn ${ca.flaggedOnly ? 'is-active' : ''}" data-eh-chat-audit-filter="flagged">🚨 Flagged Alerts Only</button>
+                                </div>
+                                <form class="eh-chat-audit-search" data-eh-chat-audit-search-form="1">
+                                    <input type="text" name="search" value="${escapeHtml(ca.search || '')}" placeholder="Search IGN, name, room…" maxlength="60">
+                                    <button type="submit" class="eh-btn-secondary eh-btn-sm">🔍</button>
+                                    <button type="button" class="eh-btn-secondary eh-btn-sm" data-eh-chat-audit-refresh="1" aria-label="Refresh chat logs">🔄</button>
+                                </form>
+                            </div>
+                            <div class="eh-chat-audit-list">
+                                ${ca.loading ? '<p class="eh-chapter-card__sub">Loading chat safety audit log…</p>' : (logRowsHtml || '<p class="eh-chapter-card__sub">No chat log entries match this filter yet.</p>')}
+                            </div>
+                        </div>
+                    `;
+                }
+                leaderBodyHtml = squadChatAndBadgePolicyHtml + chatAuditPanelHtml;
             } else if (activeLeaderTab === 'screentime') {
                 const stErr = this.mirrorState.settingsError
                     ? `<div class="eh-coop-error">${escapeHtml(this.mirrorState.settingsError)}</div>`
@@ -8603,7 +8814,7 @@ const EmberHavenEngine = {
                     </div>
                     <div class="eh-leader-tabs" role="tablist" aria-label="Leader Controls">
                         <button type="button" class="eh-leader-tab ${activeLeaderTab === 'pacing' ? 'eh-leader-tab--active' : ''}" data-eh-leader-tab="pacing">🧭 Alpha Pacing</button>
-                        <button type="button" class="eh-leader-tab eh-leader-tab--featured ${activeLeaderTab === 'chatbadges' ? 'eh-leader-tab--active' : ''}" data-eh-leader-tab="chatbadges">💬 Chat &amp; Badges</button>
+                        <button type="button" class="eh-leader-tab eh-leader-tab--featured ${activeLeaderTab === 'chatbadges' ? 'eh-leader-tab--active' : ''}" data-eh-leader-tab="chatbadges">💬 Chat &amp; Badges${this.canViewChatAuditLogs() && Number(this.chatAuditState && this.chatAuditState.unreadFlaggedCount) > 0 ? ` <span class="eh-chat-alert-pill" data-eh-chat-alert-dot="1">🚨 ${Number(this.chatAuditState.unreadFlaggedCount)}</span>` : ''}</button>
                         <button type="button" class="eh-leader-tab ${activeLeaderTab === 'screentime' ? 'eh-leader-tab--active' : ''}" data-eh-leader-tab="screentime">⏱️ Screen-Time Policy</button>
                         <button type="button" class="eh-leader-tab ${activeLeaderTab === 'categories' ? 'eh-leader-tab--active' : ''}" data-eh-leader-tab="categories">🏷️ Activity Categories</button>
                         <button type="button" class="eh-leader-tab ${activeLeaderTab === 'places' ? 'eh-leader-tab--active' : ''}" data-eh-leader-tab="places">🗺️ Island Places</button>
@@ -9045,7 +9256,7 @@ const EmberHavenEngine = {
         const pct = Number(sanctuary.stage_progress_pct) || 0;
         const waterGoalText = nextW ? `${cw} / ${nextW} Water` : `${cw} Water · Max Stage!`;
         const streak = Number(profile.streak_days) || 0;
-        const sparks = Number(profile.ember_sparks) || 0;
+        const sparks = this.getLiveSparksBalance();
         const lanternLvl = Number(profile.lantern_level) || 1;
         const wateredToday = Boolean(this.state.wateredToday);
         const remainingBlessings = Number(blessings.remainingToday ?? 3);
@@ -9236,6 +9447,13 @@ const EmberHavenEngine = {
                             <span class="eh-dock-btn__sub">${wateredToday ? '+Streak active' : '+25 Water · +15 LP'}</span>
                         </span>
                     </button>
+                    <button type="button" class="eh-dock-btn eh-dock-btn--coop ${isRestMode ? 'eh-dock-btn--resting' : ''}" data-eh-open-online-lobby="1">
+                        <span class="eh-dock-btn__icon" aria-hidden="true">${isRestMode ? '🌙' : '🎮'}</span>
+                        <span class="eh-actions-popover__copy">
+                            <span class="eh-dock-btn__label">Live Lobby</span>
+                            <span class="eh-dock-btn__sub">${isRestMode ? 'Resting' : 'Invite Online Friends'}</span>
+                        </span>
+                    </button>
                     <button type="button" class="eh-dock-btn eh-dock-btn--coop ${isRestMode ? 'eh-dock-btn--resting' : ''}" data-ember-haven-action="open-coop">
                         <span class="eh-dock-btn__icon" aria-hidden="true">${isRestMode ? '🌙' : '🤝'}</span>
                         <span class="eh-actions-popover__copy">
@@ -9254,8 +9472,8 @@ const EmberHavenEngine = {
                     <button type="button" class="eh-dock-btn" data-eh-open-leader-settings="1">
                         <span class="eh-dock-btn__icon" aria-hidden="true">⚙️</span>
                         <span class="eh-actions-popover__copy">
-                            <span class="eh-dock-btn__label">Leader Controls</span>
-                            <span class="eh-dock-btn__sub">Pacing &amp; Oversight</span>
+                            <span class="eh-dock-btn__label">Leader Controls${this.canViewChatAuditLogs() && Number(this.chatAuditState && this.chatAuditState.unreadFlaggedCount) > 0 ? ' 🚨' : ''}</span>
+                            <span class="eh-dock-btn__sub">${this.canViewChatAuditLogs() && Number(this.chatAuditState && this.chatAuditState.unreadFlaggedCount) > 0 ? `${Number(this.chatAuditState.unreadFlaggedCount)} chat safety alert${Number(this.chatAuditState.unreadFlaggedCount) === 1 ? '' : 's'}` : 'Pacing & Oversight'}</span>
                         </span>
                     </button>` : ''}
                </div>`
@@ -9329,8 +9547,29 @@ const EmberHavenEngine = {
                     </button>
                </div>`);
 
-        const isModalBlockingRoam = Boolean((this.sheetEl && !this.sheetEl.hidden) || (this.briefingEl && !this.briefingEl.hidden) || (this.avatarState && this.avatarState.open) || (this.spotlightState && this.spotlightState.open));
-        const showRoamJoystick = Boolean(this.uiPrefs && this.uiPrefs.joystick && !dockExpanded && !isModalBlockingRoam && !this.greetState.open);
+        const isOverlayModalOpen = Boolean(
+            (this.sheetEl && !this.sheetEl.hidden)
+            || (this.briefingEl && !this.briefingEl.hidden)
+            || (this.avatarState && this.avatarState.open)
+            || (this.spotlightState && this.spotlightState.open)
+            || (typeof document !== 'undefined' && (
+                document.getElementById('ehOnlineRosterOverlay')
+                || document.getElementById('ehTorchLabsFeedbackOverlay')
+                || document.getElementById('ehOnlineLobbyModal')
+                || document.getElementById('ehPointsGuideModal')
+            ))
+        );
+        const isModalBlockingRoam = Boolean(
+            isOverlayModalOpen
+            || dockExpanded
+            || actionsOpen
+            || mapStripVisible
+            || statusOpen
+            || (this.greetState && this.greetState.open)
+            || this.isSubGameOpen()
+        );
+        this.hudEl.classList.toggle('eh-hud--menu-open', isModalBlockingRoam);
+        const showRoamJoystick = Boolean(this.uiPrefs && this.uiPrefs.joystick && !isModalBlockingRoam);
         const roamJoystickHtml = showRoamJoystick
             ? `<div class="eh-roam-joystick kmc-joy-pad" data-eh-joystick="1" data-eh-sanctuary-joystick="1" role="application" aria-label="Free-roam virtual thumbstick">
                     <span class="kmc-joy-hit" aria-hidden="true"></span>
@@ -9397,6 +9636,20 @@ const EmberHavenEngine = {
 
         const wardrobeTopBtnHtml = `<button type="button" class="eh-icon-btn eh-icon-btn--square eh-icon-btn--wardrobe" data-eh-open-avatar="1" data-eh-topbar-avatar-shortcut="1" aria-label="Customize Look" title="Customize Look">👕${hasWardrobeAlert ? '<span class="eh-wardrobe-dot" data-eh-wardrobe-dot="1" aria-hidden="true"></span>' : ''}</button>`;
 
+        const hasLeaderChatAlertDot = Boolean(
+            this.canViewChatAuditLogs()
+            && Number(this.chatAuditState && this.chatAuditState.unreadFlaggedCount) > 0
+        );
+        const settingsAlertDotHtml = hasLeaderChatAlertDot
+            ? '<span class="eh-chat-alert-dot" data-eh-chat-alert-dot="1" aria-hidden="true"></span>'
+            : '';
+        const hasLeaderOnlineFixedPill = this.canViewOnlineRoster();
+        const subrowOnlinePillHtml = hasLeaderOnlineFixedPill
+            ? ''
+            : `<button type="button" class="eh-subrow-online-pill" data-eh-open-online-lobby="1" aria-label="${onlineCount} online — Open Live Lobby"><span aria-hidden="true">🟢</span><span data-eh-subrow-online-cnt="1">${onlineCount}</span></button>`;
+        const sparksSubrowPillHtml = `<button type="button" id="ehSparksCounterPill" class="eh-sparks-counter-pill ${canClaimDailySparksNow ? 'eh-sparks-counter-pill--claimable' : ''}" data-eh-open-points-guide="1" aria-label="${sparks} Sparks — How Sparks and Points Work" title="How Sparks &amp; Life Points Work"><span aria-hidden="true">✨</span><strong data-eh-sparks-counter-val="1">${sparks}</strong><span>Sparks</span>${canClaimDailySparksNow ? '<span class="eh-sparks-counter-pill__dot" aria-hidden="true"></span>' : ''}</button>`;
+        const topbarSubrowHtml = `<div class="eh-topbar-subrow ${hasLeaderOnlineFixedPill ? 'eh-topbar-subrow--leader-offset' : ''}" data-eh-topbar-subrow="1">${subrowOnlinePillHtml}${sparksSubrowPillHtml}</div>`;
+
         this.hudEl.innerHTML = `
             <div class="eh-topbar-wrap">
                 <div class="eh-topbar">
@@ -9411,12 +9664,13 @@ const EmberHavenEngine = {
                     </div>
                     <div class="eh-topbar__actions">
                         <button type="button" class="eh-icon-btn eh-icon-btn--square eh-icon-btn--share" data-eh-open-share="1" aria-label="Share Postcard" title="Share Postcard">📸</button>
-                        <button type="button" class="eh-icon-btn eh-icon-btn--square eh-icon-btn--settings ${isIncognito ? 'eh-icon-btn--incognito-on' : ''}" data-eh-open-settings="1" aria-label="${isIncognito ? 'Settings (Incognito Active)' : 'Settings'}" title="${isIncognito ? 'Settings · Incognito Active' : 'Settings'}"><span aria-hidden="true">⚙️</span>${isIncognito ? '<span class="eh-settings-badge" data-eh-incognito-badge="1" aria-hidden="true"></span>' : ''}</button>
+                        <button type="button" class="eh-icon-btn eh-icon-btn--square eh-icon-btn--settings ${isIncognito ? 'eh-icon-btn--incognito-on' : ''}" data-eh-open-settings="1" aria-label="${isIncognito ? 'Settings (Incognito Active)' : 'Settings'}" title="${isIncognito ? 'Settings · Incognito Active' : 'Settings'}"><span aria-hidden="true">⚙️</span>${isIncognito ? '<span class="eh-settings-badge" data-eh-incognito-badge="1" aria-hidden="true"></span>' : ''}${settingsAlertDotHtml}</button>
                         <button type="button" class="eh-icon-btn eh-icon-btn--square" data-eh-open-briefing="1" aria-label="Guide" title="Guide">❓</button>
                         <button type="button" class="eh-icon-btn eh-icon-btn--square eh-icon-btn--audio ${this.audio.muted ? 'eh-icon-btn--muted' : ''}" data-eh-toggle-audio="1" aria-label="Toggle Audio" title="${this.audio.muted ? 'Unmute Audio' : 'Mute Audio'}"><span class="eh-audio-icon" aria-hidden="true">${muteIcon}</span></button>
                         <button type="button" class="eh-icon-btn eh-icon-btn--square eh-icon-btn--close" data-eh-close="1" aria-label="Close Koinonia" title="Close Koinonia">✕</button>
                     </div>
                 </div>
+                ${topbarSubrowHtml}
                 ${statusPopoverHtml}
                 ${fullInfoBarHtml}
             </div>
@@ -11450,6 +11704,9 @@ const EmberHavenEngine = {
                     <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
                 </div>
                 <div class="eh-sheet__body" data-scrollable="1">
+                    <div class="eh-playhub-lobby-strip">
+                        <button type="button" class="eh-btn-primary eh-playhub-lobby-btn" data-eh-open-online-lobby="1">🎮 Live Lobby / Invite Friends</button>
+                    </div>
                     ${this.renderFeatureCardHtml('campaigns', `<button type="button" class="eh-public-hub-card eh-public-hub-card--dawnbreak" data-eh-open-dawnbreak="1"><span class="eh-public-hub-card__head"><span class="eh-public-hub-card__icon">🌅</span><strong>Season 1: Dawnbreak (30-Day Adventure)</strong><span class="eh-hub-live-pill" data-eh-hub-count="dawnbreak" hidden></span></span><small>Jan 2027 · Harbor Crew · 5 Island Biomes &amp; Weekend Co-Op</small></button>`)}
                     <div class="eh-public-hub-grid" data-eh-play-hub-grid="1">
                         ${this.renderFeatureCardHtml('sports_fest', `<button type="button" class="eh-public-hub-card eh-public-hub-card--sports" data-eh-open-sports-hub="1"><span class="eh-public-hub-card__head"><span class="eh-public-hub-card__icon">🏅</span><strong>Play Sports</strong><span class="eh-hub-live-pill" data-eh-hub-count="sports_fest" hidden></span></span><small>Hoops, Penalty Kick, Beach Volley &amp; Sprint Relay</small></button>`)}
@@ -11869,7 +12126,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=239');
+                const mod = await import('./koinonia-sports-fest.js?v=240');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -12118,7 +12375,7 @@ const EmberHavenEngine = {
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=239');
+                const mod = await import('./koinonia-builders-bay.js?v=240');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -12704,7 +12961,7 @@ const EmberHavenEngine = {
             : null;
         if (!dbApi) {
             try {
-                const mod = await import('./koinonia-dawnbreak-3d.js?v=239');
+                const mod = await import('./koinonia-dawnbreak-3d.js?v=240');
                 dbApi = (mod && (mod.default || mod.KoinoniaDawnbreak3D))
                     || (typeof window !== 'undefined' ? window.KoinoniaDawnbreak3D : null);
             } catch (_err) {
@@ -12750,7 +13007,7 @@ const EmberHavenEngine = {
             : null;
         if (!campApi) {
             try {
-                const mod = await import('./koinonia-campaigns.js?v=239');
+                const mod = await import('./koinonia-campaigns.js?v=240');
                 campApi = (mod && (mod.default || mod.KoinoniaCampaigns))
                     || (typeof window !== 'undefined' ? window.KoinoniaCampaigns : null);
             } catch (_err) {
@@ -14109,8 +14366,11 @@ const EmberHavenEngine = {
             this.avatarState.offlineNotice = 'Connection hiccup — try claiming Daily Visit Sparks once back online.';
         } finally {
             this.avatarState.claimingDailySparks = false;
+            this.syncSparksCounterPill();
             if (this.avatarState.open && this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehAvatarModal')) {
                 this.renderAvatarModal();
+            } else if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehPointsGuideModal')) {
+                this.renderPointsGuideModal();
             } else if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehMirrorModal')) {
                 this.renderMirrorModal();
             }
@@ -14165,6 +14425,7 @@ const EmberHavenEngine = {
             this.avatarState.offlineNotice = 'Connection hiccup — try unlocking that item once back online.';
         } finally {
             this.avatarState.buyingShopItemId = null;
+            this.syncSparksCounterPill();
             if (this.avatarState.open && this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehAvatarModal')) {
                 this.renderAvatarModal();
             }
@@ -17086,6 +17347,588 @@ const EmberHavenEngine = {
         `;
     },
 
+    // ========================================================================
+    // v240 — SPARKS COUNTER PILL, POINTS EXPLAINER MODAL, LIVE ONLINE LOBBY & JOYSTICK GUARD
+    // ========================================================================
+    getLiveSparksBalance() {
+        const profile = (this.state && this.state.profile) || {};
+        const av = this.avatarState || {};
+        if (av.unlocksLoaded && Number.isFinite(Number(av.sparkBalance))) {
+            return Math.max(0, Math.floor(Number(av.sparkBalance)));
+        }
+        return Math.max(0, Math.floor(Math.max(Number(profile.ember_sparks) || 0, Number(av.sparkBalance) || 0)));
+    },
+
+    syncSparksCounterPill() {
+        if (typeof document === 'undefined') return;
+        const val = this.getLiveSparksBalance();
+        if (this.state && this.state.profile) {
+            this.state.profile.ember_sparks = val;
+        }
+        const valEl = document.querySelector('[data-eh-sparks-counter-val="1"]');
+        if (valEl) valEl.textContent = String(val);
+        const pill = document.getElementById('ehSparksCounterPill');
+        if (pill) {
+            const canClaim = Boolean(!(this.publicModeState && this.publicModeState.actorMode === 'guest') && this.avatarState && this.avatarState.canClaimDailySparks);
+            pill.classList.toggle('eh-sparks-counter-pill--claimable', canClaim);
+        }
+    },
+
+    syncRoamJoystickVisibility() {
+        if (!this.hudEl) return;
+        const hasSheetOpen = Boolean(this.sheetEl && !this.sheetEl.hidden);
+        const hasBriefingOpen = Boolean(this.briefingEl && !this.briefingEl.hidden);
+        const hasOverlayOpen = Boolean(
+            typeof document !== 'undefined' && (
+                document.getElementById('ehOnlineRosterOverlay')
+                || document.getElementById('ehTorchLabsFeedbackOverlay')
+                || document.getElementById('ehOnlineLobbyModal')
+                || document.getElementById('ehPointsGuideModal')
+            )
+        );
+        const hs = this.hudState || {};
+        const blocked = Boolean(
+            hasSheetOpen
+            || hasBriefingOpen
+            || hasOverlayOpen
+            || hs.dockExpanded
+            || hs.actionsPopoverOpen
+            || hs.mapStripOpen
+            || hs.statusPopoverOpen
+            || (this.greetState && this.greetState.open)
+            || (this.avatarState && this.avatarState.open)
+            || (this.spotlightState && this.spotlightState.open)
+            || this.isSubGameOpen()
+        );
+        if (this.hudEl.classList && typeof this.hudEl.classList.toggle === 'function') {
+            this.hudEl.classList.toggle('eh-hud--menu-open', blocked);
+        }
+        const joy = typeof this.hudEl.querySelector === 'function' ? this.hudEl.querySelector('.eh-roam-joystick') : null;
+        if (joy) {
+            joy.hidden = blocked;
+            if (joy.classList && typeof joy.classList.toggle === 'function') {
+                joy.classList.toggle('eh-roam-joystick--hidden', blocked);
+            }
+        }
+    },
+
+    openPointsGuideModal() {
+        if (!this.sheetEl) return;
+        this.audio.playSoftClick();
+        this.closeHudPopovers(false);
+        this.renderPointsGuideModal();
+        if (!(this.publicModeState && this.publicModeState.actorMode === 'guest') && !(this.avatarState && this.avatarState.unlocksLoaded)) {
+            if (typeof this.fetchAvatarUnlocks === 'function') {
+                void this.fetchAvatarUnlocks().then(() => {
+                    this.syncSparksCounterPill();
+                    if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehPointsGuideModal')) {
+                        this.renderPointsGuideModal();
+                    }
+                });
+            }
+        }
+    },
+
+    renderPointsGuideModal() {
+        if (!this.sheetEl) return;
+        const isGuest = Boolean(this.publicModeState && this.publicModeState.actorMode === 'guest');
+        const sparks = this.getLiveSparksBalance();
+        const canClaim = Boolean(!isGuest && this.avatarState && this.avatarState.canClaimDailySparks);
+        const claiming = Boolean(this.avatarState && this.avatarState.claimingDailySparks);
+        const dailyStreak = Number(this.avatarState && this.avatarState.dailyStreak) || Number(this.state && this.state.profile && this.state.profile.streak_days) || 0;
+        const lifePoints = Number(this.mirrorState && this.mirrorState.data && this.mirrorState.data.growthJourney && this.mirrorState.data.growthJourney.lifePoints)
+            || Number(this.state && this.state.profile && this.state.profile.life_points)
+            || 0;
+
+        this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
+        this.sheetEl.hidden = false;
+        this.sheetEl.innerHTML = `
+            <div id="ehPointsGuideModal" class="eh-sheet eh-sheet--mirror eh-public-modal kpub-modal eh-points-guide-modal" role="dialog" aria-modal="true" aria-label="How Sparks and Points Work">
+                <div class="eh-sheet__head">
+                    <div>
+                        <span class="eh-eyebrow">Participation &amp; Fellowship Guide</span>
+                        <h3>✨ How Sparks &amp; Points Work</h3>
+                    </div>
+                    <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
+                </div>
+                <div class="eh-sheet__body" data-scrollable="1">
+                    <div class="eh-points-balance-card">
+                        <div class="eh-points-balance-card__top">
+                            <div>
+                                <span class="eh-points-balance-card__label">Your Daily Sparks Balance</span>
+                                <div class="eh-points-balance-card__value">✨ ${sparks} <span>Sparks</span></div>
+                                <small class="eh-points-balance-card__streak">🔥 ${dailyStreak}-day visit rhythm${lifePoints > 0 ? ` · ⭐ ${lifePoints} Life Points` : ''}</small>
+                            </div>
+                            <div class="eh-points-balance-card__actions">
+                                ${isGuest
+                                    ? `<button type="button" class="eh-btn-primary eh-btn-sm" data-eh-public-upgrade="1">✨ Join to Save Sparks</button>`
+                                    : (canClaim
+                                        ? `<button type="button" class="eh-btn-primary eh-btn-sm" data-eh-claim-daily-sparks="1" ${claiming ? 'disabled' : ''}>${claiming ? 'Claiming…' : '✨ Claim +20 Daily Sparks'}</button>`
+                                        : `<span class="eh-points-claimed-pill">✅ Today’s +20 Claimed</span>`)}
+                                <button type="button" class="eh-btn-secondary eh-btn-sm" data-eh-open-spark-shop="1">🛍️ Open Spark Shop</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="eh-points-tracks">
+                        <div class="eh-points-track eh-points-track--sparks">
+                            <div class="eh-points-track__head">
+                                <span class="eh-points-track__icon" aria-hidden="true">✨</span>
+                                <div>
+                                    <h4>1. Daily Sparks (Everyday Fun &amp; Shop)</h4>
+                                    <span class="eh-points-track__tag">Spendable in Spark Shop</span>
+                                </div>
+                            </div>
+                            <p>Earned by daily visits (<strong>+20/day</strong> + 7-day rhythm bonus), friendly greetings, Sports Fest, Story Rescue, Summit Trials, and Dawnbreak. Spend Sparks on fun everyday coastal outfits, hats, and casual props in the Spark Shop.</p>
+                        </div>
+
+                        <div class="eh-points-track eh-points-track--reallife">
+                            <div class="eh-points-track__head">
+                                <span class="eh-points-track__icon" aria-hidden="true">🔥</span>
+                                <div>
+                                    <h4>2. Real-Life Gatherings &amp; Service (Unbuyable Rare &amp; Legendary Perks)</h4>
+                                    <span class="eh-points-track__tag eh-points-track__tag--gold">Never Sold for Sparks</span>
+                                </div>
+                            </div>
+                            <p>Showing up face-to-face at FOG gatherings, pre-registering and checking in, arriving early, joining a Fire Circle or Ministry, or serving on event crews unlocks exclusive <strong>Gatherer, Steward, and Legend</strong> gear, <strong>Marshal Chest Medal Pins</strong>, <strong>Body Regalia</strong>, and <strong>Wall of Faith</strong> frames that can never be bought with Sparks.</p>
+                        </div>
+
+                        <div class="eh-points-track eh-points-track--lp">
+                            <div class="eh-points-track__head">
+                                <span class="eh-points-track__icon" aria-hidden="true">⭐</span>
+                                <div>
+                                    <h4>3. FOG Life Points (Portal Growth)</h4>
+                                    <span class="eh-points-track__tag eh-points-track__tag--teal">Capped &amp; Anti-Farm</span>
+                                </div>
+                            </div>
+                            <p>Earned across real-life FOG Portal attendance, daily devotions, FOG Equip, and core community milestones — strictly capped and protected from game farming.</p>
+                        </div>
+                    </div>
+
+                    <div class="eh-blessings-note">💛 Sparks and Life Points celebrate participation, fellowship, and real-life community presence — never a holiness score.</div>
+                </div>
+            </div>
+        `;
+        this.syncRoamJoystickVisibility();
+    },
+
+    async openOnlineLobbyModal(opts = {}) {
+        if (!this.sheetEl) return;
+        this.audio.playSoftClick();
+        this.closeHudPopovers(false);
+        const st = this.onlineLobbyState || (this.onlineLobbyState = {
+            loading: false, sendingInvite: false, sendingChat: false,
+            selectedMode: 'dawnbreak_coop', selectedSubMode: '', selectedTargets: [],
+            roomCode: '', onlinePlayers: [], modes: [], pendingInvites: [], sentInvites: [],
+            chatEligibility: null, chatMessages: [], errorMsg: '', chatErrorMsg: ''
+        });
+        if (opts && opts.mode) st.selectedMode = String(opts.mode);
+        if (opts && opts.subMode !== undefined) st.selectedSubMode = String(opts.subMode || '');
+        if (opts && opts.roomCode) st.roomCode = String(opts.roomCode).toUpperCase().slice(0, 16);
+        st.errorMsg = '';
+        st.chatErrorMsg = '';
+        this.renderOnlineLobbyModal();
+        await this.fetchOnlineLobbyData();
+    },
+
+    async fetchOnlineLobbyData() {
+        const st = this.onlineLobbyState;
+        if (!st) return;
+        if (this.publicModeState && this.publicModeState.actorMode === 'guest') {
+            st.errorMsg = 'Sign in with your FOG Portal account to send instant live lobby invites.';
+            st.onlinePlayers = [];
+            this.renderOnlineLobbyModal();
+            return;
+        }
+        st.loading = true;
+        st.errorMsg = '';
+        if (this.sheetEl && this.sheetEl.querySelector('#ehOnlineLobbyModal')) this.renderOnlineLobbyModal();
+        try {
+            const roomParam = encodeURIComponent(st.roomCode || 'PARTY');
+            const [onlineRes, chatRes] = await Promise.all([
+                fetch('/api/koinonia/lobby/online', { credentials: 'same-origin', cache: 'no-store' }),
+                fetch(`/api/koinonia/lobby/chat?roomCode=${roomParam}`, { credentials: 'same-origin', cache: 'no-store' })
+            ]);
+            const onlineData = await onlineRes.json().catch(() => null);
+            const chatData = await chatRes.json().catch(() => null);
+            if (onlineRes.ok && onlineData && onlineData.ok) {
+                st.onlinePlayers = Array.isArray(onlineData.players) ? onlineData.players : [];
+                if (Array.isArray(onlineData.modes) && onlineData.modes.length > 0) st.modes = onlineData.modes;
+                st.pendingInvites = Array.isArray(onlineData.pendingInvites) ? onlineData.pendingInvites : [];
+                st.sentInvites = Array.isArray(onlineData.sentInvites) ? onlineData.sentInvites : [];
+                const validKeys = new Set(st.onlinePlayers.map((p) => p.actorKey));
+                st.selectedTargets = (st.selectedTargets || []).filter((k) => validKeys.has(k));
+                if (st.pendingInvites.length > 0) {
+                    this.showPartyInviteBanner(st.pendingInvites[0]);
+                }
+            } else {
+                st.errorMsg = (onlineData && onlineData.error) || 'Unable to load online friends.';
+            }
+            if (chatRes.ok && chatData && chatData.ok) {
+                st.chatEligibility = chatData.eligibility || null;
+                st.chatMessages = Array.isArray(chatData.messages) ? chatData.messages : [];
+            }
+        } catch (_err) {
+            st.errorMsg = 'Connection error loading Live Online Lobby.';
+        } finally {
+            st.loading = false;
+            if (this.sheetEl && this.sheetEl.querySelector('#ehOnlineLobbyModal')) this.renderOnlineLobbyModal();
+        }
+    },
+
+    renderOnlineLobbyModal() {
+        if (!this.sheetEl) return;
+        const st = this.onlineLobbyState || {};
+        const modes = Array.isArray(st.modes) && st.modes.length > 0 ? st.modes : [
+            { mode: 'dawnbreak_coop', label: 'Dawnbreak Co-Op Quest', category: 'coop', icon: '⚓' },
+            { mode: 'dawnbreak_clash', label: 'Dawnbreak 2v2 Clash', category: 'coop', icon: '⚔️' },
+            { mode: 'builders_bay', label: 'Builders Bay Co-Op', category: 'coop', icon: '🏗️' },
+            { mode: 'pickleball', label: 'Coastal Pickleball', category: 'sports', icon: '🏓' },
+            { mode: 'beach_volley', label: 'Beach Volley Rally', category: 'sports', icon: '🏐' },
+            { mode: 'beach_tennis', label: 'Beach Tennis', category: 'sports', icon: '🎾' },
+            { mode: 'hoops_showdown', label: 'Hoops Showdown', category: 'sports', icon: '🏀' },
+            { mode: 'penalty_showdown', label: 'Penalty Showdown', category: 'sports', icon: '⚽' },
+            { mode: 'summit_race', label: 'Summit Trials Race', category: 'race', icon: '🏔️' }
+        ];
+        const players = Array.isArray(st.onlinePlayers) ? st.onlinePlayers : [];
+        const selectedSet = new Set(Array.isArray(st.selectedTargets) ? st.selectedTargets : []);
+        const activeMode = modes.find((m) => m.mode === st.selectedMode) || modes[0];
+
+        const modesHtml = modes.map((m) => `
+            <button type="button" class="eh-lobby-mode-chip ${m.mode === activeMode.mode ? 'eh-lobby-mode-chip--active' : ''}" data-eh-lobby-mode="${escapeHtml(m.mode)}" aria-pressed="${m.mode === activeMode.mode ? 'true' : 'false'}">
+                <span aria-hidden="true">${escapeHtml(m.icon || '🎮')}</span>
+                <span>${escapeHtml(m.label)}</span>
+            </button>
+        `).join('');
+
+        const playersHtml = players.length > 0
+            ? players.map((p) => {
+                const sel = selectedSet.has(p.actorKey);
+                const portraitSvg = renderAvatarPortraitSvgSafe(p.avatar || DEFAULT_AVATAR_CONFIG, { size: 42 });
+                return `<button type="button" class="eh-lobby-player-card ${sel ? 'eh-lobby-player-card--selected' : ''}" data-eh-lobby-toggle-player="${escapeHtml(p.actorKey)}" aria-pressed="${sel ? 'true' : 'false'}">
+                    <span class="eh-lobby-player-card__avatar">${portraitSvg}</span>
+                    <span class="eh-lobby-player-card__meta">
+                        <strong>${escapeHtml(p.ign || 'Friend')}</strong>
+                        <small>${p.inGame ? '🎮 ' : '🏝️ '}${escapeHtml(p.location || p.activity || 'Exploring Island')}</small>
+                    </span>
+                    <span class="eh-lobby-player-card__check" aria-hidden="true">${sel ? '✅' : '＋'}</span>
+                </button>`;
+            }).join('')
+            : '<p class="eh-chapter-card__sub">No other visible friends are online right now (Incognito players stay private). You can still start a room and share your 4-letter code!</p>';
+
+        const sentHtml = Array.isArray(st.sentInvites) && st.sentInvites.length > 0
+            ? `<div class="eh-lobby-sent-strip">
+                <strong>📨 Active Sent Invites</strong>
+                ${st.sentInvites.slice(0, 3).map((inv) => `<div class="eh-lobby-sent-row">
+                    <span>${escapeHtml(inv.modeIcon || '🎮')} ${escapeHtml(inv.modeLabel)} · Code <code>${escapeHtml(inv.roomCode)}</code></span>
+                    <span>${(inv.targets || []).map((t) => `${escapeHtml(t.ign)} (${escapeHtml(t.status)})`).join(', ')}</span>
+                </div>`).join('')}
+            </div>`
+            : '';
+
+        const elig = st.chatEligibility || null;
+        const chatMessages = Array.isArray(st.chatMessages) ? st.chatMessages : [];
+        let lobbyChatHtml = '';
+        if (elig && elig.eligible) {
+            const msgsHtml = chatMessages.length > 0
+                ? chatMessages.map((m) => `<div class="eh-lobby-chat-msg"><strong>${escapeHtml(m.displayName || 'Friend')}:</strong> <span>${escapeHtml(m.text || '')}</span></div>`).join('')
+                : '<p class="eh-chapter-card__sub">Verified Lobby Chat is open! Say hi to coordinate your squad.</p>';
+            lobbyChatHtml = `
+                <div class="eh-lobby-chat-card" data-eh-lobby-chat="1">
+                    <div class="eh-mirror-card__head">
+                        <h4>💬 Verified Lobby Chat</h4>
+                        <span class="eh-mirror-pill eh-mirror-pill--verified">Room ${escapeHtml(st.roomCode || 'PARTY')}</span>
+                    </div>
+                    ${st.chatErrorMsg ? `<div class="eh-coop-error">${escapeHtml(st.chatErrorMsg)}</div>` : ''}
+                    <div class="eh-lobby-chat-feed">${msgsHtml}</div>
+                    <form class="eh-lobby-chat-form" data-eh-lobby-chat-form="1">
+                        <input type="text" name="text" maxlength="100" placeholder="Coordinate with your squad (max 100 chars)…" autocomplete="off" ${st.sendingChat ? 'disabled' : ''}>
+                        <button type="submit" class="eh-btn-primary eh-btn-sm" ${st.sendingChat ? 'disabled' : ''}>Send</button>
+                    </form>
+                </div>
+            `;
+        } else {
+            const lockedMsg = !elig || elig.reasonCode === 'SQUAD_CHAT_DISABLED'
+                ? 'Leader Squad Chat is currently set to Tactical Callouts Only — zero text input needed, jump right in!'
+                : (elig.reasonCode === 'FACE_TO_FACE_REQUIRED'
+                    ? `Attend ${Math.max(1, Number(elig.remainingEvents) || 1)} more face-to-face FOG gathering${Number(elig.remainingEvents) === 1 ? '' : 's'} (${Number(elig.attendedCount) || 0}/${Number(elig.minEvents) || 1} checked in) to unlock Verified Lobby Chat!`
+                    : (elig.reasonCode === 'SQUAD_CHAT_ADULTS_ONLY'
+                        ? 'Verified Lobby Chat is currently set to 18+ verified members. Instant invites & in-game callouts work for everyone!'
+                        : 'Sign in & check in at FOG gatherings to unlock Verified Lobby Chat!'));
+            lobbyChatHtml = `
+                <div class="eh-lobby-chat-card eh-lobby-chat-card--locked" data-eh-lobby-chat-locked="1">
+                    <div class="eh-mirror-card__head">
+                        <h4>🛡️ Verified Lobby Chat</h4>
+                        <span class="eh-mirror-pill">Safe Shield</span>
+                    </div>
+                    <p class="eh-chapter-card__sub" style="margin:0;">${escapeHtml(lockedMsg)}</p>
+                </div>
+            `;
+        }
+
+        this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
+        this.sheetEl.hidden = false;
+        this.sheetEl.innerHTML = `
+            <div id="ehOnlineLobbyModal" class="eh-sheet eh-sheet--mirror eh-public-modal kpub-modal eh-online-lobby-modal" role="dialog" aria-modal="true" aria-label="Live Online Party and Co-Op Lobby">
+                <div class="eh-sheet__head">
+                    <div>
+                        <span class="eh-eyebrow">1-Tap Instant Invites · No App Switching</span>
+                        <h3>🎮 Live Lobby / Invite Friends</h3>
+                    </div>
+                    <div style="display:flex;gap:6px;align-items:center;">
+                        <button type="button" class="eh-sheet__close" data-eh-lobby-refresh="1" aria-label="Refresh Online Friends">🔄</button>
+                        <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
+                    </div>
+                </div>
+                <div class="eh-sheet__body" data-scrollable="1">
+                    ${st.errorMsg ? `<div class="eh-coop-error">${escapeHtml(st.errorMsg)}</div>` : ''}
+                    <div class="eh-mirror-card">
+                        <div class="eh-mirror-card__head">
+                            <h4>1. Choose Mode</h4>
+                            <span class="eh-mirror-pill">${escapeHtml(activeMode.icon)} ${escapeHtml(activeMode.label)}</span>
+                        </div>
+                        <div class="eh-lobby-modes-grid">${modesHtml}</div>
+                    </div>
+
+                    <div class="eh-mirror-card eh-mirror-card--highlight">
+                        <div class="eh-mirror-card__head">
+                            <h4>2. Tap Online Friends to Invite (1–5)</h4>
+                            <span class="eh-mirror-pill eh-mirror-pill--verified">🟢 ${players.length} Online</span>
+                        </div>
+                        <div class="eh-lobby-players-grid">
+                            ${st.loading ? '<p class="eh-chapter-card__sub">Finding online friends…</p>' : playersHtml}
+                        </div>
+                        <div class="eh-lobby-actions-row">
+                            <button type="button" class="eh-btn-primary" data-eh-lobby-send-invite="1" ${st.sendingInvite || selectedSet.size === 0 ? 'disabled' : ''}>
+                                ${st.sendingInvite ? 'Sending…' : `🚀 Send Instant Invite (${selectedSet.size})`}
+                            </button>
+                            ${st.roomCode ? `<span class="eh-lobby-code-chip">Code: <code>${escapeHtml(st.roomCode)}</code></span>` : ''}
+                        </div>
+                        ${sentHtml}
+                    </div>
+
+                    ${lobbyChatHtml}
+                </div>
+            </div>
+        `;
+        this.syncRoamJoystickVisibility();
+    },
+
+    async sendOnlineLobbyInvite() {
+        const st = this.onlineLobbyState;
+        if (!st || st.sendingInvite) return;
+        const targets = Array.isArray(st.selectedTargets) ? st.selectedTargets.slice(0, 5) : [];
+        if (targets.length === 0) {
+            this.showToast('Tap at least 1 online friend to invite.');
+            return;
+        }
+        st.sendingInvite = true;
+        st.errorMsg = '';
+        this.renderOnlineLobbyModal();
+        try {
+            const payload = {
+                mode: st.selectedMode || 'dawnbreak_coop',
+                targetActorKeys: targets
+            };
+            if (st.roomCode) payload.roomCode = st.roomCode;
+            if (st.selectedSubMode) payload.subMode = st.selectedSubMode;
+            const idempotencyKey = `fog-lobby-inv-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+            const res = await fetch('/api/koinonia/lobby/invite', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Idempotency-Key': idempotencyKey
+                },
+                credentials: 'same-origin',
+                cache: 'no-store',
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok && data.invite) {
+                st.roomCode = data.invite.roomCode || st.roomCode;
+                st.sentInvites = [data.invite, ...(st.sentInvites || []).filter((i) => i.inviteId !== data.invite.inviteId)].slice(0, 5);
+                st.selectedTargets = [];
+                this.audio.playArrivalChime();
+                this.showToast(`🎮 Invite sent to ${Number(data.deliveredCount) || targets.length} friend${Number(data.deliveredCount) === 1 ? '' : 's'}! Room ${data.invite.roomCode}`);
+            } else {
+                st.errorMsg = (data && data.error) || 'Could not send invite right now.';
+            }
+        } catch (_err) {
+            st.errorMsg = 'Network error sending live invite.';
+        } finally {
+            st.sendingInvite = false;
+            if (this.sheetEl && this.sheetEl.querySelector('#ehOnlineLobbyModal')) this.renderOnlineLobbyModal();
+        }
+    },
+
+    async sendOnlineLobbyChat(formEl) {
+        const st = this.onlineLobbyState;
+        if (!st || st.sendingChat || !formEl) return;
+        const input = formEl.querySelector('input[name="text"]');
+        const rawText = input ? String(input.value || '').trim() : '';
+        if (!rawText) return;
+        st.sendingChat = true;
+        st.chatErrorMsg = '';
+        this.renderOnlineLobbyModal();
+        try {
+            const idempotencyKey = `fog-lobby-chat-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+            const res = await fetch('/api/koinonia/lobby/chat', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Idempotency-Key': idempotencyKey
+                },
+                credentials: 'same-origin',
+                cache: 'no-store',
+                body: JSON.stringify({
+                    roomCode: st.roomCode || 'PARTY',
+                    text: rawText
+                })
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok && data.message) {
+                st.chatMessages = [...(st.chatMessages || []), data.message].slice(-30);
+                if (input) input.value = '';
+            } else {
+                st.chatErrorMsg = (data && data.error) || 'Unable to send message right now.';
+            }
+        } catch (_err) {
+            st.chatErrorMsg = 'Network error sending message.';
+        } finally {
+            st.sendingChat = false;
+            if (this.sheetEl && this.sheetEl.querySelector('#ehOnlineLobbyModal')) this.renderOnlineLobbyModal();
+        }
+    },
+
+    showPartyInviteBanner(invite) {
+        if (!invite || !invite.inviteId || typeof document === 'undefined' || !document.body) return;
+        const bSt = this.partyInviteBannerState || (this.partyInviteBannerState = { activeInvite: null, busy: false, dismissedIds: [] });
+        if (Array.isArray(bSt.dismissedIds) && bSt.dismissedIds.includes(invite.inviteId)) return;
+        bSt.activeInvite = invite;
+        bSt.busy = false;
+        let banner = document.getElementById('ehPartyInviteBanner');
+        if (!banner) {
+            banner = document.createElement('div');
+            banner.id = 'ehPartyInviteBanner';
+            banner.className = 'eh-party-invite-banner';
+            banner.setAttribute('role', 'alert');
+            banner.setAttribute('aria-live', 'assertive');
+            document.body.appendChild(banner);
+        }
+        banner.innerHTML = `
+            <div class="eh-party-invite-banner__copy">
+                <span class="eh-party-invite-banner__title">🎮 <strong>${escapeHtml(invite.hostIgn || 'A friend')}</strong> invited you to <strong>${escapeHtml(invite.modeLabel || 'Co-Op')}</strong>!</span>
+                <small>Room ${escapeHtml(invite.roomCode || 'LIVE')} · Tap Join to jump straight in</small>
+            </div>
+            <div class="eh-party-invite-banner__actions">
+                <button type="button" class="eh-party-invite-btn eh-party-invite-btn--accept" data-eh-party-invite-accept="${escapeHtml(invite.inviteId)}">✅ Join Now</button>
+                <button type="button" class="eh-party-invite-btn eh-party-invite-btn--decline" data-eh-party-invite-decline="${escapeHtml(invite.inviteId)}">✕ Decline</button>
+            </div>
+        `;
+        this.bindTorchLabsGlobalListeners();
+    },
+
+    dismissPartyInviteBanner(clearAll = false) {
+        if (typeof document !== 'undefined') {
+            const banner = document.getElementById('ehPartyInviteBanner');
+            if (banner && banner.parentNode) banner.parentNode.removeChild(banner);
+        }
+        if (this.partyInviteBannerState) {
+            if (this.partyInviteBannerState.activeInvite && this.partyInviteBannerState.activeInvite.inviteId && !clearAll) {
+                this.partyInviteBannerState.dismissedIds.push(this.partyInviteBannerState.activeInvite.inviteId);
+            }
+            this.partyInviteBannerState.activeInvite = null;
+            this.partyInviteBannerState.busy = false;
+        }
+    },
+
+    handlePartyInviteResponseEvent(evt) {
+        if (!evt) return;
+        const ign = evt.responderIgn || 'Your friend';
+        if (evt.action === 'accept') {
+            this.audio.playArrivalChime();
+            this.showToast(`✅ ${ign} accepted your ${evt.modeLabel || 'lobby'} invite (Room ${evt.roomCode || ''})!`);
+        } else {
+            this.showToast(`${ign} declined the ${evt.modeLabel || 'lobby'} invite.`);
+        }
+        if (this.onlineLobbyState && Array.isArray(this.onlineLobbyState.sentInvites)) {
+            const inv = this.onlineLobbyState.sentInvites.find((i) => i.inviteId === evt.inviteId);
+            if (inv && Array.isArray(inv.targets)) {
+                const t = inv.targets.find((x) => x.actorKey === evt.responderActorKey);
+                if (t) t.status = evt.status || evt.action;
+            }
+            if (this.sheetEl && this.sheetEl.querySelector('#ehOnlineLobbyModal')) this.renderOnlineLobbyModal();
+        }
+    },
+
+    async respondToPartyInvite(inviteId, action) {
+        if (!inviteId || (action !== 'accept' && action !== 'decline')) return;
+        const bSt = this.partyInviteBannerState || { busy: false, dismissedIds: [] };
+        if (bSt.busy) return;
+        bSt.busy = true;
+        try {
+            const idempotencyKey = `fog-lobby-resp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+            const res = await fetch(`/api/koinonia/lobby/invite/${encodeURIComponent(inviteId)}/respond`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Idempotency-Key': idempotencyKey
+                },
+                credentials: 'same-origin',
+                cache: 'no-store',
+                body: JSON.stringify({ action })
+            });
+            const data = await res.json().catch(() => null);
+            this.dismissPartyInviteBanner();
+            if (res.ok && data && data.ok) {
+                if (action === 'accept' && data.launch) {
+                    this.showToast(`🎮 Joining ${data.launch.hostIgn || 'host'} in ${data.launch.modeLabel || 'room'} (${data.launch.roomCode || ''})…`);
+                    await this.launchFromPartyInvite(data.launch);
+                } else {
+                    this.showToast('Invite declined.');
+                }
+            } else {
+                this.showToast((data && data.error) || 'That invite is no longer active.');
+            }
+        } catch (_err) {
+            this.dismissPartyInviteBanner();
+            this.showToast('Network error responding to invite.');
+        } finally {
+            bSt.busy = false;
+        }
+    },
+
+    async launchFromPartyInvite(launch) {
+        if (!launch || !launch.mode) return;
+        this.closeSheet(true);
+        const mode = String(launch.mode).toLowerCase();
+        const roomCode = String(launch.roomCode || '').trim().toUpperCase();
+        if (mode === 'builders_bay') {
+            await this.openPublicBuildersCoopModal(roomCode);
+            return;
+        }
+        if (mode === 'dawnbreak_coop' || mode === 'dawnbreak_clash') {
+            const dayMatch = String(launch.subMode || '').match(/(\d+)/);
+            const dayNum = dayMatch ? Math.max(1, Math.min(30, Number(dayMatch[1]))) : 1;
+            await this.launchDawnbreakDay(dayNum, { roomCode, mode: mode === 'dawnbreak_clash' ? 'clash_2v2' : 'coop' });
+            return;
+        }
+        if (mode === 'summit_race') {
+            this.openSummitTrials({ courseSlug: launch.subMode || 'sky-ridge-run', joinRoomCode: roomCode });
+            return;
+        }
+        const sportsMap = {
+            pickleball: 'pickleball',
+            beach_volley: 'volley-rally',
+            beach_tennis: 'beach-tennis',
+            hoops_showdown: 'hoops',
+            penalty_showdown: 'penalty-kick'
+        };
+        if (sportsMap[mode]) {
+            await this.openSportsFestGame(sportsMap[mode], { joinRoomCode: roomCode });
+        }
+    },
+
     closeSheet(force = false) {
         if (!this.sheetEl) return;
         if (!force && this.aliasGateActive && this.sheetEl.querySelector('#ehMemberAliasModal')) {
@@ -17109,6 +17952,7 @@ const EmberHavenEngine = {
         }
         if (this.isOpenFlag && this.mode === 'sanctuary') {
             this.renderHUD();
+            this.syncRoamJoystickVisibility();
         }
     },
 
@@ -17493,6 +18337,77 @@ const EmberHavenEngine = {
                 }
                 if (target.closest('[data-eh-open-settings]')) {
                     this.openSettingsModal();
+                    return;
+                }
+                if (target.closest('[data-eh-open-points-guide]')) {
+                    this.openPointsGuideModal();
+                    return;
+                }
+                if (target.closest('[data-eh-open-spark-shop]')) {
+                    this.audio.playSoftClick();
+                    this.avatarState.activeTab = 'shop';
+                    this.openAvatarModal();
+                    return;
+                }
+                if (target.closest('[data-eh-open-online-lobby]')) {
+                    void this.openOnlineLobbyModal();
+                    return;
+                }
+                if (target.closest('[data-eh-lobby-refresh]')) {
+                    void this.fetchOnlineLobbyData();
+                    return;
+                }
+                const lobbyModeBtn = target.closest('[data-eh-lobby-mode]');
+                if (lobbyModeBtn && this.onlineLobbyState) {
+                    this.audio.playSoftClick();
+                    this.onlineLobbyState.selectedMode = lobbyModeBtn.getAttribute('data-eh-lobby-mode') || 'dawnbreak_coop';
+                    this.renderOnlineLobbyModal();
+                    return;
+                }
+                const lobbyPlayerBtn = target.closest('[data-eh-lobby-toggle-player]');
+                if (lobbyPlayerBtn && this.onlineLobbyState) {
+                    this.audio.playSoftClick();
+                    const ak = lobbyPlayerBtn.getAttribute('data-eh-lobby-toggle-player') || '';
+                    if (ak) {
+                        const list = Array.isArray(this.onlineLobbyState.selectedTargets) ? this.onlineLobbyState.selectedTargets.slice() : [];
+                        const idx = list.indexOf(ak);
+                        if (idx >= 0) list.splice(idx, 1);
+                        else if (list.length < 5) list.push(ak);
+                        else this.showToast('You can invite up to 5 friends at once.');
+                        this.onlineLobbyState.selectedTargets = list;
+                        this.renderOnlineLobbyModal();
+                    }
+                    return;
+                }
+                if (target.closest('[data-eh-lobby-send-invite]')) {
+                    void this.sendOnlineLobbyInvite();
+                    return;
+                }
+                const chatFilterBtn = target.closest('[data-eh-chat-audit-filter]');
+                if (chatFilterBtn && this.chatAuditState) {
+                    this.audio.playSoftClick();
+                    this.chatAuditState.flaggedOnly = chatFilterBtn.getAttribute('data-eh-chat-audit-filter') === 'flagged';
+                    void this.fetchChatSafetyAuditLogs();
+                    return;
+                }
+                if (target.closest('[data-eh-chat-audit-refresh]')) {
+                    void this.fetchChatSafetyAuditLogs();
+                    return;
+                }
+                const chatRawToggle = target.closest('[data-eh-chat-audit-toggle-raw]');
+                if (chatRawToggle && this.chatAuditState) {
+                    const lid = Number(chatRawToggle.getAttribute('data-eh-chat-audit-toggle-raw'));
+                    if (Number.isInteger(lid) && lid > 0) {
+                        if (!this.chatAuditState.expandedIds) this.chatAuditState.expandedIds = {};
+                        this.chatAuditState.expandedIds[lid] = !this.chatAuditState.expandedIds[lid];
+                        this.renderCampaignModal();
+                    }
+                    return;
+                }
+                const chatReviewBtn = target.closest('[data-eh-chat-audit-review]');
+                if (chatReviewBtn) {
+                    const lid = Number(chatReviewBtn.getAttribute('data-eh-chat-audit-review'));
+                    if (Number.isInteger(lid) && lid > 0) void this.markChatAuditLogReviewed(lid);
                     return;
                 }
                 if (target.closest('[data-eh-open-avatar]')) {
@@ -18472,6 +19387,14 @@ const EmberHavenEngine = {
             } else if (form.matches('[data-eh-squad-chat-policy-form]')) {
                 e.preventDefault();
                 void this.submitSquadChatPolicyForm(form);
+            } else if (form.matches('[data-eh-lobby-chat-form]')) {
+                e.preventDefault();
+                void this.sendOnlineLobbyChat(form);
+            } else if (form.matches('[data-eh-chat-audit-search-form]')) {
+                e.preventDefault();
+                const qInput = form.querySelector('input[name="search"]');
+                if (this.chatAuditState) this.chatAuditState.search = qInput ? String(qInput.value || '').trim() : '';
+                void this.fetchChatSafetyAuditLogs();
             } else if (form.matches('[data-eh-category-form]')) {
                 e.preventDefault();
                 void this.submitNewCategoryForm(form);

@@ -4,7 +4,7 @@
  * FOG Portal v237 — Visual Overhaul Phase 1:
  * Icon-First Wardrobe & SVG Thumbnail Engine, Layered Body-Worn Real-Life Role &
  * Lifetime Regalia (Zero New Tables), Custom Avatar Bust Portrait Podiums & Hero Dashboard,
- * and fog-portal-v239 Parity
+ * and fog-portal-v240 Parity
  *
  * test/v237-icon-wardrobe-body-regalia-and-avatar-portrait-podiums.test.js
  */
@@ -861,7 +861,7 @@ test('v237 — 2. SVG Wardrobe Icon Engine, Custom Avatar Bust Portraits & All 1
 // =========================================================================
 // 3. ICON-FIRST STUDIO, SPOTLIGHT REGALIA, PORTRAIT PODIUMS & v237 PARITY
 // =========================================================================
-test('v237 — 3. Icon-First Studio Tiles, Regalia Tab, Spotlight Regalia Cards, Portrait Podiums & fog-portal-v239 Parity', () => {
+test('v237 — 3. Icon-First Studio Tiles, Regalia Tab, Spotlight Regalia Cards, Portrait Podiums & fog-portal-v240 Parity', () => {
     const { engine, THREE } = loadEmberHavenEngineForV237();
     let sheetHtml = '';
     let infoBarInner = '';
@@ -1004,7 +1004,7 @@ test('v237 — 3. Icon-First Studio Tiles, Regalia Tab, Spotlight Regalia Cards,
     assert.ok(heroHtml.includes('eh-hero-portrait-svg') && heroHtml.includes('<svg '), 'Hero Dashboard must embed live SVG bust portrait');
     assert.equal(/\b3D\b/i.test(heroHtml), false, 'Hero Dashboard must avoid unnecessary "3D" labels');
 
-    // 3E. Full v237 Parity, Precache Parity (/js/koinonia-avatar-icons.js?v=239), Exact 3 Obby Imports, Zero preserveDrawingBuffer & v189 CSS Guardrail
+    // 3E. Full v237 Parity, Precache Parity (/js/koinonia-avatar-icons.js?v=240), Exact 3 Obby Imports, Zero preserveDrawingBuffer & v189 CSS Guardrail
     const sw = fs.readFileSync(path.join(ROOT, 'public', 'sw.js'), 'utf8');
     const indexHtml = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
     const playHtml = fs.readFileSync(path.join(ROOT, 'public', 'play.html'), 'utf8');
@@ -1014,11 +1014,11 @@ test('v237 — 3. Icon-First Studio Tiles, Regalia Tab, Spotlight Regalia Cards,
     const ehCss = fs.readFileSync(path.join(ROOT, 'public', 'css', 'ember-haven-3d.css'), 'utf8');
     const obbySrc = fs.readFileSync(path.join(ROOT, 'public', 'js', 'koinonia-obby-core.js'), 'utf8');
 
-    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v239';"));
-    assert.ok(sw.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v239';"));
-    assert.ok(sw.includes("'/js/koinonia-avatar-icons.js?v=239'"), 'sw.js must precache /js/koinonia-avatar-icons.js?v=239');
-    assert.ok(indexHtml.includes('/js/koinonia-avatar-icons.js?v=239'), 'index.html must load /js/koinonia-avatar-icons.js?v=239');
-    assert.ok(playHtml.includes('/js/koinonia-avatar-icons.js?v=239'), 'play.html must load /js/koinonia-avatar-icons.js?v=239');
+    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v240';"));
+    assert.ok(sw.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v240';"));
+    assert.ok(sw.includes("'/js/koinonia-avatar-icons.js?v=240'"), 'sw.js must precache /js/koinonia-avatar-icons.js?v=240');
+    assert.ok(indexHtml.includes('/js/koinonia-avatar-icons.js?v=240'), 'index.html must load /js/koinonia-avatar-icons.js?v=240');
+    assert.ok(playHtml.includes('/js/koinonia-avatar-icons.js?v=240'), 'play.html must load /js/koinonia-avatar-icons.js?v=240');
 
     for (const [label, src] of [['sw.js', sw], ['index.html', indexHtml], ['play.html', playHtml], ['play-join.html', playJoinHtml], ['faq.js', faqJs]]) {
         assert.equal(src.includes('?v=236'), false, `${label} must have zero stale ?v=236 references`);
@@ -1036,9 +1036,9 @@ test('v237 — 3. Icon-First Studio Tiles, Regalia Tab, Spotlight Regalia Cards,
     assert.equal(obbyImports.length, 3, `Expected exact 3 top-level static ESM imports in koinonia-obby-core.js, found ${obbyImports.length}`);
 
     // FAQ v237 parity & Clean Copy Rule (zero unnecessary "3D" labels in new v237 guides)
-    assert.equal(FAQ_ASSET_VERSION, '239');
+    assert.equal(FAQ_ASSET_VERSION, '240');
     assert.equal(faqHtml, renderFaqPageHtml({ authenticated: false }), 'public/faq/index.html must match renderFaqPageHtml() byte-for-byte');
-    assert.ok(faqHtml.includes('Synced · v239 / Current Portal Features'));
+    assert.ok(faqHtml.includes('Synced · v240 / Current Portal Features'));
     for (const guideId of [
         'growth-koinonia-v237-icon-first-avatar-wardrobe',
         'growth-koinonia-v237-real-life-role-and-lifetime-regalia',

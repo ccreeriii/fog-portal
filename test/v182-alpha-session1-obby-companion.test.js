@@ -784,21 +784,21 @@ test('v182 Alpha Session 1 Obby — 4. Backend API Roundtrip, Validation, Medals
 });
 
 // =========================================================================
-// 5. SW fog-portal-v239, OFFLINE ALLOWLISTS, index.html & /faq/ v182 PARITY
+// 5. SW fog-portal-v240, OFFLINE ALLOWLISTS, index.html & /faq/ v182 PARITY
 // =========================================================================
-test('v182 Alpha Session 1 Obby — 5. SW fog-portal-v239 Precache, Offline Allowlists, index.html & FAQ v182 Parity', () => {
+test('v182 Alpha Session 1 Obby — 5. SW fog-portal-v240 Precache, Offline Allowlists, index.html & FAQ v182 Parity', () => {
     const swSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
-    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v239';"));
-    assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v239';"));
-    assert.ok(swSrc.includes('/js/koinonia-obby-core.js?v=239'));
-    assert.ok(swSrc.includes('/js/koinonia-alpha-session1.js?v=239'));
+    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v240';"));
+    assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v240';"));
+    assert.ok(swSrc.includes('/js/koinonia-obby-core.js?v=240'));
+    assert.ok(swSrc.includes('/js/koinonia-alpha-session1.js?v=240'));
     assert.ok(swSrc.includes('staleWhileRevalidateStatic'), 'SW must preserve staleWhileRevalidateStatic');
 
     const indexHtml = fs.readFileSync(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
     assert.ok(indexHtml.includes('fog_sw_reloaded_v199'));
-    assert.ok(indexHtml.includes('/js/koinonia-obby-core.js?v=239'));
-    assert.ok(indexHtml.includes('/js/koinonia-alpha-session1.js?v=239'));
-    assert.ok(indexHtml.includes('/css/ember-haven-3d.css?v=239'));
+    assert.ok(indexHtml.includes('/js/koinonia-obby-core.js?v=240'));
+    assert.ok(indexHtml.includes('/js/koinonia-alpha-session1.js?v=240'));
+    assert.ok(indexHtml.includes('/css/ember-haven-3d.css?v=240'));
 
     const cacheSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'js', 'fog-offline-cache.js'), 'utf8');
     assert.ok(cacheSrc.includes('alpha-obby'), 'fog-offline-cache.js must allowlist GET /api/koinonia/alpha-obby/');
@@ -806,13 +806,13 @@ test('v182 Alpha Session 1 Obby — 5. SW fog-portal-v239 Precache, Offline Allo
     assert.ok(outboxSrc.includes('koinonia-alpha-obby-checkpoint'), 'fog-offline-outbox.js must allowlist POST .../checkpoint');
     assert.ok(outboxSrc.includes('koinonia-alpha-obby-complete'), 'fog-offline-outbox.js must allowlist POST .../complete');
 
-    assert.equal(FAQ_ASSET_VERSION, '239');
+    assert.equal(FAQ_ASSET_VERSION, '240');
     const faqHtml = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'index.html'), 'utf8');
     assert.equal(faqHtml, renderFaqPageHtml({ authenticated: false, role: 'guest' }));
-    assert.ok(faqHtml.includes('Synced · v239 / Current Portal Features'));
+    assert.ok(faqHtml.includes('Synced · v240 / Current Portal Features'));
     assert.ok(faqHtml.includes('Welcome to the Conversation'));
     assert.ok(faqHtml.includes('Life to the Full'));
 
     const faqShim = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'faq.js'), 'utf8');
-    assert.ok(faqShim.includes('/js/fog-faq.js?v=239'));
+    assert.ok(faqShim.includes('/js/fog-faq.js?v=240'));
 });

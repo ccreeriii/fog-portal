@@ -302,6 +302,7 @@ const PORTAL_PERMISSION_NAMES = Object.freeze([
     'manage_koinonia_features',
     'moderate_koinonia_igns',
     'view_koinonia_online',
+    'view_koinonia_chat_logs',
     'add_entries',
     'edit_entries',
     'delete_entries'
