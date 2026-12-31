@@ -3,7 +3,7 @@
 /**
  * FOG Portal v217 — Cinematic 3D Build-Showcase Camera, Non-Blocking Assembly Finale,
  * Family Feud–Style "Community Pulse" Survey Game (SQLite Table #31, Live Ranking API,
- * History & Leaderboard Tab) & fog-portal-v240 Parity
+ * History & Leaderboard Tab) & fog-portal-v241 Parity
  * test/v217-build-showcase-and-family-feud-pulse.test.js
  */
 
@@ -684,12 +684,12 @@ test('v217 — Cinematic 3D Build-Showcase Camera, Non-Blocking Finale & Family 
         assert.equal(afterLandscape.includes('margin-left: auto'), false, 'v189 guard: never place margin-left: auto after landscape 540px media query');
 
         const sw = fs.readFileSync(path.join(ROOT, 'public/sw.js'), 'utf8');
-        assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v240';"));
-        assert.ok(sw.includes("'/js/koinonia-visual-pbr.js?v=240'"));
-        assert.ok(sw.includes("'/js/koinonia-dawnbreak-3d.js?v=240'"));
-        assert.ok(sw.includes("'/js/ember-haven-3d.js?v=240'"));
+        assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v241';"));
+        assert.ok(sw.includes("'/js/koinonia-visual-pbr.js?v=241'"));
+        assert.ok(sw.includes("'/js/koinonia-dawnbreak-3d.js?v=241'"));
+        assert.ok(sw.includes("'/js/ember-haven-3d.js?v=241'"));
         assert.ok(sw.includes('staleWhileRevalidateStatic'));
-        assert.equal(FAQ_ASSET_VERSION, '240');
+        assert.equal(FAQ_ASSET_VERSION, '241');
 
         const jsDir = path.join(ROOT, 'public', 'js');
         const esmFiles = [

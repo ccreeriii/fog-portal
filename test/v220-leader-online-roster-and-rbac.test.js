@@ -73,10 +73,10 @@ test('v220 — 2. Leader-Only Online Roster Route, On-Click Pill UI & Zero Lag G
     assert.equal(css.slice(landIdx).includes('margin-left: auto'), false, 'v189 CSS guardrail preserved');
 });
 
-test('v220 — 3. Service Worker fog-portal-v240, FAQ & ESM Precache Parity', () => {
+test('v220 — 3. Service Worker fog-portal-v241, FAQ & ESM Precache Parity', () => {
     const sw = fs.readFileSync('public/sw.js', 'utf8');
-    assert.match(sw, /const CACHE_NAME = 'fog-portal-v240';/);
-    assert.equal(FAQ_ASSET_VERSION, '240');
+    assert.match(sw, /const CACHE_NAME = 'fog-portal-v241';/);
+    assert.equal(FAQ_ASSET_VERSION, '241');
     assert.equal(sw.includes('?v=219'), false, 'Zero stale ?v=219 in sw.js');
     const eh3d = fs.readFileSync('public/js/ember-haven-3d.js', 'utf8');
     assert.equal(eh3d.includes('?v=219'), false, 'Zero stale ?v=219 in ember-haven-3d.js');

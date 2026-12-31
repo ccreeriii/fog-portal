@@ -410,8 +410,8 @@ test('v167 — Koinonia 3D Phase 2: Open-Map 3D Archipelago, Dynamic koinonia_pl
         accountTier: 'Committed Member'
     });
 
-    await t.test('1. koinonia_places Seeds All 8 Core Archipelago Landmarks Idempotently Under PRAGMA foreign_keys = ON', async () => {
-        assert.equal(DEFAULT_KOINONIA_PLACES.length, 9);
+    await t.test('1. koinonia_places Seeds All Core Archipelago Landmarks Idempotently Under PRAGMA foreign_keys = ON', async () => {
+        assert.equal(DEFAULT_KOINONIA_PLACES.length, 10);
         assert.equal(PLACE_DISTRICT_TYPES.has('alpha_day'), true);
         assert.equal(PLACE_PORTAL_TARGETS.has('alpha_day'), true);
 
@@ -423,7 +423,7 @@ test('v167 — Koinonia 3D Phase 2: Open-Map 3D Archipelago, Dynamic koinonia_pl
             sandbox.db,
             `SELECT slug, name, district_type, portal_target, is_active FROM koinonia_places ORDER BY sort_order ASC, id ASC`
         );
-        assert.equal(seededRows.length, 9, 'Idempotent initKoinoniaSchema must preserve exactly 9 pre-seeded core landmarks');
+        assert.equal(seededRows.length, 10, 'Idempotent initKoinoniaSchema must preserve exactly 10 pre-seeded core landmarks');
 
         const expectedSlugs = [
             'home_sanctuary',
@@ -434,7 +434,8 @@ test('v167 — Koinonia 3D Phase 2: Open-Map 3D Archipelago, Dynamic koinonia_pl
             'youth_hangout_cove',
             'ministry_harbor',
             'outreach_lighthouse',
-            'sports-fest-grounds'
+            'sports-fest-grounds',
+            'torchbearer-town'
         ];
         assert.deepEqual(seededRows.map((r) => r.slug), expectedSlugs);
     });
@@ -547,7 +548,7 @@ test('v167 — Koinonia 3D Phase 2: Open-Map 3D Archipelago, Dynamic koinonia_pl
         const placesRes = await sandbox.request('/api/koinonia/places', { cookie: member.cookie });
         assert.equal(placesRes.status, 200);
         assert.equal(placesRes.json.ok, true);
-        assert.equal(placesRes.json.places.length, 9);
+        assert.equal(placesRes.json.places.length, 10);
         assert.equal(placesRes.json.canManagePlaces, false);
         assert.ok(placesRes.json.pastoralDisclaimer.toLowerCase().includes('never a holiness score'));
         assertZeroPii(placesRes.json, member.piiTokens, 'GET /api/koinonia/places (Sophia)');
@@ -592,7 +593,7 @@ test('v167 — Koinonia 3D Phase 2: Open-Map 3D Archipelago, Dynamic koinonia_pl
         const mirrorRes = await sandbox.request('/api/koinonia/mirror', { cookie: member.cookie });
         assert.equal(mirrorRes.status, 200);
         assert.equal(Array.isArray(mirrorRes.json.places), true);
-        assert.equal(mirrorRes.json.places.length, 9);
+        assert.equal(mirrorRes.json.places.length, 10);
         assertZeroPii(mirrorRes.json, member.piiTokens, 'GET /api/koinonia/mirror with embedded places');
 
         // Newcomer sees warm non-guilt invitations with ZERO PII
@@ -673,7 +674,7 @@ test('v167 — Koinonia 3D Phase 2: Open-Map 3D Archipelago, Dynamic koinonia_pl
         // Immediately visible to members on GET /api/koinonia/places
         const memberAfterCreate = await sandbox.request('/api/koinonia/places', { cookie: member.cookie });
         assert.equal(memberAfterCreate.status, 200);
-        assert.equal(memberAfterCreate.json.places.length, 10);
+        assert.equal(memberAfterCreate.json.places.length, 11);
         assert.ok(memberAfterCreate.json.places.some((p) => p.slug === 'sports_fest_arena'));
 
         // Leader repositions & hides the custom landmark via PUT /api/koinonia/places/:id
@@ -689,13 +690,13 @@ test('v167 — Koinonia 3D Phase 2: Open-Map 3D Archipelago, Dynamic koinonia_pl
 
         // Hidden from ordinary member list, visible to leader when ?include_inactive=1
         const memberAfterHide = await sandbox.request('/api/koinonia/places', { cookie: member.cookie });
-        assert.equal(memberAfterHide.json.places.length, 9);
+        assert.equal(memberAfterHide.json.places.length, 10);
         assert.equal(memberAfterHide.json.places.some((p) => p.slug === 'sports_fest_arena'), false);
 
         const leaderAllRes = await sandbox.request('/api/koinonia/places?include_inactive=1', { cookie: leader.cookie });
         assert.equal(leaderAllRes.status, 200);
         assert.equal(leaderAllRes.json.canManagePlaces, true);
-        assert.equal(leaderAllRes.json.places.length, 10);
+        assert.equal(leaderAllRes.json.places.length, 11);
 
         // Re-enable cleanly
         const showRes = await sandbox.request(`/api/koinonia/places/${createdId}`, {
@@ -707,7 +708,7 @@ test('v167 — Koinonia 3D Phase 2: Open-Map 3D Archipelago, Dynamic koinonia_pl
         assert.equal(showRes.json.place.isActive, true);
     });
 
-    await t.test('4. Static Assets (/js/koinonia-world-map.js HTTP 200), fog-portal-v240 Precache Parity, Offline Allowlist & 60 FPS WebGL / Security Hygiene', async () => {
+    await t.test('4. Static Assets (/js/koinonia-world-map.js HTTP 200), fog-portal-v241 Precache Parity, Offline Allowlist & 60 FPS WebGL / Security Hygiene', async () => {
         // Legacy backward compatibility preserved
         const legacyState = await sandbox.request('/api/ember-haven/state', { cookie: member.cookie });
         assert.equal(legacyState.status, 200);
@@ -739,20 +740,20 @@ test('v167 — Koinonia 3D Phase 2: Open-Map 3D Archipelago, Dynamic koinonia_pl
             fsp.readFile(path.join(repositoryRoot, 'public', 'css', 'ember-haven-3d.css'), 'utf8')
         ]);
 
-        // fog-portal-v240 cache-busting & 100% index.html -> sw.js precache parity
-        assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v240';"));
-        assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v240';"));
-        assert.ok(swSource.includes("'/js/koinonia-world-map.js?v=240'"));
-        assert.ok(swSource.includes("'/js/ember-haven-chapters.js?v=240'"));
-        assert.ok(swSource.includes("'/js/ember-haven-3d.js?v=240'"));
-        assert.ok(swSource.includes("'/css/ember-haven-3d.css?v=240'"));
-        assert.ok(swSource.includes("'/js/fog-offline-cache.js?v=240'"));
+        // fog-portal-v241 cache-busting & 100% index.html -> sw.js precache parity
+        assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v241';"));
+        assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v241';"));
+        assert.ok(swSource.includes("'/js/koinonia-world-map.js?v=241'"));
+        assert.ok(swSource.includes("'/js/ember-haven-chapters.js?v=241'"));
+        assert.ok(swSource.includes("'/js/ember-haven-3d.js?v=241'"));
+        assert.ok(swSource.includes("'/css/ember-haven-3d.css?v=241'"));
+        assert.ok(swSource.includes("'/js/fog-offline-cache.js?v=241'"));
         assert.ok(indexHtml.includes('fog_sw_reloaded_v199'));
-        assert.ok(indexHtml.includes('/css/ember-haven-3d.css?v=240'));
-        assert.ok(indexHtml.includes('/js/fog-offline-cache.js?v=240'));
-        assert.ok(indexHtml.includes('<script type="module" src="/js/ember-haven-3d.js?v=240"></script>'));
-        assert.ok(engineJs.includes("from './ember-haven-chapters.js?v=240'"));
-        assert.ok(engineJs.includes("from './koinonia-world-map.js?v=240'"));
+        assert.ok(indexHtml.includes('/css/ember-haven-3d.css?v=241'));
+        assert.ok(indexHtml.includes('/js/fog-offline-cache.js?v=241'));
+        assert.ok(indexHtml.includes('<script type="module" src="/js/ember-haven-3d.js?v=241"></script>'));
+        assert.ok(engineJs.includes("from './ember-haven-chapters.js?v=241'"));
+        assert.ok(engineJs.includes("from './koinonia-world-map.js?v=241'"));
 
         const indexAssets = extractIndexLocalAssets(indexHtml);
         const missingFromSw = indexAssets.filter((url) => !swSource.includes(`'${url}'`));

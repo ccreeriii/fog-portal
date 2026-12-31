@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=240';
+} from './ember-haven-chapters.js?v=241';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -63,38 +63,38 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=240';
+} from './koinonia-world-map.js?v=241';
 import {
     loadTorchLabsLandmark
-} from './koinonia-glb-loader.js?v=240';
+} from './koinonia-glb-loader.js?v=241';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=240';
+} from './koinonia-postcard.js?v=241';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=240';
+} from './koinonia-sports.js?v=241';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=240';
+} from './koinonia-story-rescue.js?v=241';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=240';
+} from './koinonia-obby-core.js?v=241';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=240';
+} from './koinonia-alpha-session1.js?v=241';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=240';
+} from './koinonia-alpha-session2.js?v=241';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=240';
+} from './koinonia-scenic-horizon.js?v=241';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=240';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=240';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=240';
-import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=240';
+} from './koinonia-alpha-hub.js?v=241';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=241';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=241';
+import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=241';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -1507,17 +1507,29 @@ const EmberHavenEngine = {
         data: null
     },
 
-    // Expanded Open-Map 3D Archipelago Places Registry State (v167)
+    // Expanded Open-Map Archipelago Places Registry State (v167 + v241 Event Place Hubs)
     placesState: {
         loaded: false,
         loading: false,
         savingPlace: false,
+        savingVideoSlug: null,
         togglingPlaceId: null,
+        editingVideoSlug: null,
         errorMsg: '',
         canManagePlaces: false,
         activePlaceSlug: null,
         places: DEFAULT_ARCHIPELAGO_PLACES.map((p) => ({ ...p })),
         leaderPlaces: []
+    },
+
+    // v241 — Real-Life FOG Event Place Hub Showcase & Photo Lightbox State
+    placeHubState: {
+        slug: null,
+        loading: false,
+        error: '',
+        data: null,
+        preRegBusyId: null,
+        lightboxIndex: -1
     },
 
     // v171 — Sports Fest Grounds & Free-Throw Hoops State
@@ -8713,15 +8725,51 @@ const EmberHavenEngine = {
                 const placesRowsHtml = managedPlaces.map((pl) => {
                     const isAct = pl.isActive !== false && pl.is_active !== 0;
                     const busy = Number(this.placesState.togglingPlaceId) === Number(pl.id);
+                    const pSlug = String(pl.slug || '');
+                    const isEditingHub = this.placesState.editingVideoSlug === pSlug;
+                    const savingVideo = this.placesState.savingVideoSlug === pSlug;
+                    const curVideoUrl = String(pl.explainerVideoUrl || pl.explainer_video_url || '');
+                    const curKeywords = String(pl.eventKeywords || pl.event_keywords || '');
+                    const hasVideoTag = curVideoUrl
+                        ? '<span class="eh-mirror-pill eh-mirror-pill--verified">🎬 Video Set</span>'
+                        : '<span class="eh-mirror-pill">🎬 Placeholder</span>';
+                    const editorHtml = isEditingHub
+                        ? `
+                            <form class="eh-place-hub-editor" data-eh-place-hub-form="${escapeHtml(pSlug)}">
+                                <label class="eh-leader-field">
+                                    <span>Explainer Video URL (YouTube, Vimeo, or /uploads/*.mp4 — leave blank for placeholder)</span>
+                                    <input type="text" name="explainer_video_url" maxlength="500" value="${escapeHtml(curVideoUrl)}" placeholder="https://youtu.be/... or /uploads/intro.mp4">
+                                </label>
+                                <label class="eh-leader-field">
+                                    <span>Portal Event Matching Keywords (comma-separated)</span>
+                                    <input type="text" name="event_keywords" maxlength="260" value="${escapeHtml(curKeywords)}" placeholder="torchbearer,youth rally,worship night">
+                                </label>
+                                <div class="eh-place-hub-editor__actions">
+                                    <button type="submit" class="eh-btn-primary eh-btn-sm" ${savingVideo ? 'disabled' : ''}>
+                                        ${savingVideo ? 'Saving…' : '💾 Save Event Hub'}
+                                    </button>
+                                    <button type="button" class="eh-btn-secondary eh-btn-sm" data-eh-edit-place-hub="">Cancel</button>
+                                </div>
+                            </form>
+                        `
+                        : '';
                     return `
-                        <div class="eh-place-admin-row">
-                            <div class="eh-place-admin-row__info">
-                                <strong>${escapeHtml(pl.icon || '🏝️')} ${escapeHtml(pl.name)}</strong>
-                                <span>${escapeHtml(pl.districtType || pl.district_type || 'custom')} · (${Number(pl.mapX ?? pl.map_x ?? 0)}, ${Number(pl.mapZ ?? pl.map_z ?? 0)}) · → ${escapeHtml(pl.portalTarget || pl.portal_target || 'events')}</span>
+                        <div class="eh-place-admin-item">
+                            <div class="eh-place-admin-row">
+                                <div class="eh-place-admin-row__info">
+                                    <strong>${escapeHtml(pl.icon || '🏝️')} ${escapeHtml(pl.name)} ${hasVideoTag}</strong>
+                                    <span>${escapeHtml(pSlug)} · (${Number(pl.mapX ?? pl.map_x ?? 0)}, ${Number(pl.mapZ ?? pl.map_z ?? 0)}) · → ${escapeHtml(pl.portalTarget || pl.portal_target || 'events')}</span>
+                                </div>
+                                <div class="eh-place-admin-row__actions">
+                                    <button type="button" class="eh-btn-secondary eh-place-admin-toggle" data-eh-edit-place-hub="${escapeHtml(isEditingHub ? '' : pSlug)}">
+                                        ${isEditingHub ? 'Close' : '🎬 Video &amp; Hub'}
+                                    </button>
+                                    <button type="button" class="eh-btn-secondary eh-place-admin-toggle" data-eh-toggle-place-active="${Number(pl.id)}" data-eh-place-next-active="${isAct ? '0' : '1'}" ${busy ? 'disabled' : ''}>
+                                        ${isAct ? '✓ Visible' : 'Hidden'}
+                                    </button>
+                                </div>
                             </div>
-                            <button type="button" class="eh-btn-secondary eh-place-admin-toggle" data-eh-toggle-place-active="${Number(pl.id)}" data-eh-place-next-active="${isAct ? '0' : '1'}" ${busy ? 'disabled' : ''}>
-                                ${isAct ? '✓ Visible' : 'Hidden'}
-                            </button>
+                            ${editorHtml}
                         </div>
                     `;
                 }).join('');
@@ -8732,7 +8780,7 @@ const EmberHavenEngine = {
                     <form id="ehPlaceCreateForm" class="eh-leader-form" data-eh-place-form="1">
                         <div class="eh-leader-form__grid">
                             <label class="eh-leader-field">
-                                <span>New 3D Landmark Name</span>
+                                <span>New Island Landmark Name</span>
                                 <input type="text" name="name" maxlength="80" placeholder="e.g. Sports Fest Arena" required>
                             </label>
                             <label class="eh-leader-field">
@@ -12099,6 +12147,9 @@ const EmberHavenEngine = {
         } else if (slug === 'torchbearers-live-stage') {
             void this.openLiveStageModal();
             return;
+        } else if (slug === 'torchbearer-town') {
+            this.renderPlaceModal(place, { allowInPublicMode: true });
+            return;
         }
 
         this.sheetEl.innerHTML = `
@@ -12126,7 +12177,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=240');
+                const mod = await import('./koinonia-sports-fest.js?v=241');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -12375,7 +12426,7 @@ const EmberHavenEngine = {
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=240');
+                const mod = await import('./koinonia-builders-bay.js?v=241');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -12961,7 +13012,7 @@ const EmberHavenEngine = {
             : null;
         if (!dbApi) {
             try {
-                const mod = await import('./koinonia-dawnbreak-3d.js?v=240');
+                const mod = await import('./koinonia-dawnbreak-3d.js?v=241');
                 dbApi = (mod && (mod.default || mod.KoinoniaDawnbreak3D))
                     || (typeof window !== 'undefined' ? window.KoinoniaDawnbreak3D : null);
             } catch (_err) {
@@ -13007,7 +13058,7 @@ const EmberHavenEngine = {
             : null;
         if (!campApi) {
             try {
-                const mod = await import('./koinonia-campaigns.js?v=240');
+                const mod = await import('./koinonia-campaigns.js?v=241');
                 campApi = (mod && (mod.default || mod.KoinoniaCampaigns))
                     || (typeof window !== 'undefined' ? window.KoinoniaCampaigns : null);
             } catch (_err) {
@@ -13050,9 +13101,391 @@ const EmberHavenEngine = {
         });
     },
 
-    renderPlaceModal(place, { skipAutoFetch = false } = {}) {
+    isEventHubPlace(place) {
+        if (!place) return false;
+        const slug = String(place.slug || '').trim().toLowerCase();
+        if (!slug || slug === 'home_sanctuary' || slug === 'campfire-commons') return false;
+        const hubSlugs = new Set([
+            'torchbearer-town',
+            'saturday_gig_plaza',
+            'saturday-gig',
+            'fire_circle_ridge',
+            'fire-circle',
+            'youth_hangout_cove',
+            'youth-hangout',
+            'ministry_harbor',
+            'ministry-harbor',
+            'outreach_lighthouse',
+            'outreach-lighthouse',
+            'sports-fest-grounds',
+            'alpha_youth_pier',
+            'alpha-pier',
+            'alpha_youth_day',
+            'alpha-amphitheater',
+            'torchbearers-live-stage'
+        ]);
+        if (hubSlugs.has(slug)) return true;
+        const pTarget = String(place.portalTarget || place.portal_target || '').toLowerCase();
+        return pTarget === 'events' || Boolean(place.explainerVideoUrl || place.explainer_video_url || place.eventKeywords || place.event_keywords);
+    },
+
+    async fetchPlaceShowcase(slug, { rerenderIfOpen = true } = {}) {
+        const cleanSlug = String(slug || '').trim();
+        if (!cleanSlug) return null;
+        this.placeHubState.slug = cleanSlug;
+        this.placeHubState.loading = true;
+        this.placeHubState.error = '';
+        this.placeHubState.lightboxIndex = -1;
+        const isPublicGuest = this.isPublicWorldMode();
+        const endpoint = isPublicGuest
+            ? `/api/koinonia/public/places/${encodeURIComponent(cleanSlug)}/showcase`
+            : `/api/koinonia/places/${encodeURIComponent(cleanSlug)}/showcase`;
+        try {
+            const res = await fetch(endpoint, {
+                credentials: 'same-origin',
+                cache: 'no-store'
+            });
+            const data = await res.json().catch(() => null);
+            if (this.placeHubState.slug !== cleanSlug) return data;
+            if (res.ok && data && data.ok) {
+                this.placeHubState.data = data;
+                this.placeHubState.error = '';
+            } else {
+                this.placeHubState.data = null;
+                this.placeHubState.error = (data && data.error) || 'Could not load event hub details right now.';
+            }
+        } catch (_err) {
+            if (this.placeHubState.slug === cleanSlug) {
+                this.placeHubState.error = 'Connect to the internet to load live upcoming events & gallery highlights.';
+            }
+        } finally {
+            if (this.placeHubState.slug === cleanSlug) {
+                this.placeHubState.loading = false;
+                if (rerenderIfOpen && this.sheetEl && !this.sheetEl.hidden) {
+                    const modal = this.sheetEl.querySelector('#ehPlaceModal');
+                    if (modal && modal.getAttribute('data-eh-place-slug') === cleanSlug) {
+                        const activePlaces = this.getActiveDistrictPlaces();
+                        const current = activePlaces.find((p) => String(p.slug || '') === cleanSlug)
+                            || DEFAULT_ARCHIPELAGO_PLACES.find((p) => String(p.slug || '') === cleanSlug);
+                        if (current) {
+                            this.renderPlaceModal(current, { skipAutoFetch: true, allowInPublicMode: isPublicGuest });
+                        }
+                    }
+                }
+            }
+        }
+        return this.placeHubState.data;
+    },
+
+    async preRegisterPlaceHubEvent(placeSlug, eventId) {
+        const id = Number(eventId);
+        if (!Number.isInteger(id) || id <= 0 || this.placeHubState.preRegBusyId !== null) return;
+        this.placeHubState.preRegBusyId = id;
+        const activePlaces = this.getActiveDistrictPlaces();
+        const currentPlace = activePlaces.find((p) => String(p.slug || '') === String(placeSlug || ''))
+            || DEFAULT_ARCHIPELAGO_PLACES.find((p) => String(p.slug || '') === String(placeSlug || ''));
+        if (currentPlace && this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehPlaceModal')) {
+            this.renderPlaceModal(currentPlace, { skipAutoFetch: true });
+        }
+        try {
+            const res = await fetch(`/api/koinonia/places/${encodeURIComponent(String(placeSlug || 'events'))}/events/${id}/preregister`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify({})
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok) {
+                if (this.placeHubState.data && Array.isArray(this.placeHubState.data.upcomingEvents)) {
+                    const ev = this.placeHubState.data.upcomingEvents.find((item) => Number(item.id) === id);
+                    if (ev) {
+                        ev.preRegistered = true;
+                        if (Number.isFinite(Number(data.preRegCount))) {
+                            ev.preRegCount = Number(data.preRegCount);
+                        }
+                    }
+                }
+                this.showToast(data.alreadyRegistered
+                    ? '✓ You are already pre-registered for this gathering!'
+                    : '🎉 Pre-registered! We are so excited to welcome you in person!');
+                void this.fetchPlacesData({ includeInactive: false });
+            } else {
+                this.showToast((data && data.error) || 'Could not complete pre-registration right now.');
+            }
+        } catch (_err) {
+            this.showToast('Pre-registering requires an internet connection.');
+        } finally {
+            this.placeHubState.preRegBusyId = null;
+            if (currentPlace && this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehPlaceModal')) {
+                this.renderPlaceModal(currentPlace, { skipAutoFetch: true });
+            }
+        }
+    },
+
+    renderEventPlaceHubSectionsHtml(place) {
+        const slug = String(place && place.slug || '');
+        const hub = (this.placeHubState && this.placeHubState.slug === slug) ? this.placeHubState : null;
+        const data = hub && hub.data ? hub.data : null;
+        const isLoading = Boolean(hub && hub.loading && !data);
+        const isPublicGuest = this.isPublicWorldMode();
+        const canEditVideo = Boolean(
+            (data && data.canEditVideo)
+            || (!isPublicGuest && this.placesState && this.placesState.canManagePlaces)
+        );
+
+        const exp = (data && data.explainer) || {
+            headline: `Welcome to ${place.name || 'FOG Gathering'}!`,
+            summary: place.description || 'Come hang out with friends, experience joyful community, and explore at your own pace.',
+            whoItsFor: 'Newcomers, first-timers, friends, and community members — everyone is warmly welcomed!',
+            whatToExpect: [],
+            firstTimerTip: place.unlockHint || 'Pre-register ahead of time so our welcoming team can greet you at the door!'
+        };
+
+        const expectListHtml = Array.isArray(exp.whatToExpect) && exp.whatToExpect.length > 0
+            ? `<ul class="eh-hub-expect-list">${exp.whatToExpect.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ul>`
+            : '';
+
+        const explainerHtml = `
+            <div class="eh-mirror-card eh-mirror-card--highlight eh-hub-explainer-card" data-eh-hub-explainer="1">
+                <div class="eh-mirror-card__head">
+                    <h4>✨ About This Gathering</h4>
+                    <span class="eh-mirror-pill eh-mirror-pill--verified">First-Timers Welcome</span>
+                </div>
+                <strong class="eh-hub-headline">${escapeHtml(exp.headline || place.name || '')}</strong>
+                <p class="eh-place-desc">${escapeHtml(exp.summary || place.description || '')}</p>
+                ${exp.whoItsFor ? `<div class="eh-hub-who"><strong>Who it’s for:</strong> ${escapeHtml(exp.whoItsFor)}</div>` : ''}
+                ${expectListHtml}
+                ${exp.firstTimerTip ? `<div class="eh-hub-tip">💛 <strong>First-Timer Tip:</strong> ${escapeHtml(exp.firstTimerTip)}</div>` : ''}
+            </div>
+        `;
+
+        // 2. Explainer Video (Embed Player OR Sunlit Coming-Soon Placeholder)
+        const vid = (data && data.video) || {
+            hasVideo: false,
+            embedUrl: null,
+            embedType: 'none',
+            placeholderTitle: 'Explainer Video Coming Soon',
+            placeholderSubtitle: 'A real-life walkthrough video for this gathering will be added here soon!'
+        };
+        let videoBodyHtml = '';
+        if (isLoading) {
+            videoBodyHtml = '<div class="eh-hub-video-placeholder"><div class="eh-hub-video-placeholder__badge">🎬 Loading Explainer Video…</div></div>';
+        } else if (vid.hasVideo && vid.embedUrl) {
+            if (vid.embedType === 'video') {
+                videoBodyHtml = `
+                    <div class="eh-hub-video-frame" data-eh-hub-video-player="video">
+                        <video controls playsinline preload="metadata" src="${escapeHtml(vid.embedUrl)}"></video>
+                    </div>
+                `;
+            } else {
+                videoBodyHtml = `
+                    <div class="eh-hub-video-frame" data-eh-hub-video-player="iframe">
+                        <iframe src="${escapeHtml(vid.embedUrl)}" title="${escapeHtml(place.name || 'Gathering')} Explainer Video" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+                    </div>
+                `;
+            }
+        } else {
+            videoBodyHtml = `
+                <div class="eh-hub-video-placeholder" data-eh-hub-video-placeholder="1">
+                    <div class="eh-hub-video-placeholder__play" aria-hidden="true">▶</div>
+                    <div class="eh-hub-video-placeholder__badge">🎬 ${escapeHtml(vid.placeholderTitle || 'Explainer Video Coming Soon')}</div>
+                    <p>${escapeHtml(vid.placeholderSubtitle || 'A real-life walkthrough video for this gathering will be added here soon!')}</p>
+                </div>
+            `;
+        }
+        const editVideoBtnHtml = canEditVideo
+            ? `<button type="button" class="eh-btn-secondary eh-btn-sm" data-eh-hub-open-video-editor="${escapeHtml(slug)}">✏️ Edit Video Link</button>`
+            : '';
+
+        const videoCardHtml = `
+            <div class="eh-mirror-card eh-hub-video-card">
+                <div class="eh-mirror-card__head">
+                    <h4>🎬 Explainer Video</h4>
+                    ${editVideoBtnHtml || (vid.hasVideo ? '<span class="eh-mirror-pill eh-mirror-pill--verified">Ready to Watch</span>' : '<span class="eh-mirror-pill eh-mirror-pill--gold">Coming Soon</span>')}
+                </div>
+                ${videoBodyHtml}
+            </div>
+        `;
+
+        // 3. Upcoming Real-Life Gatherings with 1-Tap Pre-Register
+        const upcomingList = (data && Array.isArray(data.upcomingEvents)) ? data.upcomingEvents : [];
+        let upcomingBodyHtml = '';
+        if (isLoading) {
+            upcomingBodyHtml = '<p class="eh-mirror-muted">Checking upcoming real-life gatherings…</p>';
+        } else if (upcomingList.length > 0) {
+            upcomingBodyHtml = `<div class="eh-hub-events-list">${upcomingList.map((ev) => {
+                const evId = Number(ev.id);
+                const busy = Number(this.placeHubState.preRegBusyId) === evId;
+                const posterHtml = ev.posterUrl
+                    ? `<img class="eh-hub-ev__poster" src="${escapeHtml(ev.posterUrl)}" alt="${escapeHtml(ev.title || 'Event poster')}" loading="lazy">`
+                    : '<div class="eh-hub-ev__poster eh-hub-ev__poster--fallback" aria-hidden="true">📅</div>';
+                let actionHtml = '';
+                if (isPublicGuest) {
+                    const joinHref = `/play/join?return=/play&event=${encodeURIComponent(String(evId))}`;
+                    actionHtml = `<a href="${escapeHtml(joinHref)}" class="eh-btn-primary eh-btn-sm" style="text-decoration:none;">🎟️ Pre-Register &amp; Join</a>`;
+                } else if (ev.preRegistered) {
+                    actionHtml = '<span class="eh-mirror-pill eh-mirror-pill--verified">✓ Pre-Registered!</span>';
+                } else {
+                    actionHtml = `<button type="button" class="eh-btn-primary eh-btn-sm" data-eh-hub-prereg="${evId}" data-eh-hub-prereg-slug="${escapeHtml(slug)}" ${busy ? 'disabled' : ''}>${busy ? 'Saving…' : '🎟️ 1-Tap Pre-Register'}</button>`;
+                }
+                return `
+                    <div class="eh-hub-ev-card" data-eh-hub-event-id="${evId}">
+                        ${posterHtml}
+                        <div class="eh-hub-ev__body">
+                            <strong>${escapeHtml(ev.title || 'FOG Gathering')}</strong>
+                            <div class="eh-hub-ev__meta">
+                                <span>📅 ${escapeHtml(ev.eventDate || '')}${ev.eventTime12h ? ` · 🕒 ${escapeHtml(ev.eventTime12h)}` : ''}</span>
+                                <span>📍 ${escapeHtml(ev.venue || ev.siteName || 'FOG Center')}</span>
+                            </div>
+                            <div class="eh-hub-ev__actions">
+                                ${actionHtml}
+                                ${Number(ev.preRegCount) > 0 ? `<span class="eh-hub-ev__count">🔥 ${Number(ev.preRegCount)} pre-registered</span>` : ''}
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('')}</div>`;
+        } else {
+            upcomingBodyHtml = `
+                <div class="eh-hub-empty-events">
+                    <p class="eh-mirror-muted">No upcoming dates are posted for this gathering just yet — check our full calendar for everything happening next!</p>
+                    ${isPublicGuest
+                        ? '<a href="/play/join?return=/play" class="eh-btn-secondary eh-btn-sm" style="text-decoration:none;">📅 Learn How to Join &amp; See Events →</a>'
+                        : '<button type="button" class="eh-btn-secondary eh-btn-sm" data-eh-portal-jump="events">📅 Check Full Events Calendar →</button>'}
+                </div>
+            `;
+        }
+
+        const upcomingCardHtml = `
+            <div class="eh-mirror-card eh-hub-upcoming-card">
+                <div class="eh-mirror-card__head">
+                    <h4>📅 Upcoming Real-Life Gatherings</h4>
+                    <span class="eh-mirror-pill ${upcomingList.length > 0 ? 'eh-mirror-pill--accent' : ''}">${upcomingList.length > 0 ? `${upcomingList.length} Upcoming` : 'Calendar Open'}</span>
+                </div>
+                ${upcomingBodyHtml}
+            </div>
+        `;
+
+        // 4. Recent Event Highlights Gallery (Strictly Latest -> Oldest) + Zoomable Lightbox
+        const photos = (data && Array.isArray(data.galleryPhotos)) ? data.galleryPhotos : [];
+        let galleryBodyHtml = '';
+        if (isLoading) {
+            galleryBodyHtml = '<p class="eh-mirror-muted">Loading recent event highlights…</p>';
+        } else if (photos.length > 0) {
+            galleryBodyHtml = `
+                <div class="eh-hub-gallery-grid" data-eh-hub-gallery="1">
+                    ${photos.map((photo, idx) => `
+                        <button type="button" class="eh-hub-photo-tile" data-eh-hub-lightbox-open="${idx}" aria-label="View ${escapeHtml(photo.eventTitle || 'event photo')} (${escapeHtml(photo.eventDate || '')})">
+                            <img src="${escapeHtml(photo.url || '')}" alt="${escapeHtml(photo.caption || photo.eventTitle || 'Event highlight')}" loading="lazy">
+                            <span class="eh-hub-photo-tile__meta">
+                                <strong>${escapeHtml(photo.eventTitle || 'FOG Gathering')}</strong>
+                                <small>${escapeHtml(photo.eventDate || '')}</small>
+                            </span>
+                        </button>
+                    `).join('')}
+                </div>
+            `;
+        } else {
+            galleryBodyHtml = '<p class="eh-mirror-muted">Official event highlight photos from recent gatherings will appear here soon — come make new memories with us in person!</p>';
+        }
+
+        const galleryCardHtml = `
+            <div class="eh-mirror-card eh-hub-gallery-card">
+                <div class="eh-mirror-card__head">
+                    <h4>🖼️ Recent Event Gallery (Latest → Oldest)</h4>
+                    <span class="eh-mirror-pill">${photos.length} Photo${photos.length === 1 ? '' : 's'}</span>
+                </div>
+                ${galleryBodyHtml}
+            </div>
+        `;
+
+        const lbIdx = Number(this.placeHubState && this.placeHubState.lightboxIndex);
+        let lightboxHtml = '';
+        if (Number.isInteger(lbIdx) && lbIdx >= 0 && lbIdx < photos.length) {
+            const curPhoto = photos[lbIdx];
+            lightboxHtml = `
+                <div class="eh-hub-lightbox" data-eh-hub-lightbox="1" role="dialog" aria-modal="true" aria-label="Event Photo Viewer">
+                    <div class="eh-hub-lightbox__card">
+                        <div class="eh-hub-lightbox__head">
+                            <div>
+                                <strong>${escapeHtml(curPhoto.eventTitle || 'FOG Gathering')}</strong>
+                                <span>${escapeHtml(curPhoto.eventDate || '')} · Photo ${lbIdx + 1} of ${photos.length}</span>
+                            </div>
+                            <button type="button" class="eh-sheet__close" data-eh-hub-lightbox-close="1" aria-label="Close photo">✕</button>
+                        </div>
+                        <div class="eh-hub-lightbox__media">
+                            <img src="${escapeHtml(curPhoto.url || '')}" alt="${escapeHtml(curPhoto.caption || curPhoto.eventTitle || 'Event highlight')}">
+                        </div>
+                        ${curPhoto.caption ? `<p class="eh-hub-lightbox__caption">${escapeHtml(curPhoto.caption)}</p>` : ''}
+                        <div class="eh-hub-lightbox__nav">
+                            <button type="button" class="eh-btn-secondary eh-btn-sm" data-eh-hub-lightbox-step="-1" ${photos.length <= 1 ? 'disabled' : ''}>← Previous</button>
+                            <button type="button" class="eh-btn-secondary eh-btn-sm" data-eh-hub-lightbox-step="1" ${photos.length <= 1 ? 'disabled' : ''}>Next →</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        const hubErrHtml = (hub && hub.error)
+            ? `<div class="eh-coop-error">${escapeHtml(hub.error)}</div>`
+            : '';
+
+        return `
+            ${hubErrHtml}
+            ${explainerHtml}
+            ${videoCardHtml}
+            ${upcomingCardHtml}
+            ${galleryCardHtml}
+            ${lightboxHtml}
+        `;
+    },
+
+    async submitPlaceHubConfigForm(formEl) {
+        if (!formEl) return;
+        const slug = String(formEl.getAttribute('data-eh-place-hub-form') || '').trim();
+        if (!slug || this.placesState.savingVideoSlug) return;
+        const fd = new FormData(formEl);
+        const videoUrl = String(fd.get('explainer_video_url') || '').trim();
+        const keywords = String(fd.get('event_keywords') || '').trim();
+        this.placesState.savingVideoSlug = slug;
+        this.placesState.errorMsg = '';
+        this.renderCampaignModal();
+        try {
+            const res = await fetch(`/api/koinonia/places/${encodeURIComponent(slug)}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify({
+                    explainer_video_url: videoUrl,
+                    event_keywords: keywords
+                })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data && data.ok) {
+                this.placesState.editingVideoSlug = null;
+                await this.fetchPlacesData({ includeInactive: true });
+                if (this.placeHubState && this.placeHubState.slug === slug) {
+                    this.placeHubState.data = null;
+                }
+                this.showToast(videoUrl
+                    ? '🎬 Explainer video & Event Hub keywords saved!'
+                    : '🎬 Explainer video cleared (showing sunlit placeholder).');
+            } else {
+                this.placesState.errorMsg = (data && data.error) || 'Could not save Event Hub video settings.';
+            }
+        } catch (_err) {
+            this.placesState.errorMsg = 'Saving Event Hub settings requires an internet connection.';
+        } finally {
+            this.placesState.savingVideoSlug = null;
+            if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehCampaignModal')) {
+                this.renderCampaignModal();
+            }
+        }
+    },
+
+    renderPlaceModal(place, { skipAutoFetch = false, allowInPublicMode = false } = {}) {
         if (!this.sheetEl || !place) return;
-        if (this.isPublicWorldMode()) {
+        if (this.isPublicWorldMode() && !allowInPublicMode) {
             this.renderPublicDistrictModal(place);
             return;
         }
@@ -13063,8 +13496,13 @@ const EmberHavenEngine = {
         const isSportsFest = slugLower === 'sports-fest-grounds';
         const isSummitDistrict = slugLower === 'summit-trials';
         const isBuildersDistrict = slugLower === 'builders-bay';
+        const isEventHub = this.isEventHubPlace(place);
+
         if (isSportsFest && !skipAutoFetch) {
             void this.fetchSportsOverview({ rerenderIfOpen: true });
+        }
+        if (isEventHub && !skipAutoFetch) {
+            void this.fetchPlaceShowcase(place.slug, { rerenderIfOpen: true });
         }
 
         const status = String(place.status || 'invited');
@@ -13080,7 +13518,7 @@ const EmberHavenEngine = {
             : '<p class="eh-mirror-muted">Every landmark is a welcoming invitation — your first step here immediately lights up new props on your island.</p>';
 
         const upEv = place.upcomingEvent && typeof place.upcomingEvent === 'object' ? place.upcomingEvent : null;
-        const upcomingEventHtml = upEv
+        const upcomingEventHtml = (!isEventHub && upEv)
             ? `<div class="eh-place-event-card">
                     <div class="eh-place-event-card__head">
                         <span>📅 Upcoming Gathering</span>
@@ -13097,17 +13535,19 @@ const EmberHavenEngine = {
 
         const ctaLabel = String(place.ctaLabel || '📅 View Events & Pre-Register');
         const portalTarget = String(place.portalTarget || place.portal_target || 'events');
+        const eventHubSectionsHtml = isEventHub ? this.renderEventPlaceHubSectionsHtml(place) : '';
 
         const bodyHtml = isSportsFest
-            ? this.renderSportsFestModalBody(place)
+            ? `${this.renderSportsFestModalBody(place)}${eventHubSectionsHtml}`
             : `
+                    ${eventHubSectionsHtml || `
                     <div class="eh-mirror-card eh-mirror-card--highlight">
                         <div class="eh-mirror-card__head">
                             <h4>🗺️ District Reflection</h4>
                             <span class="eh-mirror-pill ${statusPillClass}">${escapeHtml(statusLabel)}</span>
                         </div>
                         <p class="eh-place-desc">${escapeHtml(place.description || '')}</p>
-                    </div>
+                    </div>`}
 
                     ${upcomingEventHtml}
 
@@ -13129,6 +13569,7 @@ const EmberHavenEngine = {
                     ${pastoralHtml}
             `;
 
+        const isPublicGuest = this.isPublicWorldMode();
         const footerActionsHtml = isSportsFest
             ? `
                 <button type="button" class="eh-btn-primary" data-eh-launch-hoops="1">🏀 Hoops</button>
@@ -13155,10 +13596,15 @@ const EmberHavenEngine = {
                             <button type="button" class="eh-btn-secondary" data-eh-portal-jump="${escapeHtml(portalTarget)}">${escapeHtml(ctaLabel)}</button>
                             <button type="button" class="eh-btn-secondary" data-ember-haven-action="close-sheet">Continue Exploring</button>
                         `
-                        : `
-                            <button type="button" class="eh-btn-primary" data-eh-portal-jump="${escapeHtml(portalTarget)}">${escapeHtml(ctaLabel)}</button>
-                            <button type="button" class="eh-btn-secondary" data-ember-haven-action="close-sheet">Continue Exploring</button>
-                        `)));
+                        : (isPublicGuest
+                            ? `
+                                <a href="/play/join?return=/play" class="eh-btn-primary" style="text-decoration:none;">🌱 Join FOG &amp; Pre-Register</a>
+                                <button type="button" class="eh-btn-secondary" data-ember-haven-action="close-sheet">Continue Exploring</button>
+                            `
+                            : `
+                                <button type="button" class="eh-btn-primary" data-eh-portal-jump="${escapeHtml(portalTarget)}">${escapeHtml(ctaLabel)}</button>
+                                <button type="button" class="eh-btn-secondary" data-ember-haven-action="close-sheet">Continue Exploring</button>
+                            `))));
 
         this.sheetEl.innerHTML = `
             <div id="ehPlaceModal" data-eh-place-slug="${escapeHtml(place.slug || '')}" class="eh-sheet eh-sheet--wide" role="dialog" aria-modal="true" aria-label="${escapeHtml(place.name)}">
@@ -13166,14 +13612,14 @@ const EmberHavenEngine = {
                     <div class="eh-sheet__title-wrap">
                         <img src="/img/logo.png" alt="FOG Portal" class="eh-brand-logo eh-brand-logo--sm">
                         <div>
-                            <div class="eh-brand-pill__micro">KOINONIA ARCHIPELAGO · LANDMARK INSPECTOR</div>
+                            <div class="eh-brand-pill__micro">${isEventHub ? 'KOINONIA ARCHIPELAGO · REAL-LIFE EVENT HUB' : 'KOINONIA ARCHIPELAGO · LANDMARK INSPECTOR'}</div>
                             <h3>${escapeHtml(place.icon || '🏝️')} ${escapeHtml(place.name)}</h3>
                             <p>${escapeHtml(place.progressLabel || statusLabel)}</p>
                         </div>
                     </div>
                     <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
                 </div>
-                <div class="eh-sheet__body">
+                <div class="eh-sheet__body" data-scrollable="1">
                     ${bodyHtml}
                 </div>
                 <div class="eh-sheet__footer">
@@ -18326,6 +18772,71 @@ const EmberHavenEngine = {
                     void this.togglePlaceActive(pId, nextAct);
                     return;
                 }
+                const editHubBtn = target.closest('[data-eh-edit-place-hub]');
+                if (editHubBtn) {
+                    this.audio.playSoftClick();
+                    const nextSlug = String(editHubBtn.getAttribute('data-eh-edit-place-hub') || '').trim();
+                    this.placesState.editingVideoSlug = nextSlug || null;
+                    this.placesState.errorMsg = '';
+                    this.renderCampaignModal();
+                    return;
+                }
+                const openVideoEditorBtn = target.closest('[data-eh-hub-open-video-editor]');
+                if (openVideoEditorBtn) {
+                    this.audio.playSoftClick();
+                    const targetSlug = String(openVideoEditorBtn.getAttribute('data-eh-hub-open-video-editor') || '').trim();
+                    this.campaignState.leaderTab = 'places';
+                    this.placesState.editingVideoSlug = targetSlug || null;
+                    this.placesState.errorMsg = '';
+                    void this.fetchPlacesData({ includeInactive: true }).then(() => {
+                        this.openCampaignModal();
+                    });
+                    return;
+                }
+                const hubPreRegBtn = target.closest('[data-eh-hub-prereg]');
+                if (hubPreRegBtn) {
+                    this.audio.playSoftClick();
+                    const evId = Number(hubPreRegBtn.getAttribute('data-eh-hub-prereg'));
+                    const pSlug = String(hubPreRegBtn.getAttribute('data-eh-hub-prereg-slug') || (this.placeHubState && this.placeHubState.slug) || '');
+                    void this.preRegisterPlaceHubEvent(pSlug, evId);
+                    return;
+                }
+                const lbOpenBtn = target.closest('[data-eh-hub-lightbox-open]');
+                if (lbOpenBtn && this.placeHubState) {
+                    this.audio.playSoftClick();
+                    const idx = Number(lbOpenBtn.getAttribute('data-eh-hub-lightbox-open'));
+                    if (Number.isInteger(idx) && idx >= 0) {
+                        this.placeHubState.lightboxIndex = idx;
+                        const activePlaces = this.getActiveDistrictPlaces();
+                        const current = activePlaces.find((p) => String(p.slug || '') === String(this.placeHubState.slug || ''))
+                            || DEFAULT_ARCHIPELAGO_PLACES.find((p) => String(p.slug || '') === String(this.placeHubState.slug || ''));
+                        if (current) this.renderPlaceModal(current, { skipAutoFetch: true, allowInPublicMode: this.isPublicWorldMode() });
+                    }
+                    return;
+                }
+                if (target.closest('[data-eh-hub-lightbox-close]') && this.placeHubState) {
+                    this.audio.playSoftClick();
+                    this.placeHubState.lightboxIndex = -1;
+                    const activePlaces = this.getActiveDistrictPlaces();
+                    const current = activePlaces.find((p) => String(p.slug || '') === String(this.placeHubState.slug || ''))
+                        || DEFAULT_ARCHIPELAGO_PLACES.find((p) => String(p.slug || '') === String(this.placeHubState.slug || ''));
+                    if (current) this.renderPlaceModal(current, { skipAutoFetch: true, allowInPublicMode: this.isPublicWorldMode() });
+                    return;
+                }
+                const lbStepBtn = target.closest('[data-eh-hub-lightbox-step]');
+                if (lbStepBtn && this.placeHubState && this.placeHubState.data && Array.isArray(this.placeHubState.data.galleryPhotos)) {
+                    this.audio.playSoftClick();
+                    const total = this.placeHubState.data.galleryPhotos.length;
+                    if (total > 0) {
+                        const step = Number(lbStepBtn.getAttribute('data-eh-hub-lightbox-step')) || 1;
+                        this.placeHubState.lightboxIndex = ((this.placeHubState.lightboxIndex + step) % total + total) % total;
+                        const activePlaces = this.getActiveDistrictPlaces();
+                        const current = activePlaces.find((p) => String(p.slug || '') === String(this.placeHubState.slug || ''))
+                            || DEFAULT_ARCHIPELAGO_PLACES.find((p) => String(p.slug || '') === String(this.placeHubState.slug || ''));
+                        if (current) this.renderPlaceModal(current, { skipAutoFetch: true, allowInPublicMode: this.isPublicWorldMode() });
+                    }
+                    return;
+                }
                 if (target.closest('[data-eh-toggle-status]')) {
                     this.toggleStatusPopover();
                     return;
@@ -19401,6 +19912,9 @@ const EmberHavenEngine = {
             } else if (form.matches('[data-eh-place-form]')) {
                 e.preventDefault();
                 void this.submitNewPlaceForm(form);
+            } else if (form.matches('[data-eh-place-hub-form]')) {
+                e.preventDefault();
+                void this.submitPlaceHubConfigForm(form);
             } else if (form.matches('[data-eh-guest-rename-form]')) {
                 e.preventDefault();
                 const input = form.querySelector('input[name="displayName"]');

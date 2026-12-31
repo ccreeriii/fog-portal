@@ -235,6 +235,27 @@ export const DEFAULT_ARCHIPELAGO_PLACES = Object.freeze([
         realLifeBonusNote: 'Attending a real-life FOG Sports Fest earns a richer Real-Life Activity Bonus via Portal Check-In or the External Activity Log!',
         ctaLabel: '📅 View Events & Pre-Register',
         pastoralNote: 'Sports points celebrate fun, fellowship & participation — separate from Faith Quest & Growth Journey, and never a holiness score.'
+    },
+    {
+        id: 10,
+        slug: 'torchbearer-town',
+        name: "Torchbearer Town — Torchbearer's Time",
+        districtType: 'custom',
+        icon: '🔥',
+        description: "A sunlit coastal extension island across the eastern timber-and-stone footbridge celebrating Torchbearer's Time — joyful youth rallies, worship nights, real friendships, and welcoming gatherings for first-timers.",
+        unlockHint: "Cross the eastern footbridge to explore Torchbearer's Time, watch the gathering explainer, browse real memories, and pre-register for upcoming youth rallies!",
+        portalTarget: 'events',
+        mapX: 24.0,
+        mapZ: 4.0,
+        accentColor: '#F59E0B',
+        status: 'invited',
+        statusLabel: 'Open Invitation',
+        progressLabel: "Torchbearer's Time Welcome Hub",
+        unlockedVisuals: ["Torchbearer's Time Pavilion & Footbridge"],
+        nextUnlockTip: "Pre-register and join our next real-life Torchbearer's Time gathering with friends — newcomers are always warmly welcomed!",
+        upcomingEvent: null,
+        ctaLabel: '📅 View Events & Pre-Register',
+        pastoralNote: "Every real-life FOG gathering is a warm open door for curiosity, friendship, and joy — never a holiness score."
     }
 ]);
 
@@ -330,6 +351,23 @@ export const PUBLIC_GENERAL_DISTRICTS = Object.freeze([
         accentColor: '#EA580C',
         status: 'active',
         statusLabel: 'Real-Life Events'
+    },
+    {
+        id: 107,
+        slug: 'torchbearer-town',
+        name: "Torchbearer Town — Torchbearer's Time",
+        chipLabel: 'Torchbearer',
+        signLabel: 'Torchbearer Town',
+        districtType: 'custom',
+        icon: '🔥',
+        description: "Cross the eastern footbridge to Torchbearer Town — our sunlit welcome hub for Torchbearer's Time youth rallies, live worship nights, explainer videos, and real-life community highlights!",
+        unlockHint: "Walk across the bridge to watch what Torchbearer's Time is like, browse event highlights, and pre-register for the next gathering.",
+        portalTarget: 'events',
+        mapX: 24.0,
+        mapZ: 4.0,
+        accentColor: '#F59E0B',
+        status: 'active',
+        statusLabel: 'Welcome Hub'
     }
 ]);
 
@@ -343,6 +381,7 @@ const SHORT_CHIP_LABELS = Object.freeze({
     ministry_harbor: 'Service',
     outreach_lighthouse: 'Outreach',
     'sports-fest-grounds': 'Sports Fest',
+    'torchbearer-town': 'Torchbearer',
     'campfire-commons': 'Commons',
     'summit-trials': 'Summit',
     'builders-bay': 'Builders',
@@ -360,6 +399,7 @@ const SHORT_SIGN_LABELS = Object.freeze({
     ministry_harbor: 'Service Harbor',
     outreach_lighthouse: 'Lighthouse',
     'sports-fest-grounds': 'Sports Fest',
+    'torchbearer-town': 'Torchbearer Town',
     'campfire-commons': 'Campfire Commons',
     'summit-trials': 'Summit Trials',
     'builders-bay': 'Builders Bay',
@@ -885,6 +925,162 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
     );
     islandGroup.add(coveBridge);
 
+    // 3d. v241 Bridge-Connected "Torchbearer Town" Extension Island (Open East-Southeast Coastal Cove)
+    const tbCenterX = 24.0 * S;
+    const tbCenterZ = 4.0 * S;
+    const tbIslandRadius = 7.8;
+    const torchbearerTownGroup = new THREE.Group();
+    torchbearerTownGroup.name = 'TorchbearerTownExtensionIsland';
+    torchbearerTownGroup.userData.isTorchbearerTownIsland = true;
+    torchbearerTownGroup.position.set(tbCenterX, 0, tbCenterZ);
+
+    const tbRock = new THREE.Mesh(new THREE.ConeGeometry(tbIslandRadius * 1.02, 6.2, 16), rockMat);
+    tbRock.rotation.x = Math.PI;
+    tbRock.position.y = -3.15;
+    tbRock.receiveShadow = true;
+
+    const tbShore = new THREE.Mesh(new THREE.CylinderGeometry(tbIslandRadius + 0.55, tbIslandRadius + 0.05, 0.68, 28), shoreMat);
+    tbShore.position.y = -0.14;
+    tbShore.receiveShadow = true;
+
+    const tbCap = new THREE.Mesh(new THREE.CylinderGeometry(tbIslandRadius, tbIslandRadius - 0.35, 0.92, 28), capMat);
+    tbCap.position.y = 0.04;
+    tbCap.receiveShadow = true;
+
+    // Sunlit circular cobblestone gathering square inside Torchbearer Town (polygonOffset anti-flicker)
+    const tbSquareDisc = new THREE.Mesh(
+        new THREE.CylinderGeometry(3.45, 3.62, 0.08, ecoGraphics ? 20 : 32),
+        new THREE.MeshStandardMaterial({
+            color: cobblestoneMap ? 0xFFFBF5 : 0xEFE5D6,
+            map: cobblestoneMap || undefined,
+            roughness: 0.80,
+            flatShading: !cobblestoneMap,
+            polygonOffset: true,
+            polygonOffsetFactor: -1,
+            polygonOffsetUnits: -1
+        })
+    );
+    tbSquareDisc.position.y = 0.54;
+    tbSquareDisc.receiveShadow = true;
+
+    const tbSquareCurb = new THREE.Mesh(
+        new THREE.TorusGeometry(3.56, 0.12, 7, ecoGraphics ? 20 : 32),
+        sandstoneCurbMat
+    );
+    tbSquareCurb.rotation.x = Math.PI * 0.5;
+    tbSquareCurb.scale.set(1, 1, 0.55);
+    tbSquareCurb.position.y = 0.57;
+    tbSquareCurb.receiveShadow = true;
+
+    // Cozy Filipino-coastal town cottages/stalls tucked neatly on the eastern arc (strictly clear of bridge & pavilion)
+    const tbCottageSpecs = [
+        { id: 'torchbearer_cottage_north', name: 'Torchbearer Welcome Cottage', ox: 3.6, oz: -3.7, yaw: -2.25, roofHex: 0xD97706, accentHex: 0x0D9488 },
+        { id: 'torchbearer_stall_south', name: 'Torchbearer Fellowship Stall', ox: 3.8, oz: 3.5, yaw: -0.92, roofHex: 0xEA580C, accentHex: 0xF59E0B }
+    ];
+    const tbPlasterMat = new THREE.MeshStandardMaterial({ color: 0xFFF8EE, roughness: 0.78, flatShading: true });
+    const tbTimberMat = new THREE.MeshStandardMaterial({ color: 0x7C4A2D, roughness: 0.86, flatShading: true });
+    const tbWindowMat = new THREE.MeshStandardMaterial({
+        color: 0xFEF3C7,
+        emissive: 0xF59E0B,
+        emissiveIntensity: isRestMode ? 1.85 : 0.95,
+        roughness: 0.24
+    });
+
+    for (let ci = 0; ci < tbCottageSpecs.length; ci += 1) {
+        const spec = tbCottageSpecs[ci];
+        const cg = new THREE.Group();
+        cg.name = spec.id;
+        cg.position.set(spec.ox, 0.5, spec.oz);
+        cg.rotation.y = spec.yaw;
+
+        const basePlinth = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.22, 1.85), sandstoneApronMat);
+        basePlinth.position.y = 0.11;
+        basePlinth.receiveShadow = true;
+
+        const wallBox = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.45, 1.55), tbPlasterMat);
+        wallBox.position.y = 0.92;
+        wallBox.castShadow = !ecoGraphics;
+        wallBox.receiveShadow = true;
+
+        const roofMesh = new THREE.Mesh(
+            new THREE.ConeGeometry(1.68, 1.08, 4),
+            new THREE.MeshStandardMaterial({ color: spec.roofHex, roughness: 0.72, flatShading: true })
+        );
+        roofMesh.rotation.y = Math.PI / 4;
+        roofMesh.position.y = 2.15;
+        roofMesh.castShadow = !ecoGraphics;
+
+        const doorMesh = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.86, 0.08), tbTimberMat);
+        doorMesh.position.set(0, 0.65, 0.78);
+
+        const winL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.08), tbWindowMat);
+        winL.position.set(-0.56, 1.02, 0.78);
+        const winR = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.08), tbWindowMat);
+        winR.position.set(0.56, 1.02, 0.78);
+
+        const awningBar = new THREE.Mesh(
+            new THREE.BoxGeometry(1.96, 0.14, 0.48),
+            new THREE.MeshStandardMaterial({ color: spec.accentHex, roughness: 0.62, flatShading: true })
+        );
+        awningBar.position.set(0, 1.48, 0.92);
+        awningBar.rotation.x = 0.22;
+
+        cg.add(basePlinth, wallBox, roofMesh, doorMesh, winL, winR, awningBar);
+        torchbearerTownGroup.add(cg);
+    }
+
+    torchbearerTownGroup.add(tbRock, tbShore, tbCap, tbSquareDisc, tbSquareCurb);
+    islandGroup.add(torchbearerTownGroup);
+
+    // Walkable timber-and-stone footbridge connecting Main Island East-Southeast cove -> Torchbearer Town
+    const tbBridgeStart = new THREE.Vector3(21.8, 0.56, 3.6);
+    const tbBridgeEnd = new THREE.Vector3(28.8, 0.56, 4.8);
+    const torchbearerBridge = buildWoodenFootbridge(tbBridgeStart, tbBridgeEnd, 2.05, timberMap);
+    torchbearerBridge.name = 'TorchbearerTownFootbridge';
+    torchbearerBridge.userData.isTorchbearerTownBridge = true;
+
+    // Warm rope side railings + welcoming entrance lantern posts on Torchbearer Town Footbridge
+    const tbDx = tbBridgeEnd.x - tbBridgeStart.x;
+    const tbDz = tbBridgeEnd.z - tbBridgeStart.z;
+    const tbLen = Math.hypot(tbDx, tbDz);
+    const tbAng = Math.atan2(tbDx, tbDz);
+    const tbPerpX = Math.cos(tbAng);
+    const tbPerpZ = -Math.sin(tbAng);
+    const tbRopeMat = new THREE.MeshStandardMaterial({ color: 0xD4B07A, roughness: 0.85 });
+    const tbRailGeo = new THREE.CylinderGeometry(0.036, 0.036, tbLen, 6);
+    for (const side of [-1, 1]) {
+        const rail = new THREE.Mesh(tbRailGeo, tbRopeMat);
+        rail.position.set(
+            (tbBridgeStart.x + tbBridgeEnd.x) * 0.5 + tbPerpX * (1.0 * side),
+            1.16,
+            (tbBridgeStart.z + tbBridgeEnd.z) * 0.5 + tbPerpZ * (1.0 * side)
+        );
+        rail.rotation.order = 'YXZ';
+        rail.rotation.y = tbAng;
+        rail.rotation.x = Math.PI / 2;
+        torchbearerBridge.add(rail);
+    }
+    const tbLanternGlobeMat = new THREE.MeshStandardMaterial({
+        color: 0xFEF9C3,
+        emissive: 0xF59E0B,
+        emissiveIntensity: 1.55,
+        roughness: 0.2
+    });
+    const tbBridgeLanternEnds = [tbBridgeStart, tbBridgeEnd];
+    for (let ei = 0; ei < tbBridgeLanternEnds.length; ei += 1) {
+        const pt = tbBridgeLanternEnds[ei];
+        for (const side of [-1, 1]) {
+            const lx = pt.x + tbPerpX * (1.06 * side);
+            const lz = pt.z + tbPerpZ * (1.06 * side);
+            const lPost = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 1.95, 6), tbTimberMat);
+            lPost.position.set(lx, pt.y + 0.96, lz);
+            const lOrb = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), tbLanternGlobeMat);
+            lOrb.position.set(lx, pt.y + 2.04, lz);
+            torchbearerBridge.add(lPost, lOrb);
+        }
+    }
+    islandGroup.add(torchbearerBridge);
+
     // 4. Glowing Living Water Stream winding from Sanctuary Perimeter toward South-East shore + waterfall
     const streamPoints = [
         new THREE.Vector3(4.2, 0.54, 6.0),
@@ -926,54 +1122,199 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
     waterfall.position.set(10.3, -1.9, 22.4);
     islandGroup.add(waterfall);
 
-    // 5. Instanced Filipino Coastal Archipelago Flora (v215):
-    // Curved Coconut Palms along the shoreline & Lighthouse Islet + Tropical Acacia/Mango Broadleaf Shade Trees inland
-    // (Preserves pineTrunks, pineBranches, pineCrowns, pineUpperCrowns & pineCoords names for v212+ parity!)
-    const landmarkAvoidZones = [
-        [0, 0, 11.4],                    // Burning Bush, 12-Seat Campfire Circle, Relics Ring & Expanded Outer Crowd Ring
-        [0, -7.2, 3.0],                  // Campfire Gate
-        [0, -15.5 * S, 5.2],             // Alpha Youth Day Amphitheater
-        [-14.5 * S, -11.5 * S, 5.2],     // Alpha Youth Pier
-        [13.5 * S, -4.5 * S, 5.4],       // Saturday GiG Plaza
-        [11.5 * S, 10.5 * S, 5.2],       // Fire Circle Ridge
-        [-12.5 * S, 12.5 * S, 5.2],      // Youth Hangout Cove
-        [-14.5 * S, 0.5 * S, 5.4],       // Ministry & Service Harbor
-        [18.5 * S, -15.5 * S, 3.6],      // Outreach Lighthouse
-        [-2.0 * S, 13.2 * S, 5.4]        // Sports Fest Grounds Outdoor Hoops Court
+    // 5. v241 Unified Spatial Exclusion Registry (ZERO Nipa Hut / Pavilion / Bridge / Walkway Tree Overlaps!)
+    //    Collects exact (x, z, structureRadius, clearanceRadius) for EVERY structure, Nipa hut, plaza,
+    //    bridge abutment, and arrival waypoint BEFORE spawning any trees, palms, boulders, or props.
+    const structureExclusionZones = [
+        { id: 'central_plaza', name: 'Burning Bush Plaza & 12-Seat Circle', kind: 'plaza', x: 0, z: 0, structureRadius: 6.8, clearanceRadius: 11.4 },
+        { id: 'campfire_gate', name: 'Campfire Gate', kind: 'structure', x: 0, z: -7.2, structureRadius: 1.5, clearanceRadius: 3.6 },
+        { id: 'alpha_youth_day', name: 'Alpha Youth Day Amphitheater', kind: 'landmark', x: 0, z: -15.5 * S, structureRadius: 3.5, clearanceRadius: 5.8 },
+        { id: 'alpha_youth_pier', name: 'Alpha Youth Pier', kind: 'landmark', x: -14.5 * S, z: -11.5 * S, structureRadius: 3.4, clearanceRadius: 5.6 },
+        { id: 'saturday_gig_plaza', name: 'Saturday GiG Plaza', kind: 'landmark', x: 13.5 * S, z: -4.5 * S, structureRadius: 3.6, clearanceRadius: 5.8 },
+        { id: 'fire_circle_ridge', name: 'Fire Circle Ridge', kind: 'landmark', x: 11.5 * S, z: 10.5 * S, structureRadius: 3.5, clearanceRadius: 5.7 },
+        { id: 'youth_hangout_cove', name: 'Youth Hangout Cove', kind: 'landmark', x: -12.5 * S, z: 12.5 * S, structureRadius: 3.2, clearanceRadius: 5.5 },
+        { id: 'ministry_harbor', name: 'Ministry & Service Harbor', kind: 'landmark', x: -14.5 * S, z: 0.5 * S, structureRadius: 3.6, clearanceRadius: 5.8 },
+        { id: 'outreach_lighthouse', name: 'Outreach Lighthouse Tower', kind: 'landmark', x: 18.5 * S, z: -15.5 * S, structureRadius: 1.5, clearanceRadius: 3.65 },
+        { id: 'sports-fest-grounds', name: 'Sports Fest Grounds', kind: 'landmark', x: -2.0 * S, z: 13.2 * S, structureRadius: 3.4, clearanceRadius: 5.8 },
+        { id: 'nipa_pavilion_east', name: 'East Bamboo Nipa Pavilion', kind: 'nipa_hut', x: 7.8 * S, z: 4.2 * S, structureRadius: 2.5, clearanceRadius: 4.8 },
+        { id: 'nipa_pavilion_west', name: 'West Bamboo Nipa Pavilion', kind: 'nipa_hut', x: -7.8 * S, z: -4.6 * S, structureRadius: 2.5, clearanceRadius: 4.8 },
+        { id: 'fiesta_bunting_north', name: 'North Fiesta Bunting Arch', kind: 'bunting', x: 0, z: -9.4, structureRadius: 2.2, clearanceRadius: 4.3 },
+        { id: 'fiesta_bunting_east', name: 'East Fiesta Bunting Arch', kind: 'bunting', x: 8.6, z: -2.8, structureRadius: 2.2, clearanceRadius: 4.3 },
+        { id: 'fiesta_bunting_west', name: 'West Fiesta Bunting Arch', kind: 'bunting', x: -8.6, z: 2.2, structureRadius: 2.2, clearanceRadius: 4.3 },
+        { id: 'torchbearer-town', name: "Torchbearer's Time Pavilion", kind: 'landmark', x: tbCenterX, z: tbCenterZ, structureRadius: 3.0, clearanceRadius: 5.2 },
+        { id: 'torchbearer_cottage_north', name: 'Torchbearer Welcome Cottage', kind: 'cottage', x: tbCenterX + 3.6, z: tbCenterZ - 3.7, structureRadius: 1.4, clearanceRadius: 3.6 },
+        { id: 'torchbearer_stall_south', name: 'Torchbearer Fellowship Stall', kind: 'cottage', x: tbCenterX + 3.8, z: tbCenterZ + 3.5, structureRadius: 1.4, clearanceRadius: 3.6 },
+        { id: 'torchbearer_bridge_west_abutment', name: 'Torchbearer Bridge West Entrance', kind: 'bridge_abutment', x: tbBridgeStart.x, z: tbBridgeStart.z, structureRadius: 1.3, clearanceRadius: 3.5 },
+        { id: 'torchbearer_bridge_east_abutment', name: 'Torchbearer Bridge East Entrance', kind: 'bridge_abutment', x: tbBridgeEnd.x, z: tbBridgeEnd.z, structureRadius: 1.3, clearanceRadius: 3.5 }
     ];
-    const isNearZone = (x, z) => {
-        for (let i = 0; i < landmarkAvoidZones.length; i += 1) {
-            const [zx, zz, rad] = landmarkAvoidZones[i];
-            if (Math.hypot(x - zx, z - zz) < rad) return true;
+
+    const spokeTargets = [
+        [0, -12.8 * S],       // North -> Gate & Alpha Youth Day
+        [11.0 * S, -3.6 * S], // East -> GiG Plaza
+        [9.2 * S, 8.4 * S],   // SE -> Fire Circle Ridge
+        [-9.4 * S, 9.0 * S],  // SW -> Hangout Cove
+        [-11.5 * S, 0.4 * S], // West -> Ministry Harbor
+        [-10.4 * S, -8.2 * S],// NW -> Alpha Youth Pier
+        [-1.8 * S, 10.8 * S], // South -> Sports Fest Grounds
+        [21.2, 3.5]           // ESE -> Torchbearer Town Footbridge
+    ];
+
+    const corridorExclusionSegments = [
+        { id: 'lighthouse_bridge', kind: 'bridge', ax: 11.8 * S, az: -10.8 * S, bx: 16.0 * S, bz: -13.7 * S, clearanceHalfWidth: 2.9 },
+        { id: 'alpha_bridge', kind: 'bridge', ax: -10.6 * S, az: -8.5 * S, bx: -13.8 * S, bz: -10.9 * S, clearanceHalfWidth: 3.0 },
+        { id: 'cove_bridge', kind: 'bridge', ax: -9.4 * S, az: 9.4 * S, bx: -12.0 * S, bz: 12.0 * S, clearanceHalfWidth: 3.0 },
+        { id: 'torchbearer_bridge', kind: 'bridge', ax: tbBridgeStart.x, az: tbBridgeStart.z, bx: tbBridgeEnd.x, bz: tbBridgeEnd.z, clearanceHalfWidth: 3.15 }
+    ];
+    for (let si = 0; si < spokeTargets.length; si += 1) {
+        const [tx, tz] = spokeTargets[si];
+        const sLen = Math.hypot(tx, tz) || 1;
+        corridorExclusionSegments.push({
+            id: `walkway_spoke_${si}`,
+            kind: 'walkway',
+            ax: (tx / sLen) * 5.8,
+            az: (tz / sLen) * 5.8,
+            bx: tx,
+            bz: tz,
+            clearanceHalfWidth: 1.85
+        });
+    }
+
+    const pointToSegDist2D = (px, pz, ax, az, bx, bz) => {
+        const dx = bx - ax;
+        const dz = bz - az;
+        const lenSq = dx * dx + dz * dz;
+        const u = lenSq > 1e-6 ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / lenSq)) : 0;
+        return Math.hypot(px - (ax + dx * u), pz - (az + dz * u));
+    };
+
+    const isBlockedByExclusions = (x, z, extraMargin = 0) => {
+        for (let i = 0; i < structureExclusionZones.length; i += 1) {
+            const zInfo = structureExclusionZones[i];
+            if (Math.hypot(x - zInfo.x, z - zInfo.z) < (zInfo.clearanceRadius + extraMargin)) {
+                return true;
+            }
+        }
+        for (let i = 0; i < corridorExclusionSegments.length; i += 1) {
+            const seg = corridorExclusionSegments[i];
+            if (pointToSegDist2D(x, z, seg.ax, seg.az, seg.bx, seg.bz) < (seg.clearanceHalfWidth + extraMargin)) {
+                return true;
+            }
         }
         return false;
     };
 
     const pineCoords = [];
-    for (let attempt = 0; attempt < 320 && pineCoords.length < 52; attempt += 1) {
+    for (let attempt = 0; attempt < 520 && pineCoords.length < 44; attempt += 1) {
         const ang = rand() * Math.PI * 2;
-        const dist = 10.8 + rand() * 12.4;
+        const dist = 11.6 + rand() * 11.4;
         const px = Math.cos(ang) * dist;
         const pz = Math.sin(ang) * dist;
-        if (isNearZone(px, pz)) continue;
+        if (isBlockedByExclusions(px, pz, 0)) continue;
         // Keep away from the stream path
         if (px > 2.2 && px < 11.8 && pz > 3.5 && pz < 23.0 && Math.abs(px - pz * 0.46) < 2.2) continue;
         let tooClose = false;
         for (let k = 0; k < pineCoords.length; k += 1) {
-            if (Math.hypot(px - pineCoords[k][0], pz - pineCoords[k][1]) < 2.2) {
+            if (Math.hypot(px - pineCoords[k][0], pz - pineCoords[k][1]) < 2.45) {
                 tooClose = true;
                 break;
             }
         }
         if (tooClose) continue;
-        pineCoords.push([px, pz, 0.85 + rand() * 0.5]);
+        pineCoords.push([px, pz, 0.85 + rand() * 0.48]);
     }
-    // Add 3 coastal coconut palms on the Outreach Lighthouse Islet edge
-    pineCoords.push(
-        [18.5 * S - 2.3, -15.5 * S - 1.9, 0.92],
-        [18.5 * S + 2.0, -15.5 * S - 1.8, 0.98],
-        [18.5 * S + 2.2, -15.5 * S + 1.9, 0.88]
-    );
+    const mainIslandTreeCount = pineCoords.length;
+
+    // Coastal coconut palms on Outreach Lighthouse Islet & Torchbearer Town shoreline (strictly collision-checked!)
+    const isletPalmCandidates = [
+        // Outreach Lighthouse Islet outer shoreline (dist >= 3.85 from tower > clearanceRadius 3.65)
+        [18.5 * S - 2.9, -15.5 * S - 2.75, 0.90],
+        [18.5 * S + 2.85, -15.5 * S - 2.7, 0.95],
+        [18.5 * S + 2.95, -15.5 * S + 2.65, 0.88],
+        // Torchbearer Town outer shoreline palms (strictly clear of Pavilion, Cottages & Bridge!)
+        [tbCenterX - 1.2, tbCenterZ - 6.6, 0.94],
+        [tbCenterX - 0.8, tbCenterZ + 6.7, 0.92],
+        [tbCenterX + 6.7, tbCenterZ - 0.1, 0.96],
+        [tbCenterX - 4.4, tbCenterZ - 5.2, 0.88],
+        [tbCenterX - 4.2, tbCenterZ + 5.4, 0.90]
+    ];
+    for (let ip = 0; ip < isletPalmCandidates.length; ip += 1) {
+        const [ix, iz, isc] = isletPalmCandidates[ip];
+        if (isBlockedByExclusions(ix, iz, 0)) continue;
+        let tooClose = false;
+        for (let k = 0; k < pineCoords.length; k += 1) {
+            if (Math.hypot(ix - pineCoords[k][0], iz - pineCoords[k][1]) < 2.2) {
+                tooClose = true;
+                break;
+            }
+        }
+        if (!tooClose) {
+            pineCoords.push([ix, iz, isc]);
+        }
+    }
+
+    // Mathematical Placement Audit — proves ZERO overlaps across every structure, hut, bridge & tree!
+    const placementOverlaps = [];
+    const auditTrees = [];
+    for (let ti = 0; ti < pineCoords.length; ti += 1) {
+        const [tx, tz, tsc] = pineCoords[ti];
+        const isPalm = Math.hypot(tx, tz) >= 15.6 || ti >= mainIslandTreeCount;
+        auditTrees.push({
+            index: ti,
+            x: Number(tx.toFixed(3)),
+            z: Number(tz.toFixed(3)),
+            scale: Number(tsc.toFixed(3)),
+            kind: isPalm ? 'coconut_palm' : 'broadleaf_tree'
+        });
+        for (let si = 0; si < structureExclusionZones.length; si += 1) {
+            const st = structureExclusionZones[si];
+            const dist = Math.hypot(tx - st.x, tz - st.z);
+            if (dist < st.clearanceRadius) {
+                placementOverlaps.push({
+                    treeIndex: ti,
+                    targetId: st.id,
+                    targetKind: st.kind,
+                    distance: Number(dist.toFixed(3)),
+                    requiredClearance: st.clearanceRadius
+                });
+            }
+        }
+        for (let ci = 0; ci < corridorExclusionSegments.length; ci += 1) {
+            const seg = corridorExclusionSegments[ci];
+            const dist = pointToSegDist2D(tx, tz, seg.ax, seg.az, seg.bx, seg.bz);
+            if (dist < seg.clearanceHalfWidth) {
+                placementOverlaps.push({
+                    treeIndex: ti,
+                    targetId: seg.id,
+                    targetKind: seg.kind,
+                    distance: Number(dist.toFixed(3)),
+                    requiredClearance: seg.clearanceHalfWidth
+                });
+            }
+        }
+    }
+    const placementAudit = {
+        structures: structureExclusionZones.map((s) => ({
+            id: s.id,
+            name: s.name,
+            kind: s.kind,
+            x: Number(s.x.toFixed(3)),
+            z: Number(s.z.toFixed(3)),
+            structureRadius: s.structureRadius,
+            clearanceRadius: s.clearanceRadius
+        })),
+        corridors: corridorExclusionSegments.map((c) => ({
+            id: c.id,
+            kind: c.kind,
+            ax: Number(c.ax.toFixed(3)),
+            az: Number(c.az.toFixed(3)),
+            bx: Number(c.bx.toFixed(3)),
+            bz: Number(c.bz.toFixed(3)),
+            clearanceHalfWidth: c.clearanceHalfWidth
+        })),
+        trees: auditTrees,
+        overlaps: placementOverlaps,
+        overlapCount: placementOverlaps.length
+    };
 
     const _wmPbr = (typeof window !== 'undefined' && window.KoinoniaVisualPBR) ? window.KoinoniaVisualPBR : null;
     const _wmFoliage = (_wmPbr && typeof _wmPbr.createFoliagePBRMaps === 'function')
@@ -1082,7 +1423,7 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
     // 2-tier 7-frond sculpted arching blades, curved ringed trunks, plump bright-green coconuts & root grass tufts
     const palmIndices = [];
     pineCoords.forEach(([px, pz], idx) => {
-        if (Math.hypot(px, pz) >= 15.6 || idx >= pineCoords.length - 3) palmIndices.push(idx);
+        if (Math.hypot(px, pz) >= 15.6 || idx >= mainIslandTreeCount) palmIndices.push(idx);
     });
     const palmFrondGeo = (_wmPbr && typeof _wmPbr.createSculptedPalmFrondGeometry === 'function')
         ? _wmPbr.createSculptedPalmFrondGeometry(THREE, { segments: 7, length: 2.55, width: 0.84, archRise: 0.56, tipDroop: 0.82, vFold: 0.15 })
@@ -1130,7 +1471,7 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
     let gSlot = 0;
     pineCoords.forEach(([px, pz, sc], idx) => {
         const distFromCenter = Math.hypot(px, pz);
-        const isCoconutPalm = distFromCenter >= 15.6 || idx >= pineCoords.length - 3;
+        const isCoconutPalm = distFromCenter >= 15.6 || idx >= mainIslandTreeCount;
 
         if (isCoconutPalm) {
             const leanAng = Math.atan2(pz, px) + Math.sin(idx * 1.7) * 0.42;
@@ -1318,17 +1659,30 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
         } catch (_e) {}
     }
 
-    // 6. Instanced Grass Tufts (128 tufts across the spacious meadow)
+    // 6. Instanced Grass Tufts (128 tufts across open meadow — strictly outside structures & walkways)
     const grassCount = 128;
     const grassGeo = new THREE.ConeGeometry(0.16, 0.48, 4);
     const grassMat = new THREE.MeshStandardMaterial({ color: 0x6fb35b, roughness: 0.88, flatShading: true });
     const grassInst = new THREE.InstancedMesh(grassGeo, grassMat, grassCount);
     for (let i = 0; i < grassCount; i += 1) {
-        const ang = rand() * Math.PI * 2;
-        const dist = 5.6 + rand() * 17.6;
-        dummy.position.set(Math.cos(ang) * dist, 0.64, Math.sin(ang) * dist);
+        let gx = 0;
+        let gz = 0;
+        let found = false;
+        for (let tries = 0; tries < 16; tries += 1) {
+            const ang = rand() * Math.PI * 2;
+            const dist = 6.4 + rand() * 16.4;
+            const cx = Math.cos(ang) * dist;
+            const cz = Math.sin(ang) * dist;
+            if (!isBlockedByExclusions(cx, cz, -1.6)) {
+                gx = cx;
+                gz = cz;
+                found = true;
+                break;
+            }
+        }
+        dummy.position.set(gx, found ? 0.64 : -5.0, gz);
         dummy.rotation.set((rand() - 0.5) * 0.25, rand() * Math.PI, (rand() - 0.5) * 0.25);
-        const gs = 0.72 + rand() * 0.68;
+        const gs = found ? (0.72 + rand() * 0.68) : 0.001;
         dummy.scale.set(gs, gs, gs);
         dummy.updateMatrix();
         grassInst.setMatrixAt(i, dummy.matrix);
@@ -1336,16 +1690,7 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
     grassInst.instanceMatrix.needsUpdate = true;
     islandGroup.add(grassInst);
 
-    // 7. Instanced Radial Stepping Stones connecting Home to every District
-    const spokeTargets = [
-        [0, -12.8 * S],      // North -> Gate & Alpha Youth Day
-        [11.0 * S, -3.6 * S], // East -> GiG Plaza
-        [9.2 * S, 8.4 * S],   // SE -> Fire Circle Ridge
-        [-9.4 * S, 9.0 * S],  // SW -> Hangout Cove
-        [-11.5 * S, 0.4 * S], // West -> Ministry Harbor
-        [-10.4 * S, -8.2 * S], // NW -> Alpha Youth Pier
-        [-1.8 * S, 10.8 * S]  // South -> Sports Fest Grounds
-    ];
+    // 7. Instanced Radial Stepping Stones connecting Home to every District (including Torchbearer Town Bridge)
     const stoneEntries = [];
     for (let s = 0; s < spokeTargets.length; s += 1) {
         const [tx, tz] = spokeTargets[s];
@@ -1361,15 +1706,17 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
             });
         }
     }
-    // Decorative perimeter boulders
+    // Decorative perimeter boulders (checked against all structure & bridge exclusions)
     const boulderCoords = [
-        [-6.5 * S, 4.2 * S], [7.2 * S, -9.8 * S], [14.8 * S, 3.4 * S], [-5.4 * S, -12.8 * S],
+        [-6.5 * S, 4.2 * S], [7.2 * S, -9.8 * S], [14.2 * S, 5.4 * S], [-5.4 * S, -12.8 * S],
         [4.2 * S, 13.6 * S], [-13.5 * S, -5.8 * S], [15.0 * S, -10.2 * S], [-7.5 * S, 13.4 * S]
     ];
     for (let b = 0; b < boulderCoords.length; b += 1) {
+        const [bx, bz] = boulderCoords[b];
+        if (isBlockedByExclusions(bx, bz, -1.1)) continue;
         stoneEntries.push({
-            x: boulderCoords[b][0],
-            z: boulderCoords[b][1],
+            x: bx,
+            z: bz,
             flat: false,
             sc: 0.8 + (b % 3) * 0.14
         });
@@ -1718,6 +2065,9 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
             }
         },
         torchLabsAssets,
+        torchbearerTownGroup,
+        torchbearerBridge,
+        placementAudit,
         pineCrowns,
         pineCoords,
         palmFrondsInst,
@@ -1771,6 +2121,8 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
             filipinoStarLanterns.length = 0;
             disposeObjectTree(this.lushnessMountGroup);
             disposeObjectTree(this.landmarkMountGroup);
+            disposeObjectTree(this.torchbearerTownGroup);
+            disposeObjectTree(this.torchbearerBridge);
             this.interactables = [];
             this.landmarkGroupsBySlug.clear();
             this.selectionRingsBySlug.clear();
@@ -3099,6 +3451,115 @@ export function buildSportsFestGroundsLandmark(place, _mirrorData, animBag) {
 }
 
 // ============================================================================
+// v241 — Torchbearer Town — Torchbearer's Time Pavilion Landmark
+// ============================================================================
+export function buildTorchbearerTownLandmark(place, _mirrorData, animBag) {
+    const group = new THREE.Group();
+    group.name = 'TorchbearerTownPavilion';
+    group.userData.isTorchbearerTownPavilion = true;
+
+    const stoneMat = new THREE.MeshStandardMaterial({
+        color: 0xEDE2CF,
+        roughness: 0.84,
+        flatShading: true,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1
+    });
+    const timberMat = new THREE.MeshStandardMaterial({ color: 0x7C4A2D, roughness: 0.84, flatShading: true });
+    const bambooMat = new THREE.MeshStandardMaterial({ color: 0xC8A96A, roughness: 0.78, flatShading: true });
+    const thatchMat = new THREE.MeshStandardMaterial({ color: 0xB88246, roughness: 0.9, flatShading: true });
+    const tealTrimMat = new THREE.MeshStandardMaterial({ color: 0x0D9488, roughness: 0.58, flatShading: true });
+    const goldMat = new THREE.MeshStandardMaterial({
+        color: 0xFEF3C7,
+        emissive: 0xF59E0B,
+        emissiveIntensity: 1.45,
+        roughness: 0.22
+    });
+
+    // Raised warm octagonal gathering stage floor
+    const dais = new THREE.Mesh(new THREE.CylinderGeometry(2.65, 2.88, 0.34, 8), stoneMat);
+    dais.position.y = 0.17;
+    dais.receiveShadow = true;
+    group.add(dais);
+
+    // 6 timber-and-bamboo perimeter columns supporting the Nipa gathering hall roof
+    for (let i = 0; i < 6; i += 1) {
+        const ang = (i / 6) * Math.PI * 2 + Math.PI / 6;
+        const px = Math.cos(ang) * 2.18;
+        const pz = Math.sin(ang) * 2.18;
+        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.12, 2.65, 6), timberMat);
+        col.position.set(px, 1.62, pz);
+        col.castShadow = true;
+        group.add(col);
+
+        // Glowing hanging Capiz lantern beneath each column eave
+        const capiz = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), goldMat);
+        capiz.position.set(px * 0.88, 2.48, pz * 0.88);
+        group.add(capiz);
+    }
+
+    // Two-tier coastal Nipa & Sunrise-Gold thatched pavilion roof
+    const lowerRoof = new THREE.Mesh(new THREE.ConeGeometry(3.05, 1.25, 8), thatchMat);
+    lowerRoof.position.y = 3.46;
+    lowerRoof.castShadow = true;
+    const roofCollar = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 1.38, 0.28, 8), tealTrimMat);
+    roofCollar.position.y = 4.02;
+    const upperRoof = new THREE.Mesh(new THREE.ConeGeometry(1.45, 0.85, 8), thatchMat);
+    upperRoof.position.y = 4.52;
+    upperRoof.castShadow = true;
+
+    // Radiant Torchbearer Flame Finial atop the roof
+    const finial = new THREE.Mesh(new THREE.OctahedronGeometry(0.36, 0), goldMat);
+    finial.position.y = 5.28;
+    group.add(lowerRoof, roofCollar, upperRoof, finial);
+    if (animBag && Array.isArray(animBag.customFinials)) {
+        animBag.customFinials.push({ mesh: finial, baseY: 5.28, phase: 1.4 });
+    }
+
+    // Welcoming coastal timber benches arranged around the central lantern hearth
+    const benchGeo = new THREE.BoxGeometry(1.22, 0.24, 0.42);
+    for (let b = 0; b < 3; b += 1) {
+        const ang = (b - 1) * 0.95 + Math.PI * 0.15;
+        const bench = new THREE.Mesh(benchGeo, bambooMat);
+        bench.position.set(Math.cos(ang) * 1.48, 0.46, Math.sin(ang) * 1.48);
+        bench.rotation.y = -ang + Math.PI / 2;
+        bench.receiveShadow = true;
+        group.add(bench);
+    }
+
+    // Warm Fiesta Bunting Banner Ribbon welcoming newcomers along the front eave
+    const bannerFlag = new THREE.Mesh(
+        new THREE.BoxGeometry(1.85, 0.36, 0.06),
+        new THREE.MeshStandardMaterial({
+            color: 0xF59E0B,
+            emissive: 0xEA580C,
+            emissiveIntensity: 0.42,
+            roughness: 0.48
+        })
+    );
+    bannerFlag.position.set(-1.95, 2.68, 0);
+    bannerFlag.rotation.y = Math.PI / 2;
+    group.add(bannerFlag);
+    if (animBag && Array.isArray(animBag.banners)) {
+        animBag.banners.push({ mesh: bannerFlag, phase: 0.85 });
+    }
+
+    // Central warm fellowship lantern table
+    const centerPedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.52, 0.65, 8), timberMat);
+    centerPedestal.position.y = 0.64;
+    const centerTorch = new THREE.Mesh(new THREE.OctahedronGeometry(0.26, 0), goldMat);
+    centerTorch.position.y = 1.18;
+    group.add(centerPedestal, centerTorch);
+
+    addInvisibleHitCollider(group, 3.35, 5.4);
+    const sign = createLandmarkSignSprite(place.icon || '🔥', getLandmarkSignLabel(place), place.accentColor || '#F59E0B', place.status);
+    sign.position.set(0, 6.05, 0);
+    group.add(sign);
+    return group;
+}
+
+// ============================================================================
 // Sync Dynamic Landmarks & Meadow Lushness to World
 // ============================================================================
 const CELEBRATION_DUMMY = new THREE.Object3D();
@@ -3244,7 +3705,9 @@ export function syncArchipelagoLandmarks(worldCtx, {
 
         let landmarkGroup;
         const placeSlug = String(place.slug || '').trim().toLowerCase();
-        if (placeSlug === 'sports-fest-grounds' || dtype === 'sports_fest') {
+        if (placeSlug === 'torchbearer-town') {
+            landmarkGroup = buildTorchbearerTownLandmark(place, mirrorData, worldCtx.anim);
+        } else if (placeSlug === 'sports-fest-grounds' || dtype === 'sports_fest') {
             landmarkGroup = buildSportsFestGroundsLandmark(place, mirrorData, worldCtx.anim);
         } else if (dtype === 'home') {
             landmarkGroup = buildHomeMilestoneLandmark(place, mirrorData, treeStage, worldCtx.anim);
@@ -4621,6 +5084,13 @@ const ISLET_BRIDGE_ROUTES = Object.freeze({
         exit: Object.freeze([16.0 * S_MAP, 0.62, -13.7 * S_MAP]),
         arrival: Object.freeze([16.9 * S_MAP, 0.56, -14.35 * S_MAP]),
         lookAt: Object.freeze([18.5 * S_MAP, -15.5 * S_MAP])
+    }),
+    'torchbearer-town': Object.freeze({
+        entry: Object.freeze([21.6, 0.56, 3.55]),
+        mid: Object.freeze([25.3, 0.90, 4.2]),
+        exit: Object.freeze([28.9, 0.58, 4.82]),
+        arrival: Object.freeze([31.8, 0.58, 5.3]),
+        lookAt: Object.freeze([24.0 * S_MAP, 4.0 * S_MAP])
     })
 });
 
@@ -5146,7 +5616,8 @@ export function startWalkToPlace(walkerCtx, place, { onArrive = null, snapIfSame
 const WALKABLE_BRIDGES = Object.freeze([
     Object.freeze({ slug: 'alpha_youth_pier', ax: -10.6 * S_MAP, az: -8.5 * S_MAP, bx: -13.8 * S_MAP, bz: -10.9 * S_MAP, halfW: 1.35, deckX: -14.5 * S_MAP, deckZ: -11.5 * S_MAP, deckR: 2.85 }),
     Object.freeze({ slug: 'youth_hangout_cove', ax: -9.4 * S_MAP, az: 9.4 * S_MAP, bx: -12.0 * S_MAP, bz: 12.0 * S_MAP, halfW: 1.35, deckX: -12.5 * S_MAP, deckZ: 12.5 * S_MAP, deckR: 2.75 }),
-    Object.freeze({ slug: 'outreach_lighthouse', ax: 11.8 * S_MAP, az: -10.8 * S_MAP, bx: 16.0 * S_MAP, bz: -13.7 * S_MAP, halfW: 1.25, deckX: 18.5 * S_MAP, deckZ: -15.5 * S_MAP, deckR: 4.1 })
+    Object.freeze({ slug: 'outreach_lighthouse', ax: 11.8 * S_MAP, az: -10.8 * S_MAP, bx: 16.0 * S_MAP, bz: -13.7 * S_MAP, halfW: 1.25, deckX: 18.5 * S_MAP, deckZ: -15.5 * S_MAP, deckR: 4.1 }),
+    Object.freeze({ slug: 'torchbearer-town', ax: 21.8, az: 3.6, bx: 28.8, bz: 4.8, halfW: 1.45, deckX: 24.0 * S_MAP, deckZ: 4.0 * S_MAP, deckR: 7.1 })
 ]);
 
 function distanceToSegment2D(px, pz, ax, az, bx, bz) {
@@ -5215,12 +5686,15 @@ export function clampWalkableIslandPosition(x, z, prevX = 0, prevZ = 4.5) {
         return { x: nx, y: getIslandGroundY(nx, nz), z: nz };
     }
 
-    // Try sliding along X or Z independently for smooth shoreline/bridge collision
-    if (isWalkableIslandPoint(nx, prevZ)) {
-        return { x: nx, y: getIslandGroundY(nx, prevZ), z: prevZ };
-    }
-    if (isWalkableIslandPoint(prevX, nz)) {
-        return { x: prevX, y: getIslandGroundY(prevX, nz), z: nz };
+    // Try sliding along X or Z independently for smooth local shoreline/bridge collision
+    // (never allow a large multi-unit jump across open water to slide-teleport onto a detached island)
+    if (Math.hypot(nx - prevX, nz - prevZ) <= 4.0) {
+        if (isWalkableIslandPoint(nx, prevZ)) {
+            return { x: nx, y: getIslandGroundY(nx, prevZ), z: prevZ };
+        }
+        if (isWalkableIslandPoint(prevX, nz)) {
+            return { x: prevX, y: getIslandGroundY(prevX, nz), z: nz };
+        }
     }
 
     // Fallback clamp onto main island rim if previously on main island

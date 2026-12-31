@@ -110,10 +110,17 @@ const {
     computePulseSurveyBoard
 } = require('../lib/koinonia-season-catalog');
 
+const {
+    ALPHA_PLACE_SLUGS,
+    resolveCanonicalPlaceSlug,
+    findPlaceByIdOrSlug,
+    buildPlaceShowcase
+} = require('../lib/koinonia-place-hubs');
+
 const PUBLIC_PRESENCE_TTL_MS = 45 * 1000;
 const PUBLIC_PRESENCE_MAX_ENTRIES = 300;
 const MAX_PUBLIC_PRESENCE_RETURNED = 48;
-const PUBLIC_ISLAND_COORD_LIMIT = 28;
+const PUBLIC_ISLAND_COORD_LIMIT = 46;
 const PUBLIC_PRESENCE_ALLOWED_STATES = Object.freeze(new Set(['seated', 'walking', 'standing']));
 const DISALLOWED_FREETEXT_FIELDS = Object.freeze([
     'message', 'text', 'customText', 'custom_text', 'note', 'comment', 'body', 'chat', 'content', 'prompt'
@@ -3709,6 +3716,59 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
         } catch (err) {
             console.error('[KOINONIA PUBLIC] POST /goal-beacon failed:', err && err.message ? err.message : err);
             return res.status(500).json({ ok: false, error: 'Unable to light community beacon.' });
+        }
+    });
+
+    // -----------------------------------------------------------------------
+    // GET /api/koinonia/public/places/:slug/showcase — Zero-PII Guest & Member Event Hub Showcase
+    // -----------------------------------------------------------------------
+    app.get('/api/koinonia/public/places/:slug/showcase', requirePublicBetaAccess, async (req, res) => {
+        setPublicNoStoreHeaders(res);
+        try {
+            const rawSlug = String((req.params && req.params.slug) || '').trim();
+            if (!rawSlug) {
+                return res.status(400).json({ ok: false, error: 'Place slug is required.' });
+            }
+            const placeRow = await findPlaceByIdOrSlug(db, rawSlug);
+            if (!placeRow) {
+                return res.status(404).json({ ok: false, error: 'Koinonia event place not found.' });
+            }
+
+            const actor = await resolveKoinoniaActor(req, { db, loadOptionalAuthorizationContext }).catch(() => ({ mode: 'none' }));
+            const youthId = actor && actor.mode === 'member' && actor.auth && actor.auth.youthId
+                ? Number(actor.auth.youthId)
+                : null;
+            const canonicalSlug = resolveCanonicalPlaceSlug(placeRow.slug);
+
+            if (ALPHA_PLACE_SLUGS.has(canonicalSlug)) {
+                const flags = await loadFeatureFlagsFromDb(db);
+                const alphaFlag = flags && flags.alpha_youth ? flags.alpha_youth : { state: 'live', note: '' };
+                if (alphaFlag.state !== 'live') {
+                    const isLeaderPreview = Boolean(actor && actor.mode === 'member' && hasFeaturePreviewPermission(actor.auth));
+                    const userScopes = youthId ? await loadUserAccessScopesFromDb(db, youthId) : null;
+                    if (!canAccessFeature(flags, 'alpha_youth', { isLeaderPreview, userScopes })) {
+                        return res.status(403).json({
+                            ok: false,
+                            code: 'FEATURE_UNAVAILABLE',
+                            feature: 'alpha_youth',
+                            state: alphaFlag.state,
+                            note: alphaFlag.note || '',
+                            error: alphaFlag.state === 'coming_soon'
+                                ? (alphaFlag.note || 'Alpha Youth is coming soon!')
+                                : 'Alpha Youth is currently hidden.'
+                        });
+                    }
+                }
+            }
+
+            const showcase = await buildPlaceShowcase(db, placeRow, {
+                youthId,
+                canEditVideo: false
+            });
+            return res.status(200).json(showcase);
+        } catch (err) {
+            console.error('[KOINONIA PUBLIC] GET /places/:slug/showcase failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to load public event place showcase.' });
         }
     });
 

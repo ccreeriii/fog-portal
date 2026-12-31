@@ -90,6 +90,15 @@ const {
 } = require('../lib/koinonia-schema');
 
 const {
+    ALPHA_PLACE_SLUGS,
+    resolveCanonicalPlaceSlug,
+    validateAndBuildExplainerVideo,
+    sanitizeEventKeywords,
+    findPlaceByIdOrSlug,
+    buildPlaceShowcase
+} = require('../lib/koinonia-place-hubs');
+
+const {
     SQUAD_CHAT_COOLDOWN_MS,
     invalidateSquadChatPolicyCache,
     evaluateSquadChatEligibility,
@@ -637,7 +646,11 @@ function serializePlaceRow(row) {
         isActive: Boolean(Number(row.is_active)),
         is_active: Number(row.is_active) ? 1 : 0,
         sortOrder: Number(row.sort_order) || 0,
-        sort_order: Number(row.sort_order) || 0
+        sort_order: Number(row.sort_order) || 0,
+        explainerVideoUrl: String(row.explainer_video_url || ''),
+        explainer_video_url: String(row.explainer_video_url || ''),
+        eventKeywords: String(row.event_keywords || ''),
+        event_keywords: String(row.event_keywords || '')
     };
 }
 
@@ -2399,11 +2412,17 @@ function mountKoinoniaRoutes(app, deps = {}) {
         if (!snapshot || !snapshot.tableSet || !snapshot.tableSet.has('koinonia_places')) {
             return [];
         }
+        const placeCols = await getTableColumnSet(db, 'koinonia_places');
+        const extraCols = [
+            placeCols.has('explainer_video_url') ? 'explainer_video_url' : "'' AS explainer_video_url",
+            placeCols.has('event_keywords') ? 'event_keywords' : "'' AS event_keywords"
+        ].join(', ');
         const whereClause = includeInactive ? '' : 'WHERE is_active = 1';
         const rows = await dbAll(
             db,
             `SELECT id, slug, name, district_type, icon, description, unlock_hint,
-                    portal_target, map_x, map_z, accent_color, is_active, sort_order
+                    portal_target, map_x, map_z, accent_color, is_active, sort_order,
+                    ${extraCols}
              FROM koinonia_places
              ${whereClause}
              ORDER BY sort_order ASC, id ASC`
@@ -2679,31 +2698,49 @@ function mountKoinoniaRoutes(app, deps = {}) {
             const createdBy = parsePositiveInt(req.auth && (req.auth.userId || req.auth.youthId));
             const nowTs = getNowTs();
 
-            const insertRes = await dbRun(
-                db,
-                `INSERT INTO koinonia_places (
-                    slug, name, district_type, icon, description, unlock_hint,
-                    portal_target, map_x, map_z, accent_color, is_active, sort_order,
-                    created_by, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
-                [
-                    rawSlug, name, districtType, icon, description, unlockHint,
-                    portalTarget, mapX, mapZ, accentColor, sortOrder, createdBy, nowTs
-                ]
-            );
+            const rawVideoUrl = body.explainerVideoUrl !== undefined ? body.explainerVideoUrl : body.explainer_video_url;
+            const videoCheck = validateAndBuildExplainerVideo(rawVideoUrl !== undefined ? rawVideoUrl : '');
+            if (!videoCheck.ok) {
+                return res.status(400).json({ ok: false, code: videoCheck.code, error: videoCheck.error });
+            }
+            const rawKeywords = body.eventKeywords !== undefined ? body.eventKeywords : body.event_keywords;
+            const eventKeywords = sanitizeEventKeywords(rawKeywords);
 
-            const createdRow = await dbGet(
-                db,
-                `SELECT id, slug, name, district_type, icon, description, unlock_hint,
-                        portal_target, map_x, map_z, accent_color, is_active, sort_order
-                 FROM koinonia_places
-                 WHERE id = ?`,
-                [insertRes.lastID]
-            );
+            const placeCols = await getTableColumnSet(db, 'koinonia_places');
+            const hasHubCols = placeCols.has('explainer_video_url') && placeCols.has('event_keywords');
+
+            const insertRes = hasHubCols
+                ? await dbRun(
+                    db,
+                    `INSERT INTO koinonia_places (
+                        slug, name, district_type, icon, description, unlock_hint,
+                        portal_target, map_x, map_z, accent_color, is_active, sort_order,
+                        explainer_video_url, event_keywords, created_by, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)`,
+                    [
+                        rawSlug, name, districtType, icon, description, unlockHint,
+                        portalTarget, mapX, mapZ, accentColor, sortOrder,
+                        videoCheck.url, eventKeywords, createdBy, nowTs
+                    ]
+                )
+                : await dbRun(
+                    db,
+                    `INSERT INTO koinonia_places (
+                        slug, name, district_type, icon, description, unlock_hint,
+                        portal_target, map_x, map_z, accent_color, is_active, sort_order,
+                        created_by, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
+                    [
+                        rawSlug, name, districtType, icon, description, unlockHint,
+                        portalTarget, mapX, mapZ, accentColor, sortOrder, createdBy, nowTs
+                    ]
+                );
+
+            const createdRow = await findPlaceByIdOrSlug(db, insertRes.lastID);
 
             if (typeof logActivity === 'function') {
                 const actor = (req.auth && req.auth.username) || `user:${createdBy || 0}`;
-                logActivity(actor, 'KOINONIA_PLACE_CREATE', `Added Koinonia 3D landmark "${name}" (${rawSlug})`);
+                logActivity(actor, 'KOINONIA_PLACE_CREATE', `Added Koinonia landmark "${name}" (${rawSlug})`);
             }
 
             return res.status(201).json({
@@ -2717,34 +2754,176 @@ function mountKoinoniaRoutes(app, deps = {}) {
     });
 
     // -----------------------------------------------------------------------
-    // PUT /api/koinonia/places/:id — Update / Reposition / Toggle Landmark (Leader / Admin RBAC)
+    // GET /api/koinonia/places/:slug/showcase — Real-Life Event Place Hub Showcase (Auth, Zero PII)
+    // -----------------------------------------------------------------------
+    app.get('/api/koinonia/places/:slug/showcase', requireAuth, requireKoinoniaBetaAccess, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const youthId = resolveAuthenticatedYouthId(req);
+            const rawSlug = String((req.params && req.params.slug) || '').trim();
+            if (!rawSlug) {
+                return res.status(400).json({ ok: false, error: 'Place slug is required.' });
+            }
+
+            const placeRow = await findPlaceByIdOrSlug(db, rawSlug);
+            if (!placeRow) {
+                return res.status(404).json({ ok: false, error: 'Koinonia event place not found.' });
+            }
+
+            const canEditVideo = Boolean(
+                canManageKoinoniaSettings(req.auth)
+                || (req.auth && (req.auth.isSuperadmin === true || req.auth.isAdmin === true))
+            );
+            const canonicalSlug = resolveCanonicalPlaceSlug(placeRow.slug);
+
+            // Strictly honor Alpha Youth Feature Access hidden state when postponed
+            if (ALPHA_PLACE_SLUGS.has(canonicalSlug)) {
+                const flags = await loadFeatureFlagsFromDb(db);
+                const alphaFlag = flags && flags.alpha_youth ? flags.alpha_youth : { state: 'live', note: '' };
+                if (alphaFlag.state !== 'live') {
+                    const isLeaderPreview = hasFeaturePreviewPermission(req.auth);
+                    const userScopes = youthId ? await loadUserAccessScopesFromDb(db, youthId) : null;
+                    if (!canAccessFeature(flags, 'alpha_youth', { isLeaderPreview, userScopes })) {
+                        return res.status(403).json({
+                            ok: false,
+                            code: 'FEATURE_UNAVAILABLE',
+                            feature: 'alpha_youth',
+                            state: alphaFlag.state,
+                            note: alphaFlag.note || '',
+                            error: alphaFlag.state === 'coming_soon'
+                                ? (alphaFlag.note || 'Alpha Youth is coming soon!')
+                                : 'Alpha Youth is currently hidden.'
+                        });
+                    }
+                }
+            }
+
+            const showcase = await buildPlaceShowcase(db, placeRow, {
+                youthId,
+                canEditVideo
+            });
+            return res.status(200).json(showcase);
+        } catch (err) {
+            console.error('[KOINONIA] GET /places/:slug/showcase failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to load event place showcase.' });
+        }
+    });
+
+    // -----------------------------------------------------------------------
+    // POST /api/koinonia/places/:slug/events/:eventId/preregister — 1-Tap Idempotent Pre-Register
+    // -----------------------------------------------------------------------
+    app.post('/api/koinonia/places/:slug/events/:eventId/preregister', requireAuth, requireKoinoniaBetaAccess, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const youthId = resolveAuthenticatedYouthId(req);
+            if (!youthId) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'A linked FOG member profile is required to pre-register for events.'
+                });
+            }
+            const eventId = parsePositiveInt(req.params && req.params.eventId);
+            if (!eventId) {
+                return res.status(400).json({ ok: false, error: 'Valid event ID is required.' });
+            }
+            const ev = await dbGet(db, `SELECT id, name, event_date FROM events WHERE id = ?`, [eventId]);
+            if (!ev) {
+                return res.status(404).json({ ok: false, error: 'Event not found.' });
+            }
+            const youthRow = await dbGet(
+                db,
+                `SELECT id, qr_code, affiliation_type, home_community_name, home_site_id, home_site_other
+                 FROM youth WHERE id = ?`,
+                [youthId]
+            ).catch(() => dbGet(db, `SELECT id, qr_code FROM youth WHERE id = ?`, [youthId]));
+            if (!youthRow) {
+                return res.status(404).json({ ok: false, error: 'Member profile not found.' });
+            }
+
+            const nowTs = getNowTs();
+            const preCols = await getTableColumnSet(db, 'pre_registrations');
+            let insertRes;
+            if (preCols.has('affiliation_at_registration')) {
+                insertRes = await dbRun(
+                    db,
+                    `INSERT OR IGNORE INTO pre_registrations (
+                        event_id, youth_id, created_at,
+                        affiliation_at_registration, home_community_at_registration,
+                        home_site_id_at_registration, home_site_other_at_registration
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+                    [
+                        eventId,
+                        youthId,
+                        nowTs,
+                        youthRow.affiliation_type || null,
+                        youthRow.home_community_name || null,
+                        youthRow.home_site_id != null ? Number(youthRow.home_site_id) : null,
+                        youthRow.home_site_other || null
+                    ]
+                );
+            } else {
+                insertRes = await dbRun(
+                    db,
+                    `INSERT OR IGNORE INTO pre_registrations (event_id, youth_id, created_at)
+                     VALUES (?, ?, ?)`,
+                    [eventId, youthId, nowTs]
+                );
+            }
+
+            const cntRow = await dbGet(
+                db,
+                `SELECT COUNT(*) AS cnt FROM pre_registrations WHERE event_id = ?`,
+                [eventId]
+            ).catch(() => null);
+
+            return res.status(200).json({
+                ok: true,
+                eventId,
+                preRegistered: true,
+                alreadyRegistered: insertRes.changes === 0,
+                preRegCount: Number(cntRow && cntRow.cnt) || 1,
+                qrAvailable: Boolean(youthRow && youthRow.qr_code)
+            });
+        } catch (err) {
+            console.error('[KOINONIA] POST /places/:slug/events/:eventId/preregister failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to complete pre-registration.' });
+        }
+    });
+
+    // -----------------------------------------------------------------------
+    // PUT /api/koinonia/places/:id — Update / Reposition / Toggle / Video Config (Leader / Admin RBAC)
+    // Accepts either numeric place ID OR place slug (e.g. /api/koinonia/places/torchbearer-town)
     // -----------------------------------------------------------------------
     app.put('/api/koinonia/places/:id', requireAuth, requireKoinoniaBetaAccess, idempotencyGuard, async (req, res) => {
         setPrivateNoStoreHeaders(res);
         try {
-            if (!canManageKoinoniaSettings(req.auth)) {
+            const isAuthorizedLeader = Boolean(
+                canManageKoinoniaSettings(req.auth)
+                || (req.auth && (req.auth.isSuperadmin === true || req.auth.isAdmin === true))
+            );
+            if (!isAuthorizedLeader) {
                 return res.status(403).json({
                     ok: false,
                     error: 'Only authorized leaders and admins can update Koinonia Archipelago places.'
                 });
             }
 
-            const placeId = parsePositiveInt(req.params && req.params.id);
-            if (!placeId) {
-                return res.status(400).json({ ok: false, error: 'Invalid Koinonia place ID.' });
+            const rawParam = String((req.params && req.params.id) || '').trim();
+            if (!rawParam) {
+                return res.status(400).json({ ok: false, error: 'Invalid Koinonia place ID or slug.' });
             }
 
-            const existing = await dbGet(
-                db,
-                `SELECT id, slug, name, district_type, icon, description, unlock_hint,
-                        portal_target, map_x, map_z, accent_color, is_active, sort_order
-                 FROM koinonia_places
-                 WHERE id = ?`,
-                [placeId]
-            );
+            const existing = await findPlaceByIdOrSlug(db, rawParam);
             if (!existing) {
+                if (/^\d+$/.test(rawParam)) {
+                    return res.status(404).json({ ok: false, error: 'Koinonia place not found.' });
+                }
+                if (!SLUG_PATTERN.test(rawParam.toLowerCase())) {
+                    return res.status(400).json({ ok: false, error: 'Invalid Koinonia place ID.' });
+                }
                 return res.status(404).json({ ok: false, error: 'Koinonia place not found.' });
             }
+            const placeId = Number(existing.id);
 
             const body = (req.body && typeof req.body === 'object') ? req.body : {};
 
@@ -2857,45 +3036,93 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 nextSort = parsedSort;
             }
 
-            await dbRun(
-                db,
-                `UPDATE koinonia_places
-                 SET name = ?,
-                     district_type = ?,
-                     icon = ?,
-                     description = ?,
-                     unlock_hint = ?,
-                     portal_target = ?,
-                     map_x = ?,
-                     map_z = ?,
-                     accent_color = ?,
-                     is_active = ?,
-                     sort_order = ?
-                 WHERE id = ?`,
-                [
-                    nextName, nextDistrictType, nextIcon, nextDesc, nextHint,
-                    nextPortal, nextX, nextZ, nextColor, nextActive, nextSort, placeId
-                ]
-            );
+            let nextVideoUrl = String(existing.explainer_video_url || '');
+            const rawVideo = body.explainerVideoUrl !== undefined ? body.explainerVideoUrl : body.explainer_video_url;
+            if (rawVideo !== undefined) {
+                const videoCheck = validateAndBuildExplainerVideo(rawVideo);
+                if (!videoCheck.ok) {
+                    return res.status(400).json({ ok: false, code: videoCheck.code, error: videoCheck.error });
+                }
+                nextVideoUrl = videoCheck.url;
+            }
 
-            const updatedRow = await dbGet(
-                db,
-                `SELECT id, slug, name, district_type, icon, description, unlock_hint,
-                        portal_target, map_x, map_z, accent_color, is_active, sort_order
-                 FROM koinonia_places
-                 WHERE id = ?`,
-                [placeId]
-            );
+            let nextKeywords = String(existing.event_keywords || '');
+            const rawKeywords = body.eventKeywords !== undefined ? body.eventKeywords : body.event_keywords;
+            if (rawKeywords !== undefined) {
+                nextKeywords = sanitizeEventKeywords(rawKeywords);
+            }
+
+            const placeCols = await getTableColumnSet(db, 'koinonia_places');
+            const hasHubCols = placeCols.has('explainer_video_url') && placeCols.has('event_keywords');
+
+            if (hasHubCols) {
+                await dbRun(
+                    db,
+                    `UPDATE koinonia_places
+                     SET name = ?,
+                         district_type = ?,
+                         icon = ?,
+                         description = ?,
+                         unlock_hint = ?,
+                         portal_target = ?,
+                         map_x = ?,
+                         map_z = ?,
+                         accent_color = ?,
+                         is_active = ?,
+                         sort_order = ?,
+                         explainer_video_url = ?,
+                         event_keywords = ?
+                     WHERE id = ?`,
+                    [
+                        nextName, nextDistrictType, nextIcon, nextDesc, nextHint,
+                        nextPortal, nextX, nextZ, nextColor, nextActive, nextSort,
+                        nextVideoUrl, nextKeywords, placeId
+                    ]
+                );
+            } else {
+                await dbRun(
+                    db,
+                    `UPDATE koinonia_places
+                     SET name = ?,
+                         district_type = ?,
+                         icon = ?,
+                         description = ?,
+                         unlock_hint = ?,
+                         portal_target = ?,
+                         map_x = ?,
+                         map_z = ?,
+                         accent_color = ?,
+                         is_active = ?,
+                         sort_order = ?
+                     WHERE id = ?`,
+                    [
+                        nextName, nextDistrictType, nextIcon, nextDesc, nextHint,
+                        nextPortal, nextX, nextZ, nextColor, nextActive, nextSort, placeId
+                    ]
+                );
+            }
+
+            const updatedRow = await findPlaceByIdOrSlug(db, placeId);
 
             if (typeof logActivity === 'function') {
                 const updatedBy = parsePositiveInt(req.auth && (req.auth.userId || req.auth.youthId));
                 const actor = (req.auth && req.auth.username) || `user:${updatedBy || 0}`;
-                logActivity(actor, 'KOINONIA_PLACE_UPDATE', `Updated Koinonia 3D landmark #${placeId} "${nextName}" (active=${nextActive})`);
+                logActivity(actor, 'KOINONIA_PLACE_UPDATE', `Updated Koinonia landmark #${placeId} "${nextName}" (active=${nextActive})`);
             }
+
+            const serialized = serializePlaceRow(updatedRow);
+            const validatedVideo = validateAndBuildExplainerVideo(serialized.explainerVideoUrl);
 
             return res.status(200).json({
                 ok: true,
-                place: serializePlaceRow(updatedRow)
+                place: serialized,
+                video: validatedVideo.ok ? {
+                    url: validatedVideo.url,
+                    embedUrl: validatedVideo.embedUrl,
+                    embedType: validatedVideo.embedType,
+                    provider: validatedVideo.provider,
+                    hasVideo: validatedVideo.hasVideo
+                } : null
             });
         } catch (err) {
             console.error('[KOINONIA] PUT /places/:id failed:', err && err.message ? err.message : err);
