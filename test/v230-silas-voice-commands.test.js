@@ -2,7 +2,7 @@
 
 /**
  * FOG Portal v230 — Silas AI v2 Voice Commands & Optional Spoken Replies +
- * fog-portal-v233 Precache Parity, FAQ Sync & Exact 31 Koinonia Tables
+ * fog-portal-v234 Precache Parity, FAQ Sync & Exact 31 Koinonia Tables
  * test/v230-silas-voice-commands.test.js
  */
 
@@ -554,9 +554,9 @@ test('v230 (1): Feature detection, graceful unsupported fallback, stripMarkdownF
 });
 
 // =========================================================================
-// 2. fog-portal-v233 SW PARITY, FAQ SYNC & EXACT 31 KOINONIA TABLES
+// 2. fog-portal-v234 SW PARITY, FAQ SYNC & EXACT 31 KOINONIA TABLES
 // =========================================================================
-test('v230 (2): fog-portal-v233 SW Parity, FAQ_ASSET_VERSION 230, Zero Stale ?v=229 Refs, v189 CSS Guardrail & Exact 31 Koinonia Tables', async () => {
+test('v230 (2): fog-portal-v234 SW Parity, FAQ_ASSET_VERSION 230, Zero Stale ?v=229 Refs, v189 CSS Guardrail & Exact 31 Koinonia Tables', async () => {
     const koinoniaTableCount = await inspectKoinoniaTableCount();
     assert.equal(koinoniaTableCount, 31, `Expected exact 31 koinonia_* tables, found ${koinoniaTableCount}`);
 
@@ -568,11 +568,11 @@ test('v230 (2): fog-portal-v233 SW Parity, FAQ_ASSET_VERSION 230, Zero Stale ?v=
     const faqJs = fs.readFileSync(path.join(ROOT, 'public', 'faq', 'faq.js'), 'utf8');
     const ehCss = fs.readFileSync(path.join(ROOT, 'public', 'css', 'ember-haven-3d.css'), 'utf8');
 
-    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v233';"), 'public/sw.js must use fog-portal-v233');
-    assert.ok(sw.includes("'/css/silas-ai.css?v=233'"), 'public/sw.js must precache /css/silas-ai.css?v=233');
-    assert.ok(sw.includes("'/js/silas-ai.js?v=233'"), 'public/sw.js must precache /js/silas-ai.js?v=233');
-    assert.ok(indexHtml.includes('/css/silas-ai.css?v=233'), 'public/index.html must load /css/silas-ai.css?v=233');
-    assert.ok(indexHtml.includes('/js/silas-ai.js?v=233'), 'public/index.html must load /js/silas-ai.js?v=233');
+    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v234';"), 'public/sw.js must use fog-portal-v234');
+    assert.ok(sw.includes("'/css/silas-ai.css?v=234'"), 'public/sw.js must precache /css/silas-ai.css?v=234');
+    assert.ok(sw.includes("'/js/silas-ai.js?v=234'"), 'public/sw.js must precache /js/silas-ai.js?v=234');
+    assert.ok(indexHtml.includes('/css/silas-ai.css?v=234'), 'public/index.html must load /css/silas-ai.css?v=234');
+    assert.ok(indexHtml.includes('/js/silas-ai.js?v=234'), 'public/index.html must load /js/silas-ai.js?v=234');
 
     assert.equal(sw.includes('?v=229'), false, 'public/sw.js must have zero stale ?v=229 refs');
     assert.equal(indexHtml.includes('?v=229'), false, 'public/index.html must have zero stale ?v=229 refs');
@@ -585,9 +585,9 @@ test('v230 (2): fog-portal-v233 SW Parity, FAQ_ASSET_VERSION 230, Zero Stale ?v=
         assert.equal(src.includes('?v=229'), false, `public/js/${fileName} must have zero stale ?v=229 refs`);
     }
 
-    assert.equal(FAQ_ASSET_VERSION, '233', 'FAQ_ASSET_VERSION must be 231');
-    assert.ok(faqJs.includes('?v=233'), 'public/faq/faq.js must reference ?v=233');
-    assert.ok(faqHtml.includes('Synced · v233'), 'public/faq/index.html must show Synced · v233');
+    assert.equal(FAQ_ASSET_VERSION, '234', 'FAQ_ASSET_VERSION must be 231');
+    assert.ok(faqJs.includes('?v=234'), 'public/faq/faq.js must reference ?v=234');
+    assert.ok(faqHtml.includes('Synced · v234'), 'public/faq/index.html must show Synced · v234');
     assert.ok(faqHtml.includes('silas-voice-commands'), 'FAQ must include Silas Voice Commands entry');
     assert.ok(faqHtml.includes('Read Aloud'), 'FAQ must document Read Aloud toggle');
     assert.equal(faqHtml, renderFaqPageHtml({ authenticated: false }), 'public/faq/index.html must match renderFaqPageHtml() byte-for-byte');

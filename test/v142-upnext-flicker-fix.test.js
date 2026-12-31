@@ -706,13 +706,13 @@ test('v142 (4): Legacy app.js intervals (dynamicJourneyContainer & ogIntervalV19
     assert.deepEqual(clearedIds.sort(), [1, 2], 'Both legacy intervals must clearInterval() cleanly once Journey-First Home is detected');
 });
 
-test('v142 (5): fog-portal-v233 Cache-Busting Contract across public/sw.js and public/index.html', async () => {
+test('v142 (5): fog-portal-v234 Cache-Busting Contract across public/sw.js and public/index.html', async () => {
     const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
     const homeJs = await fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'fog-home.js'), 'utf8');
     const journeyJs = await fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'journey-dashboard.js'), 'utf8');
 
-    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v233'"), 'sw.js must bump CACHE_NAME to fog-portal-v233');
+    assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v234'"), 'sw.js must bump CACHE_NAME to fog-portal-v234');
     assert.ok(sw.includes('/js/app.js?v=13.42'), 'sw.js must precache /js/app.js?v=13.42');
     assert.ok(sw.includes('/js/fog-home.js?v=158'), 'sw.js must precache /js/fog-home.js?v=158');
     assert.ok(sw.includes('/css/fog-home.css?v=156'), 'sw.js must precache /css/fog-home.css?v=156');

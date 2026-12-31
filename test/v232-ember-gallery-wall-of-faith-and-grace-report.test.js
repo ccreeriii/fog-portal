@@ -3,7 +3,7 @@
 /**
  * FOG Portal v232 — Ember Gallery (Wall of Faith + Digital Keepsake Shelf),
  * Welcome-Back Grace Report (Smart Frequency + Next-Week Spotlight),
- * Opt-In Community Visiting Privacy, Exact 31 Koinonia Tables & fog-portal-v233 Parity
+ * Opt-In Community Visiting Privacy, Exact 31 Koinonia Tables & fog-portal-v234 Parity
  * test/v232-ember-gallery-wall-of-faith-and-grace-report.test.js
  */
 
@@ -659,7 +659,7 @@ test('v232 — Ember Gallery (Wall of Faith + Keepsake Shelf) & Welcome-Back Gra
     // -----------------------------------------------------------------------
     // 3. UI Hooks, XSS Safety & v232 Parity Proof
     // -----------------------------------------------------------------------
-    await t.test('3. UI Hooks (#ehEmberGalleryModal & #ehGraceReportModal), XSS Safety, fog-portal-v233 Parity & v189 CSS Guardrail', async () => {
+    await t.test('3. UI Hooks (#ehEmberGalleryModal & #ehGraceReportModal), XSS Safety, fog-portal-v234 Parity & v189 CSS Guardrail', async () => {
         const [ehJs, ehCss, sw, indexHtml, playHtml, playJoinHtml, faqHtml, faqJs] = await Promise.all([
             fsp.readFile(path.join(ROOT, 'public', 'js', 'ember-haven-3d.js'), 'utf8'),
             fsp.readFile(path.join(ROOT, 'public', 'css', 'ember-haven-3d.css'), 'utf8'),
@@ -689,12 +689,12 @@ test('v232 — Ember Gallery (Wall of Faith + Keepsake Shelf) & Welcome-Back Gra
         assert.equal(/\bon(?:click|change|input|submit)=/i.test(ehJs), false, 'ember-haven-3d.js must have ZERO inline event handlers');
 
         // SW & Asset v232 Parity (zero stale ?v=231 refs)
-        assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v233';"), 'public/sw.js must use fog-portal-v233');
+        assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v234';"), 'public/sw.js must use fog-portal-v234');
         assert.equal(sw.includes('?v=231'), false, 'public/sw.js must have zero stale ?v=231 refs');
         assert.equal(indexHtml.includes('?v=231'), false, 'public/index.html must have zero stale ?v=231 refs');
         assert.equal(playHtml.includes('?v=231'), false, 'public/play.html must have zero stale ?v=231 refs');
         assert.equal(playJoinHtml.includes('?v=231'), false, 'public/play-join.html must have zero stale ?v=231 refs');
-        assert.ok(indexHtml.includes('/js/ember-haven-3d.js?v=233'), 'index.html must reference ember-haven-3d.js?v=233');
+        assert.ok(indexHtml.includes('/js/ember-haven-3d.js?v=234'), 'index.html must reference ember-haven-3d.js?v=234');
 
         const jsDir = path.join(ROOT, 'public', 'js');
         const jsFiles = (await fsp.readdir(jsDir)).filter((f) => f.endsWith('.js'));
@@ -704,9 +704,9 @@ test('v232 — Ember Gallery (Wall of Faith + Keepsake Shelf) & Welcome-Back Gra
         }
 
         // FAQ v232 sync & new Ember Gallery / Grace Report entries (zero unnecessary "3D" labels)
-        assert.equal(FAQ_ASSET_VERSION, '233', 'FAQ_ASSET_VERSION must be 232');
-        assert.ok(faqJs.includes('?v=233'), 'public/faq/faq.js must reference ?v=233');
-        assert.ok(faqHtml.includes('Synced · v233'), 'public/faq/index.html must show Synced · v233');
+        assert.equal(FAQ_ASSET_VERSION, '234', 'FAQ_ASSET_VERSION must be 232');
+        assert.ok(faqJs.includes('?v=234'), 'public/faq/faq.js must reference ?v=234');
+        assert.ok(faqHtml.includes('Synced · v234'), 'public/faq/index.html must show Synced · v234');
         assert.equal(faqHtml, renderFaqPageHtml({ authenticated: false }), 'public/faq/index.html must stay byte-synced with lib/help-faq.js');
         assert.ok(faqHtml.includes('growth-koinonia-v232-ember-gallery'), 'FAQ must include Ember Gallery & Wall of Faith entry');
         assert.ok(faqHtml.includes('growth-koinonia-v232-grace-report'), 'FAQ must include Welcome-Back Grace Report entry');

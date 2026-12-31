@@ -14027,3 +14027,65 @@ body.eh-body-locked {
     border-color: #C2410C;
     color: #FFFFFF;
 }
+
+/* v234 — Compact collapsible Settings cards above Leader Controls */
+#ehSettingsModal .eh-mirror-card {
+    flex-shrink: 0;
+}
+details.eh-settings-accordion {
+    display: block;
+    flex-shrink: 0;
+    padding: 0;
+    overflow: hidden;
+}
+details.eh-settings-accordion > summary.eh-settings-accordion__head {
+    list-style: none;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 11px 14px;
+    margin: 0;
+    user-select: none;
+    touch-action: manipulation;
+}
+details.eh-settings-accordion > summary.eh-settings-accordion__head::-webkit-details-marker {
+    display: none;
+}
+details.eh-settings-accordion > summary.eh-settings-accordion__head h4 {
+    margin: 0;
+}
+.eh-settings-accordion__meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+.eh-settings-accordion__chev {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    background: #F5F0E8;
+    color: #78716C;
+    font-size: 0.78rem;
+    font-weight: 800;
+    transition: transform 0.18s ease, background 0.18s ease, color 0.18s ease;
+}
+details.eh-settings-accordion[open] > summary.eh-settings-accordion__head {
+    border-bottom: 1px solid #F1EAE1;
+}
+details.eh-settings-accordion[open] .eh-settings-accordion__chev {
+    transform: rotate(180deg);
+    background: #FFF7ED;
+    color: #EA580C;
+}
+.eh-settings-accordion__body {
+    padding: 10px 14px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}

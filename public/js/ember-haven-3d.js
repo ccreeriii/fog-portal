@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=233';
+} from './ember-haven-chapters.js?v=234';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -63,38 +63,38 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=233';
+} from './koinonia-world-map.js?v=234';
 import {
     loadTorchLabsLandmark
-} from './koinonia-glb-loader.js?v=233';
+} from './koinonia-glb-loader.js?v=234';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=233';
+} from './koinonia-postcard.js?v=234';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=233';
+} from './koinonia-sports.js?v=234';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=233';
+} from './koinonia-story-rescue.js?v=234';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=233';
+} from './koinonia-obby-core.js?v=234';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=233';
+} from './koinonia-alpha-session1.js?v=234';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=233';
+} from './koinonia-alpha-session2.js?v=234';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=233';
+} from './koinonia-scenic-horizon.js?v=234';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=233';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=233';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=233';
-import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=233';
+} from './koinonia-alpha-hub.js?v=234';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=234';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=234';
+import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=234';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -1034,17 +1034,23 @@ const EmberHavenEngine = {
     },
 
     loadHideGreetingPopupsPref() {
+        let hidePopups = Boolean(this.peerInboxState && this.peerInboxState.hidePopups);
         try {
             if (typeof localStorage !== 'undefined') {
-                this.peerInboxState.hidePopups = localStorage.getItem('koinonia_hide_greeting_popups') === '1';
+                hidePopups = localStorage.getItem('koinonia_hide_greeting_popups') === '1';
             }
         } catch (_err) {}
-        return Boolean(this.peerInboxState.hidePopups);
+        if (this.peerInboxState && typeof this.peerInboxState === 'object') {
+            this.peerInboxState.hidePopups = hidePopups;
+        }
+        return hidePopups;
     },
 
     setHideGreetingPopups(flag) {
         const next = Boolean(flag);
-        this.peerInboxState.hidePopups = next;
+        if (this.peerInboxState && typeof this.peerInboxState === 'object') {
+            this.peerInboxState.hidePopups = next;
+        }
         try {
             if (typeof localStorage !== 'undefined') {
                 localStorage.setItem('koinonia_hide_greeting_popups', next ? '1' : '0');
@@ -1565,6 +1571,9 @@ const EmberHavenEngine = {
                         this.renderHUD();
                         this.syncTorchLabsFeedbackFab();
                         this.syncLeaderOnlinePill();
+                        if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehSettingsModal')) {
+                            this.renderSettingsModal();
+                        }
                     }
                 }
             }
@@ -2167,11 +2176,20 @@ const EmberHavenEngine = {
     },
 
     closeHudPopovers(shouldRender = false) {
-        const hadOpen = this.hudState.statusPopoverOpen || this.hudState.actionsPopoverOpen || this.greetState.open;
-        this.hudState.statusPopoverOpen = false;
-        this.hudState.actionsPopoverOpen = false;
-        this.greetState.open = false;
-        if (hadOpen && shouldRender) {
+        const hud = this.hudState && typeof this.hudState === 'object' ? this.hudState : null;
+        const greet = this.greetState && typeof this.greetState === 'object' ? this.greetState : null;
+        const hadOpen = Boolean(
+            (hud && (hud.statusPopoverOpen || hud.actionsPopoverOpen))
+            || (greet && greet.open)
+        );
+        if (hud) {
+            hud.statusPopoverOpen = false;
+            hud.actionsPopoverOpen = false;
+        }
+        if (greet) {
+            greet.open = false;
+        }
+        if (hadOpen && shouldRender && typeof this.renderHUD === 'function') {
             this.renderHUD();
         }
     },
@@ -6588,6 +6606,9 @@ const EmberHavenEngine = {
                     this.syncSanctuaryRelics();
                     this.renderHUD();
                 }
+                if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehSettingsModal')) {
+                    this.renderSettingsModal();
+                }
             }
         } catch (_err) {
             // Keep graceful offline fallback catalog
@@ -7542,9 +7563,14 @@ const EmberHavenEngine = {
 
         const mirrorData = this.mirrorState && this.mirrorState.data;
         const stInfo = (mirrorData && mirrorData.screenTime) || null;
-        const canManageAnyLeaderControl = Boolean(
-            cs.canManagePacing || (stInfo && stInfo.canManageSettings) || this.placesState.canManagePlaces || (this.featureAccessState && this.featureAccessState.canManageFeatures)
-        );
+        const canManageAnyLeaderControl = typeof this.canManageAnyLeaderControl === 'function'
+            ? this.canManageAnyLeaderControl()
+            : Boolean(
+                cs.canManagePacing
+                || (stInfo && stInfo.canManageSettings)
+                || (this.placesState && this.placesState.canManagePlaces)
+                || (this.featureAccessState && (this.featureAccessState.canManageFeatures || this.featureAccessState.canModerateIgns))
+            );
         const activeLeaderTab = ['pacing', 'screentime', 'categories', 'places', 'features', 'moderation', 'testers', 'assets3d'].includes(this.leaderTab)
             ? this.leaderTab
             : 'pacing';
@@ -8818,6 +8844,8 @@ const EmberHavenEngine = {
                 this.renderHUD();
                 if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehMirrorModal')) {
                     this.renderMirrorModal();
+                } else if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehSettingsModal')) {
+                    this.renderSettingsModal();
                 }
                 return data;
             }
@@ -10815,7 +10843,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=233');
+                const mod = await import('./koinonia-sports-fest.js?v=234');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -11064,7 +11092,7 @@ const EmberHavenEngine = {
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=233');
+                const mod = await import('./koinonia-builders-bay.js?v=234');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -11639,7 +11667,7 @@ const EmberHavenEngine = {
             : null;
         if (!dbApi) {
             try {
-                const mod = await import('./koinonia-dawnbreak-3d.js?v=233');
+                const mod = await import('./koinonia-dawnbreak-3d.js?v=234');
                 dbApi = (mod && (mod.default || mod.KoinoniaDawnbreak3D))
                     || (typeof window !== 'undefined' ? window.KoinoniaDawnbreak3D : null);
             } catch (_err) {
@@ -11685,7 +11713,7 @@ const EmberHavenEngine = {
             : null;
         if (!campApi) {
             try {
-                const mod = await import('./koinonia-campaigns.js?v=233');
+                const mod = await import('./koinonia-campaigns.js?v=234');
                 campApi = (mod && (mod.default || mod.KoinoniaCampaigns))
                     || (typeof window !== 'undefined' ? window.KoinoniaCampaigns : null);
             } catch (_err) {
@@ -12093,66 +12121,128 @@ const EmberHavenEngine = {
     },
 
     openSettingsModal() {
-        this.audio.playSoftClick();
-        this.closeHudPopovers(false);
+        if (this.audio && typeof this.audio.playSoftClick === 'function') {
+            this.audio.playSoftClick();
+        }
+        if (typeof this.closeHudPopovers === 'function') {
+            this.closeHudPopovers(false);
+        }
         this.renderSettingsModal();
-        this.renderHUD();
-        void this.fetchPreferences().then(() => {
-            if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehSettingsModal')) {
+        if (typeof this.renderHUD === 'function') {
+            this.renderHUD();
+        }
+        const rerenderIfOpen = () => {
+            if (this.sheetEl && !this.sheetEl.hidden && typeof this.sheetEl.querySelector === 'function' && this.sheetEl.querySelector('#ehSettingsModal')) {
                 this.renderSettingsModal();
             }
-        });
+        };
+        if (typeof this.fetchPreferences === 'function') {
+            void Promise.resolve(this.fetchPreferences()).then(rerenderIfOpen).catch(() => {});
+        }
+        const isGuestActor = Boolean(this.publicModeState && this.publicModeState.actorMode === 'guest');
+        const hasLeaderControl = typeof this.canManageAnyLeaderControl === 'function'
+            ? Boolean(this.canManageAnyLeaderControl())
+            : false;
+        const featureAccessLoaded = Boolean(this.featureAccessState && this.featureAccessState.loaded);
+        if (!isGuestActor && (!hasLeaderControl || !featureAccessLoaded)) {
+            if (typeof this.fetchFeatureAccessConfig === 'function') {
+                void Promise.resolve(this.fetchFeatureAccessConfig()).then(rerenderIfOpen).catch(() => {});
+            }
+            if (!hasLeaderControl && typeof this.fetchMirrorData === 'function') {
+                void Promise.resolve(this.fetchMirrorData()).then(rerenderIfOpen).catch(() => {});
+            }
+            if (!hasLeaderControl && typeof this.fetchCampaignData === 'function') {
+                void Promise.resolve(this.fetchCampaignData()).then(rerenderIfOpen).catch(() => {});
+            }
+        }
     },
 
     renderSettingsModal() {
         if (!this.sheetEl) return;
-        const incognitoOn = Number(this.preferencesState.incognito_mode) === 1;
-        const firstNameOnlyOn = Number(this.preferencesState.share_first_name_only) !== 0;
-        const savingAttr = this.preferencesState.saving ? 'disabled' : '';
-        const soundOn = !this.audio.muted;
+        const openAccordions = new Set();
+        if (typeof this.sheetEl.querySelectorAll === 'function') {
+            const existingAccordions = Array.from(
+                this.sheetEl.querySelectorAll('#ehSettingsModal details[data-eh-settings-accordion]') || []
+            );
+            for (const el of existingAccordions) {
+                if (!el) continue;
+                const isOpen = Boolean(el.open || (typeof el.hasAttribute === 'function' && el.hasAttribute('open')));
+                if (!isOpen) continue;
+                const key = typeof el.getAttribute === 'function' ? el.getAttribute('data-eh-settings-accordion') : null;
+                if (key) openAccordions.add(key);
+            }
+            if (openAccordions.size === 0) {
+                const openAttrNodes = Array.from(
+                    this.sheetEl.querySelectorAll('#ehSettingsModal details[open][data-eh-settings-accordion]') || []
+                );
+                for (const el of openAttrNodes) {
+                    const key = el && typeof el.getAttribute === 'function' ? el.getAttribute('data-eh-settings-accordion') : null;
+                    if (key) openAccordions.add(key);
+                }
+            }
+        }
+        const accOpen = (key) => (openAccordions.has(key) ? 'open' : '');
+        const prefs = (this.preferencesState && typeof this.preferencesState === 'object') ? this.preferencesState : {};
+        const incognitoOn = Number(prefs.incognito_mode) === 1;
+        const firstNameOnlyOn = Number(prefs.share_first_name_only) !== 0;
+        const savingAttr = prefs.saving ? 'disabled' : '';
+        const soundOn = !(this.audio && this.audio.muted);
         const joyOn = Boolean(this.uiPrefs && this.uiPrefs.joystick);
         const tapWalkOn = Boolean(this.uiPrefs && this.uiPrefs.tapToWalk);
         const isEco = Boolean(this.uiPrefs && this.uiPrefs.graphicsMode === 'eco');
-        const isFullView = this.hudState.mode === 'full';
-        const isLeader = this.canManageAnyLeaderControl();
+        const isFullView = Boolean(this.hudState && this.hudState.mode === 'full');
+        const isLeader = typeof this.canManageAnyLeaderControl === 'function' ? Boolean(this.canManageAnyLeaderControl()) : false;
+        const canTesterNote = typeof this.canSubmitTesterNote === 'function' ? Boolean(this.canSubmitTesterNote()) : false;
         const isGuestActor = Boolean(this.publicModeState && this.publicModeState.actorMode === 'guest');
-        const currentGuestName = this.getLocalPlayerDisplayName();
-        const savedRobeHex = this.getAvatarRobeHex(this.avatarState && this.avatarState.saved && this.avatarState.saved.robeColor);
+        const currentGuestName = typeof this.getLocalPlayerDisplayName === 'function'
+            ? this.getLocalPlayerDisplayName()
+            : 'Explorer';
+        const savedRobeColor = this.avatarState && this.avatarState.saved && this.avatarState.saved.robeColor;
+        const savedRobeHex = typeof this.getAvatarRobeHex === 'function'
+            ? this.getAvatarRobeHex(savedRobeColor)
+            : '#EA580C';
+        const hideBadgesOn = Boolean(this.avatarState && this.avatarState.savedExtras && this.avatarState.savedExtras.hideBadges);
+        const hidePopupsPref = typeof this.loadHideGreetingPopupsPref === 'function'
+            ? Boolean(this.loadHideGreetingPopupsPref())
+            : Boolean(this.peerInboxState && this.peerInboxState.hidePopups);
+        const hidePopupsChecked = Boolean((this.peerInboxState && this.peerInboxState.hidePopups) || hidePopupsPref);
         const guestNicknameCardHtml = isGuestActor
             ? `
-                    <div class="eh-mirror-card" data-eh-settings-guest-name="1">
-                        <div class="eh-mirror-card__head">
+                    <details class="eh-mirror-card eh-settings-accordion" data-eh-settings-guest-name="1" data-eh-settings-accordion="identity" ${accOpen('identity')}>
+                        <summary class="eh-mirror-card__head eh-settings-accordion__head">
                             <h4>🏷️ Island Nickname</h4>
-                            <span class="eh-mirror-pill">Max 8 chars</span>
+                            <span class="eh-settings-accordion__meta"><span class="eh-mirror-pill">Max 8 chars</span><span class="eh-settings-accordion__chev" aria-hidden="true">▾</span></span>
+                        </summary>
+                        <div class="eh-settings-accordion__body">
+                            <p class="eh-mirror-muted">Update the nickname shown above your avatar around the campfire (no full names or contact info).</p>
+                            <form class="eh-guest-rename-form" data-eh-guest-rename-form="1">
+                                <input type="text" class="eh-guest-rename-input" name="displayName" maxlength="8" autocomplete="off" spellcheck="false" value="${escapeHtml(currentGuestName)}" placeholder="Nickname" required>
+                                <button type="submit" class="eh-btn-primary eh-btn-sm">Save</button>
+                            </form>
                         </div>
-                        <p class="eh-mirror-muted">Update the nickname shown above your 3D avatar around the campfire (no full names or contact info).</p>
-                        <form class="eh-guest-rename-form" data-eh-guest-rename-form="1">
-                            <input type="text" class="eh-guest-rename-input" name="displayName" maxlength="8" autocomplete="off" spellcheck="false" value="${escapeHtml(currentGuestName)}" placeholder="Nickname" required>
-                            <button type="submit" class="eh-btn-primary eh-btn-sm">Save</button>
-                        </form>
-                    </div>
+                    </details>
               `
             : `
-                    <div class="eh-mirror-card" data-eh-settings-member-alias="1">
-                        <div class="eh-mirror-card__head">
+                    <details class="eh-mirror-card eh-settings-accordion" data-eh-settings-member-alias="1" data-eh-settings-accordion="identity" ${accOpen('identity')}>
+                        <summary class="eh-mirror-card__head eh-settings-accordion__head">
                             <h4>🏷️ Koinonia Alias / IGN</h4>
-                            <span class="eh-mirror-pill">Privacy Shield</span>
+                            <span class="eh-settings-accordion__meta"><span class="eh-mirror-pill">Privacy Shield</span><span class="eh-settings-accordion__chev" aria-hidden="true">▾</span></span>
+                        </summary>
+                        <div class="eh-settings-accordion__body">
+                            <p class="eh-mirror-muted">Your in-game nickname shown on the island, Co-Op, and leaderboards instead of your real Portal name (2–8 characters).</p>
+                            <form class="eh-guest-rename-form" data-eh-member-alias-form="1">
+                                <input type="text" class="eh-guest-rename-input" name="alias" maxlength="8" minlength="2" autocomplete="off" spellcheck="false" value="${escapeHtml(prefs.koinonia_alias || '')}" placeholder="e.g. Blaze7" required>
+                                <button type="button" class="eh-btn-secondary eh-btn-sm" data-eh-randomize-alias="1" title="Randomize IGN">🎲</button>
+                                <button type="submit" class="eh-btn-primary eh-btn-sm">Save</button>
+                            </form>
                         </div>
-                        <p class="eh-mirror-muted">Your in-game nickname shown on the island, Co-Op, and leaderboards instead of your real Portal name (2–8 characters).</p>
-                        <form class="eh-guest-rename-form" data-eh-member-alias-form="1">
-                            <input type="text" class="eh-guest-rename-input" name="alias" maxlength="8" minlength="2" autocomplete="off" spellcheck="false" value="${escapeHtml(this.preferencesState.koinonia_alias || '')}" placeholder="e.g. Blaze7" required>
-                            <button type="button" class="eh-btn-secondary eh-btn-sm" data-eh-randomize-alias="1" title="Randomize IGN">🎲</button>
-                            <button type="submit" class="eh-btn-primary eh-btn-sm">Save</button>
-                        </form>
-                    </div>
+                    </details>
               `;
-        const prefErr = this.preferencesState.errorMsg
-            ? `<div class="eh-coop-error" role="alert">${escapeHtml(this.preferencesState.errorMsg)}</div>`
+        const prefErr = prefs.errorMsg
+            ? `<div class="eh-coop-error" role="alert">${escapeHtml(prefs.errorMsg)}</div>`
             : '';
 
-        this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
-        this.sheetEl.hidden = false;
-        this.sheetEl.innerHTML = `
+        const html = `
             <div id="ehSettingsModal" class="eh-sheet eh-sheet--wide" role="dialog" aria-modal="true" aria-label="Koinonia Settings">
                 <div class="eh-sheet__head">
                     <div class="eh-sheet__title-wrap">
@@ -12160,7 +12250,7 @@ const EmberHavenEngine = {
                         <div>
                             <div class="eh-brand-pill__micro">KOINONIA · SETTINGS HUB</div>
                             <h3>⚙️ Settings &amp; Privacy</h3>
-                            <p>Customize your look, Matthew 6 Incognito privacy, movement controls, audio &amp; graphics</p>
+                            <p>Tap any section to expand your look, privacy, controls, audio &amp; graphics</p>
                         </div>
                     </div>
                     <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close Settings">✕</button>
@@ -12168,120 +12258,133 @@ const EmberHavenEngine = {
                 <div class="eh-sheet__body" data-scrollable="1">
                     ${prefErr}
                     ${guestNicknameCardHtml}
-                    ${this.canSubmitTesterNote() ? `<div class="eh-mirror-card" data-eh-settings-tester="1"><div class="eh-privacy-toggle-row"><span class="eh-privacy-toggle-row__text"><strong>🧪 Test Crew Feedback</strong><small>Spot a bug or mobile controls issue? Send a quick note to the dev crew.</small></span><button type="button" class="eh-btn-primary eh-btn-sm" data-eh-open-tester-note="1">💡 Tester Note</button></div></div>` : ''}
-                    <div class="eh-mirror-card eh-avatar-settings-card" data-eh-settings-avatar="1">
-                        <div class="eh-mirror-card__head">
+                    ${canTesterNote ? `<details class="eh-mirror-card eh-settings-accordion" data-eh-settings-tester="1" data-eh-settings-accordion="tester" ${accOpen('tester')}><summary class="eh-mirror-card__head eh-settings-accordion__head"><h4>🧪 Test Crew Feedback</h4><span class="eh-settings-accordion__meta"><span class="eh-mirror-pill">TorchLabs</span><span class="eh-settings-accordion__chev" aria-hidden="true">▾</span></span></summary><div class="eh-settings-accordion__body"><div class="eh-privacy-toggle-row"><span class="eh-privacy-toggle-row__text"><strong>Send Feedback</strong><small>Spot a bug or mobile controls issue? Send a quick note to the dev crew.</small></span><button type="button" class="eh-btn-primary eh-btn-sm" data-eh-open-tester-note="1">💡 Tester Note</button></div></div></details>` : ''}
+                    <details class="eh-mirror-card eh-avatar-settings-card eh-settings-accordion" data-eh-settings-avatar="1" data-eh-settings-accordion="avatar" ${accOpen('avatar')}>
+                        <summary class="eh-mirror-card__head eh-settings-accordion__head">
                             <h4>👕 Island Avatar</h4>
-                            <span class="eh-mirror-pill"><span class="eh-avatar-dot" style="background:${escapeHtml(savedRobeHex)}" aria-hidden="true"></span> Live 3D</span>
+                            <span class="eh-settings-accordion__meta"><span class="eh-mirror-pill"><span class="eh-avatar-dot" style="background:${escapeHtml(savedRobeHex)}" aria-hidden="true"></span> Live Look</span><span class="eh-settings-accordion__chev" aria-hidden="true">▾</span></span>
+                        </summary>
+                        <div class="eh-settings-accordion__body">
+                            <div class="eh-privacy-toggle-row">
+                                <span class="eh-privacy-toggle-row__text">
+                                    <strong>Customize Your Island Look</strong>
+                                    <small>Pick your outfit, hair style, skin tone, and unlocked gear (never a holiness score).</small>
+                                </span>
+                                <button type="button" class="eh-btn-primary eh-mirror-step-btn" data-eh-open-avatar="1">👕 Customize Look</button>
+                            </div>
                         </div>
-                        <div class="eh-privacy-toggle-row">
-                            <span class="eh-privacy-toggle-row__text">
-                                <strong>Customize Your Island Look</strong>
-                                <small>Pick your robe color, hair style, skin tone, and optional participation prop (never a holiness score).</small>
-                            </span>
-                            <button type="button" class="eh-btn-primary eh-mirror-step-btn" data-eh-open-avatar="1">👕 Customize Look</button>
-                        </div>
-                    </div>
-                    <div class="eh-mirror-card eh-privacy-card" data-eh-settings-privacy="1">
-                        <div class="eh-mirror-card__head">
+                    </details>
+                    <details class="eh-mirror-card eh-privacy-card eh-settings-accordion" data-eh-settings-privacy="1" data-eh-settings-accordion="privacy" ${accOpen('privacy')}>
+                        <summary class="eh-mirror-card__head eh-settings-accordion__head">
                             <h4>🔒 Privacy (Matthew 6)</h4>
-                            <span class="eh-mirror-pill ${incognitoOn ? 'eh-mirror-pill--accent' : ''}">${incognitoOn ? 'Hidden (Incognito)' : 'Community Visible'}</span>
+                            <span class="eh-settings-accordion__meta"><span class="eh-mirror-pill ${incognitoOn ? 'eh-mirror-pill--accent' : ''}">${incognitoOn ? 'Hidden (Incognito)' : 'Community Visible'}</span><span class="eh-settings-accordion__chev" aria-hidden="true">▾</span></span>
+                        </summary>
+                        <div class="eh-settings-accordion__body">
+                            <label class="eh-privacy-toggle-row">
+                                <span class="eh-privacy-toggle-row__text">
+                                    <strong>🔒 Incognito Mode</strong>
+                                    <small>Hide my avatar &amp; name from teammates and leaderboards</small>
+                                </span>
+                                <input type="checkbox" class="eh-privacy-switch" data-eh-pref-toggle="incognito_mode" ${incognitoOn ? 'checked' : ''} ${savingAttr}>
+                            </label>
+                            <label class="eh-privacy-toggle-row">
+                                <span class="eh-privacy-toggle-row__text">
+                                    <strong>🏷️ First Name Only on Postcards</strong>
+                                    <small>Show only your first name on shared island postcards (zero contact info ever shown).</small>
+                                </span>
+                                <input type="checkbox" class="eh-privacy-switch" data-eh-pref-toggle="share_first_name_only" ${firstNameOnlyOn ? 'checked' : ''} ${savingAttr}>
+                            </label>
+                            ${!isGuestActor ? `
+                            <label class="eh-privacy-toggle-row">
+                                <span class="eh-privacy-toggle-row__text">
+                                    <strong>🛡️ Hide My Badges &amp; Counts</strong>
+                                    <small>Keep your community titles, pinned badges, and gathering counts private on your showcase card.</small>
+                                </span>
+                                <input type="checkbox" class="eh-privacy-switch" data-eh-toggle-hide-badges="1" ${hideBadgesOn ? 'checked' : ''} ${savingAttr}>
+                            </label>` : ''}
                         </div>
-                        <label class="eh-privacy-toggle-row">
-                            <span class="eh-privacy-toggle-row__text">
-                                <strong>🔒 Incognito Mode</strong>
-                                <small>Hide my avatar &amp; name from teammates and leaderboards</small>
-                            </span>
-                            <input type="checkbox" class="eh-privacy-switch" data-eh-pref-toggle="incognito_mode" ${incognitoOn ? 'checked' : ''} ${savingAttr}>
-                        </label>
-                        <label class="eh-privacy-toggle-row">
-                            <span class="eh-privacy-toggle-row__text">
-                                <strong>🏷️ First Name Only on Postcards</strong>
-                                <small>Show only your first name on shared 3D Island postcards (zero contact info ever shown).</small>
-                            </span>
-                            <input type="checkbox" class="eh-privacy-switch" data-eh-pref-toggle="share_first_name_only" ${firstNameOnlyOn ? 'checked' : ''} ${savingAttr}>
-                        </label>
-                        ${!isGuestActor ? `
-                        <label class="eh-privacy-toggle-row">
-                            <span class="eh-privacy-toggle-row__text">
-                                <strong>🛡️ Hide My Badges &amp; Counts</strong>
-                                <small>Keep your community titles, pinned badges, and gathering counts private on your showcase card.</small>
-                            </span>
-                            <input type="checkbox" class="eh-privacy-switch" data-eh-toggle-hide-badges="1" ${this.avatarState && this.avatarState.savedExtras && this.avatarState.savedExtras.hideBadges ? 'checked' : ''} ${savingAttr}>
-                        </label>` : ''}
-                    </div>
+                    </details>
 
-                    <div class="eh-mirror-card" data-eh-settings-controls="1">
-                        <div class="eh-mirror-card__head">
+                    <details class="eh-mirror-card eh-settings-accordion" data-eh-settings-controls="1" data-eh-settings-accordion="controls" ${accOpen('controls')}>
+                        <summary class="eh-mirror-card__head eh-settings-accordion__head">
                             <h4>🕹️ Controls</h4>
-                            <span class="eh-mirror-pill">Device Prefs</span>
+                            <span class="eh-settings-accordion__meta"><span class="eh-mirror-pill">Device Prefs</span><span class="eh-settings-accordion__chev" aria-hidden="true">▾</span></span>
+                        </summary>
+                        <div class="eh-settings-accordion__body">
+                            <label class="eh-privacy-toggle-row">
+                                <span class="eh-privacy-toggle-row__text">
+                                    <strong>🕹️ Virtual Joystick</strong>
+                                    <small>Show the bottom-left thumbstick for free-roam walking around the island.</small>
+                                </span>
+                                <input type="checkbox" class="eh-privacy-switch" data-eh-local-pref="joystick" ${joyOn ? 'checked' : ''}>
+                            </label>
+                            <label class="eh-privacy-toggle-row">
+                                <span class="eh-privacy-toggle-row__text">
+                                    <strong>👆 Tap-to-Walk</strong>
+                                    <small>Tap open island ground to walk there, or tap any of the 12 camp benches to sit.</small>
+                                </span>
+                                <input type="checkbox" class="eh-privacy-switch" data-eh-local-pref="tapToWalk" ${tapWalkOn ? 'checked' : ''}>
+                            </label>
+                            <div class="eh-privacy-toggle-row">
+                                <span class="eh-privacy-toggle-row__text">
+                                    <strong>👁️ HUD View Layout</strong>
+                                    <small>Switch between clean Minimal View and expanded Full View stats bar.</small>
+                                </span>
+                                <button type="button" class="eh-btn-secondary eh-mirror-step-btn" data-eh-toggle-view-mode="1" aria-pressed="${isFullView ? 'true' : 'false'}">${isFullView ? 'Full View' : 'Minimal View'}</button>
+                            </div>
                         </div>
-                        <label class="eh-privacy-toggle-row">
-                            <span class="eh-privacy-toggle-row__text">
-                                <strong>🕹️ Virtual Joystick</strong>
-                                <small>Show the bottom-left thumbstick for free-roam walking around the island.</small>
-                            </span>
-                            <input type="checkbox" class="eh-privacy-switch" data-eh-local-pref="joystick" ${joyOn ? 'checked' : ''}>
-                        </label>
-                        <label class="eh-privacy-toggle-row">
-                            <span class="eh-privacy-toggle-row__text">
-                                <strong>👆 Tap-to-Walk</strong>
-                                <small>Tap open island ground to walk there, or tap any of the 12 camp benches to sit.</small>
-                            </span>
-                            <input type="checkbox" class="eh-privacy-switch" data-eh-local-pref="tapToWalk" ${tapWalkOn ? 'checked' : ''}>
-                        </label>
-                        <div class="eh-privacy-toggle-row">
-                            <span class="eh-privacy-toggle-row__text">
-                                <strong>👁️ HUD View Layout</strong>
-                                <small>Switch between clean Minimal View and expanded Full View stats bar.</small>
-                            </span>
-                            <button type="button" class="eh-btn-secondary eh-mirror-step-btn" data-eh-toggle-view-mode="1" aria-pressed="${isFullView ? 'true' : 'false'}">${isFullView ? 'Full View' : 'Minimal View'}</button>
-                        </div>
-                    </div>
+                    </details>
 
-                    <div class="eh-mirror-card" data-eh-settings-notifications="1">
-                        <div class="eh-mirror-card__head">
+                    <details class="eh-mirror-card eh-settings-accordion" data-eh-settings-notifications="1" data-eh-settings-accordion="notifications" ${accOpen('notifications')}>
+                        <summary class="eh-mirror-card__head eh-settings-accordion__head">
                             <h4>🔔 Notifications</h4>
-                            <span class="eh-mirror-pill">${this.loadHideGreetingPopupsPref() ? 'Quiet Mode' : 'Live Pop-ups'}</span>
+                            <span class="eh-settings-accordion__meta"><span class="eh-mirror-pill">${hidePopupsPref ? 'Quiet Mode' : 'Live Pop-ups'}</span><span class="eh-settings-accordion__chev" aria-hidden="true">▾</span></span>
+                        </summary>
+                        <div class="eh-settings-accordion__body">
+                            <label class="eh-privacy-toggle-row">
+                                <span class="eh-privacy-toggle-row__text">
+                                    <strong>🔕 Hide Greeting Pop-ups</strong>
+                                    <small>Keep incoming friend greetings and co-op invites in the bottom counter badge instead of showing pop-up banners.</small>
+                                </span>
+                                <input type="checkbox" class="eh-privacy-switch" data-eh-local-pref="hideGreetingPopups" ${hidePopupsChecked ? 'checked' : ''}>
+                            </label>
                         </div>
-                        <label class="eh-privacy-toggle-row">
-                            <span class="eh-privacy-toggle-row__text">
-                                <strong>🔕 Hide Greeting Pop-ups</strong>
-                                <small>Keep incoming friend greetings and co-op invites in the bottom counter badge instead of showing pop-up banners.</small>
-                            </span>
-                            <input type="checkbox" class="eh-privacy-switch" data-eh-local-pref="hideGreetingPopups" ${this.peerInboxState.hidePopups ? 'checked' : ''}>
-                        </label>
-                    </div>
+                    </details>
 
-                    <div class="eh-mirror-card" data-eh-settings-audio="1">
-                        <div class="eh-mirror-card__head">
+                    <details class="eh-mirror-card eh-settings-accordion" data-eh-settings-audio="1" data-eh-settings-accordion="audio" ${accOpen('audio')}>
+                        <summary class="eh-mirror-card__head eh-settings-accordion__head">
                             <h4>🔊 Audio</h4>
+                            <span class="eh-settings-accordion__meta"><span class="eh-mirror-pill">${soundOn ? 'On' : 'Muted'}</span><span class="eh-settings-accordion__chev" aria-hidden="true">▾</span></span>
+                        </summary>
+                        <div class="eh-settings-accordion__body">
+                            <label class="eh-privacy-toggle-row">
+                                <span class="eh-privacy-toggle-row__text">
+                                    <strong>${soundOn ? '🔊 Sound Effects On' : '🔇 Sound Effects Muted'}</strong>
+                                    <small>Synced with the top-bar speaker icon for clicks, chimes, and celebration tones.</small>
+                                </span>
+                                <input type="checkbox" class="eh-privacy-switch" data-eh-local-pref="sound" ${soundOn ? 'checked' : ''}>
+                            </label>
                         </div>
-                        <label class="eh-privacy-toggle-row">
-                            <span class="eh-privacy-toggle-row__text">
-                                <strong>${soundOn ? '🔊 Sound Effects On' : '🔇 Sound Effects Muted'}</strong>
-                                <small>Synced with the top-bar speaker icon for clicks, chimes, and celebration tones.</small>
-                            </span>
-                            <input type="checkbox" class="eh-privacy-switch" data-eh-local-pref="sound" ${soundOn ? 'checked' : ''}>
-                        </label>
-                    </div>
+                    </details>
 
-                    <div class="eh-mirror-card" data-eh-settings-graphics="1">
-                        <div class="eh-mirror-card__head">
+                    <details class="eh-mirror-card eh-settings-accordion" data-eh-settings-graphics="1" data-eh-settings-accordion="graphics" ${accOpen('graphics')}>
+                        <summary class="eh-mirror-card__head eh-settings-accordion__head">
                             <h4>✨ Graphics</h4>
-                            <span class="eh-mirror-pill">${isEco ? 'Eco Mode' : 'Standard'}</span>
+                            <span class="eh-settings-accordion__meta"><span class="eh-mirror-pill">${isEco ? 'Eco Mode' : 'Standard'}</span><span class="eh-settings-accordion__chev" aria-hidden="true">▾</span></span>
+                        </summary>
+                        <div class="eh-settings-accordion__body">
+                            <div class="eh-mode-grid" role="group" aria-label="Graphics performance mode">
+                                <button type="button" class="eh-mode-btn ${!isEco ? 'eh-mode-btn--active' : ''}" data-eh-graphics-mode="standard" aria-pressed="${!isEco ? 'true' : 'false'}">
+                                    <strong>✨ Standard</strong>
+                                    <span>Full warm embers &amp; crisp shadows</span>
+                                </button>
+                                <button type="button" class="eh-mode-btn ${isEco ? 'eh-mode-btn--active' : ''}" data-eh-graphics-mode="eco" aria-pressed="${isEco ? 'true' : 'false'}">
+                                    <strong>🍃 Eco Mode</strong>
+                                    <span>Lighter embers &amp; shadows for older phones</span>
+                                </button>
+                            </div>
                         </div>
-                        <div class="eh-mode-grid" role="group" aria-label="Graphics performance mode">
-                            <button type="button" class="eh-mode-btn ${!isEco ? 'eh-mode-btn--active' : ''}" data-eh-graphics-mode="standard" aria-pressed="${!isEco ? 'true' : 'false'}">
-                                <strong>✨ Standard</strong>
-                                <span>Full warm embers &amp; crisp shadows</span>
-                            </button>
-                            <button type="button" class="eh-mode-btn ${isEco ? 'eh-mode-btn--active' : ''}" data-eh-graphics-mode="eco" aria-pressed="${isEco ? 'true' : 'false'}">
-                                <strong>🍃 Eco Mode</strong>
-                                <span>Lighter embers &amp; shadows for older phones</span>
-                            </button>
-                        </div>
-                    </div>
+                    </details>
 
                     ${isLeader ? `
                         <div class="eh-mirror-card eh-mirror-card--highlight" data-eh-settings-leader="1">
@@ -12289,13 +12392,17 @@ const EmberHavenEngine = {
                                 <h4>🛡️ Leader Controls</h4>
                                 <span class="eh-mirror-pill eh-mirror-pill--accent">Authorized</span>
                             </div>
-                            <p class="eh-mirror-muted">Manage Alpha Youth pacing, screen-time limits, activity categories, and custom 3D island places.</p>
+                            <p class="eh-mirror-muted">Manage feature rollout, screen-time limits, Squad Chat policy, activity categories, and custom island places.</p>
                             <button type="button" class="eh-btn-primary eh-mirror-step-btn" data-eh-open-leader-settings="1">🛡️ Open Leader Controls</button>
                         </div>
                     ` : ''}
                 </div>
             </div>
         `;
+
+        this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
+        this.sheetEl.innerHTML = html;
+        this.sheetEl.hidden = false;
     },
 
     // ========================================================================
@@ -12679,6 +12786,9 @@ const EmberHavenEngine = {
 
     async updateHideBadgesSetting(nextHidden, { persistImmediately = false } = {}) {
         const flag = Boolean(nextHidden);
+        if (!this.avatarState || typeof this.avatarState !== 'object') {
+            this.avatarState = {};
+        }
         this.avatarState.draftExtras = { ...(this.avatarState.draftExtras || {}), hideBadges: flag };
         if (!persistImmediately) {
             this.avatarState.dirty = true;
