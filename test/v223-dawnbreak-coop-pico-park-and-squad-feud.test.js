@@ -833,9 +833,9 @@ test('v223 — 3. Node VM 3D Dawnbreak Co-Op Runtime: Pre-Game Lobby Pause, All-
     const lobbyPanel = engine.overlayEl.querySelector('[data-kdb-lobby-panel="1"]');
     assert.ok(lobbyPanel && lobbyPanel.hidden === false, 'Pre-game Mode & Squad Lobby panel must be visible');
     assert.ok(lobbyPanel.innerHTML.includes('Play Solo'));
-    assert.ok(lobbyPanel.innerHTML.includes('Co-Op Squad'));
+    assert.ok(lobbyPanel.innerHTML.includes('Campfire'));
     assert.ok(lobbyPanel.innerHTML.includes('2v2 Partner Clash'));
-    assert.ok(lobbyPanel.innerHTML.includes('Beat Squad Challenge'));
+    assert.ok(lobbyPanel.innerHTML.includes('Beat Campfire Challenge'));
 
     // Run 60 frames with input while lobby is open -> ZERO movement, ZERO elapsedSec, ZERO target triggers!
     const startX = engine.playerPos.x;

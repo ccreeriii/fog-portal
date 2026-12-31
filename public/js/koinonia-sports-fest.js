@@ -3219,21 +3219,16 @@ const KoinoniaSportsFest = {
         }
         if (rawAutoRoomCode && meta.supportsMultiplayer) {
             const internalCode = String(rawAutoRoomCode).trim().toUpperCase();
-            const isHostRole = Boolean(this.opts.isPartyHost || this.opts.partyRole === 'host');
             if (!skipLobby) this.setLobbyOpen(true);
             this.ensureSportsWsConnected(() => {
-                if (isHostRole) {
-                    this.sendWs({
-                        type: 'create_room',
-                        sportSlug: this.uiState.sportSlug,
-                        mode: this.mpState.selectedMode,
-                        variant: this.mpState.selectedVariant,
-                        roomCode: internalCode,
-                        quickMatch: false
-                    });
-                } else {
-                    this.sendWs({ type: 'join_room', code: internalCode });
-                }
+                this.sendWs({
+                    type: 'create_room',
+                    sportSlug: this.uiState.sportSlug,
+                    mode: this.mpState.selectedMode,
+                    variant: this.mpState.selectedVariant,
+                    roomCode: internalCode,
+                    quickMatch: false
+                });
             });
         }
     },

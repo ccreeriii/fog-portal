@@ -9575,13 +9575,6 @@ const EmberHavenEngine = {
                             <span class="eh-dock-btn__sub">${wateredToday ? '+Streak active' : '+25 Water · +15 LP'}</span>
                         </span>
                     </button>
-                    <button type="button" class="eh-dock-btn eh-dock-btn--coop ${isRestMode ? 'eh-dock-btn--resting' : ''}" data-eh-open-online-lobby="1">
-                        <span class="eh-dock-btn__icon" aria-hidden="true">${isRestMode ? '🌙' : '🎮'}</span>
-                        <span class="eh-actions-popover__copy">
-                            <span class="eh-dock-btn__label">Live Lobby</span>
-                            <span class="eh-dock-btn__sub">${isRestMode ? 'Resting' : 'Invite Online Friends'}</span>
-                        </span>
-                    </button>
                     <button type="button" class="eh-dock-btn eh-dock-btn--coop ${isRestMode ? 'eh-dock-btn--resting' : ''}" data-ember-haven-action="open-coop">
                         <span class="eh-dock-btn__icon" aria-hidden="true">${isRestMode ? '🌙' : '🤝'}</span>
                         <span class="eh-actions-popover__copy">
@@ -10187,6 +10180,8 @@ const EmberHavenEngine = {
     },
 
     async openMirrorModal() {
+        this.ensureModalNavObserver();
+        this.pushModalNavCurrent('hero_dashboard');
         this.audio.playSoftClick();
         this.mirrorState.errorMsg = '';
         this.renderMirrorModal();
@@ -10891,6 +10886,8 @@ const EmberHavenEngine = {
     },
 
     openPlaceModal(slug) {
+        this.ensureModalNavObserver();
+        this.pushModalNavCurrent('place_hub');
         const place = this.findPlaceBySlug(slug);
         if (!place) return;
         this.audio.playSoftClick();
@@ -11598,7 +11595,7 @@ const EmberHavenEngine = {
                     <strong>${escapeHtml(syncedEv.title || 'FOG Sports Fest')}</strong>
                     <div class="eh-place-event-card__meta">${escapeHtml(syncedEv.date || '')}${syncedEv.venue ? ` · ${escapeHtml(syncedEv.venue)}` : ''}</div>
                     <div class="ks-synced-event-card__actions">
-                        <button type="button" class="eh-btn-secondary ks-mini-btn" data-eh-portal-jump="events">${syncedEv.isPreRegistered ? '📅 View Event in Portal' : '📅 Pre-Register for Sports Fest'}</button>
+                        ${syncedEv.isPreRegistered ? '<span class="eh-mirror-pill eh-mirror-pill--verified">✓ Pre-Registered!</span>' : (this.isPublicWorldMode() ? `<button type="button" class="eh-btn-primary ks-mini-btn" data-eh-guest-quick-prereg="${Number(syncedEv.id)}" data-eh-guest-prereg-title="${escapeHtml(syncedEv.name || 'Sports Fest')}">🎟️ Quick Pre-Register</button>` : `<button type="button" class="eh-btn-primary ks-mini-btn" data-eh-hub-prereg="${Number(syncedEv.id)}" data-eh-hub-prereg-slug="sports-fest-grounds">🎟️ 1-Tap Pre-Register</button>`)}
                     </div>
                </div>`
             : '';
@@ -11845,9 +11842,6 @@ const EmberHavenEngine = {
                     <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
                 </div>
                 <div class="eh-sheet__body" data-scrollable="1">
-                    <div class="eh-playhub-lobby-strip">
-                        <button type="button" class="eh-btn-primary eh-playhub-lobby-btn" data-eh-open-online-lobby="1">🎮 Live Lobby / Invite Friends</button>
-                    </div>
                     ${this.renderFeatureCardHtml('campaigns', `<button type="button" class="eh-public-hub-card eh-public-hub-card--dawnbreak" data-eh-open-dawnbreak="1"><span class="eh-public-hub-card__head"><span class="eh-public-hub-card__icon">🌅</span><strong>Season 1: Dawnbreak (30-Day Adventure)</strong><span class="eh-hub-live-pill" data-eh-hub-count="dawnbreak" hidden></span></span><small>Jan 2027 · Harbor Crew · 5 Island Biomes &amp; Weekend Co-Op</small></button>`)}
                     <div class="eh-public-hub-grid" data-eh-play-hub-grid="1">
                         ${this.renderFeatureCardHtml('sports_fest', `<button type="button" class="eh-public-hub-card eh-public-hub-card--sports" data-eh-open-sports-hub="1"><span class="eh-public-hub-card__head"><span class="eh-public-hub-card__icon">🏅</span><strong>Play Sports</strong><span class="eh-hub-live-pill" data-eh-hub-count="sports_fest" hidden></span></span><small>Hoops, Penalty Kick, Beach Volley &amp; Sprint Relay</small></button>`)}
@@ -12356,6 +12350,8 @@ const EmberHavenEngine = {
     },
 
     async openLiveStageModal() {
+        this.ensureModalNavObserver();
+        this.pushModalNavCurrent('live_stage');
         if (!this.sheetEl) return;
         this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
         this.sheetEl.hidden = false;
@@ -13313,7 +13309,7 @@ const EmberHavenEngine = {
 
     async preRegisterPlaceHubEvent(placeSlug, eventId) {
         const id = Number(eventId);
-        if (!Number.isInteger(id) || id <= 0 || this.placeHubState.preRegBusyId !== null) return;
+        if (!Number.isInteger(id) || id <= 0 || Boolean(this.placeHubState && this.placeHubState.preRegBusyId)) return;
         this.placeHubState.preRegBusyId = id;
         const activePlaces = this.getActiveDistrictPlaces();
         const currentPlace = activePlaces.find((p) => String(p.slug || '') === String(placeSlug || ''))
@@ -13324,7 +13320,7 @@ const EmberHavenEngine = {
         try {
             const res = await fetch(`/api/koinonia/places/${encodeURIComponent(String(placeSlug || 'events'))}/events/${id}/preregister`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 'Content-Type': 'application/json', 'X-Idempotency-Key': `fog-hub-prereg-${id}-${Date.now()}` },
                 credentials: 'same-origin',
                 body: JSON.stringify({})
             });
@@ -13342,6 +13338,10 @@ const EmberHavenEngine = {
                 this.showToast(data.alreadyRegistered
                     ? '✓ You are already pre-registered for this gathering!'
                     : '🎉 Pre-registered! We are so excited to welcome you in person!');
+                if (this.upcomingEventsHubState && Array.isArray(this.upcomingEventsHubState.events)) {
+                    const uEv = this.upcomingEventsHubState.events.find((item) => Number(item.id) === id);
+                    if (uEv) uEv.isPreRegistered = true;
+                }
                 void this.fetchPlacesData({ includeInactive: false });
             } else {
                 this.showToast((data && data.error) || 'Could not complete pre-registration right now.');
@@ -13352,6 +13352,9 @@ const EmberHavenEngine = {
             this.placeHubState.preRegBusyId = null;
             if (currentPlace && this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehPlaceModal')) {
                 this.renderPlaceModal(currentPlace, { skipAutoFetch: true });
+            }
+            if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehUpcomingEventsModal')) {
+                this.renderUpcomingEventsHubModal();
             }
         }
     },
@@ -14093,6 +14096,8 @@ const EmberHavenEngine = {
     },
 
     openSettingsModal() {
+        this.ensureModalNavObserver();
+        this.pushModalNavCurrent('settings');
         if (this.audio && typeof this.audio.playSoftClick === 'function') {
             this.audio.playSoftClick();
         }
@@ -16705,6 +16710,8 @@ const EmberHavenEngine = {
     },
 
     async openEmberGalleryModal(targetYouthId = null) {
+        this.ensureModalNavObserver();
+        this.pushModalNavCurrent('ember_gallery');
         this.audio.playSoftClick();
         this.pushModalNavCurrent('ember_gallery');
         this.closeHudPopovers(false);
@@ -17060,6 +17067,8 @@ const EmberHavenEngine = {
     },
 
     async openGraceReportModal() {
+        this.ensureModalNavObserver();
+        this.pushModalNavCurrent('grace_report');
         this.audio.playSoftClick();
         this.closeHudPopovers(false);
         this.graceReportState.errorMsg = '';
@@ -18145,6 +18154,8 @@ const EmberHavenEngine = {
     },
 
     openPointsGuideModal() {
+        this.ensureModalNavObserver();
+        this.pushModalNavCurrent('points_guide');
         if (!this.sheetEl) return;
         this.audio.playSoftClick();
         this.closeHudPopovers(false);
@@ -19210,7 +19221,8 @@ const EmberHavenEngine = {
         }
 
         this.clearPartyLaunchCountdown();
-        const launchAt = Number(launch.launchAt) || (Date.now() + 3000);
+        const countdownSec = Math.max(1, Math.min(5, Number(launch.countdownSec) || 3));
+        const launchAt = Date.now() + countdownSec * 1000;
         const computeRem = () => Math.max(0, Math.ceil((launchAt - Date.now()) / 1000));
         st.launchCountdown = {
             ...launch,
@@ -19647,6 +19659,8 @@ const EmberHavenEngine = {
     // v242 — GOAL 2: MAIN MAP TROPHY ICON -> COMMUNITY RANKINGS HUB
     // ========================================================================
     async openTrophyHubModal(initialCategory = null) {
+        this.ensureModalNavObserver();
+        this.pushModalNavCurrent('trophy_hub');
         if (!this.sheetEl) return;
         this.audio.playSoftClick();
         this.closeHudPopovers(false);
@@ -19856,7 +19870,34 @@ const EmberHavenEngine = {
         if (this.sheetEl.querySelector('#ehPartyRoomModal')) {
             return { kind: 'party_room' };
         }
+        if (this.sheetEl.querySelector('#ehUpcomingEventsModal')) {
+            return { kind: 'upcoming_events' };
+        }
+        if (this.sheetEl.querySelector('[data-eh-play-hub-grid]')) {
+            return { kind: 'play_hub' };
+        }
+        if (this.sheetEl.querySelector('[data-eh-dawnbreak-view]') || this.sheetEl.querySelector('.eh-db-hub') || this.sheetEl.querySelector('#ehDawnbreakModal')) {
+            return { kind: 'dawnbreak_hub' };
+        }
+        if (this.sheetEl.querySelector('#ehSportsHubModal') || this.sheetEl.querySelector('[data-eh-sports-hub]')) {
+            return { kind: 'sports_hub' };
+        }
+        if (this.sheetEl.querySelector('#ehSettingsModal')) {
+            return { kind: 'settings' };
+        }
+        if (this.sheetEl.querySelector('#ehWorldLoopModal')) {
+            return { kind: 'world_loop' };
+        }
         return null;
+    },
+
+    ensureModalNavObserver() {
+        if (this._modalNavObserver || !this.sheetEl || typeof MutationObserver !== 'function') return;
+        this._modalNavObserver = new MutationObserver(() => {
+            if (this._syncingBackBtn) return;
+            this.syncModalNavBackButton();
+        });
+        this._modalNavObserver.observe(this.sheetEl, { childList: true, attributes: true, attributeFilter: ['hidden'] });
     },
 
     pushModalNavCurrent(nextKind = null) {
@@ -19872,22 +19913,28 @@ const EmberHavenEngine = {
 
     syncModalNavBackButton() {
         if (!this.sheetEl || this.sheetEl.hidden) return;
+        if (this.sheetEl.querySelector('#ehAvatarModal')) return;
         const stack = this.ensureModalNavStack();
         const head = this.sheetEl.querySelector('.eh-sheet__head');
         if (!head) return;
         const existing = head.querySelector('[data-eh-modal-back]');
-        if (stack.length === 0) {
-            if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
-            return;
-        }
-        if (!existing && typeof document !== 'undefined' && typeof document.createElement === 'function') {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'eh-modal-back-btn';
-            btn.setAttribute('data-eh-modal-back', '1');
-            btn.setAttribute('aria-label', 'Back to previous screen');
-            btn.textContent = '← Back';
-            head.insertBefore(btn, head.firstChild);
+        this._syncingBackBtn = true;
+        try {
+            if (stack.length === 0) {
+                if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+                return;
+            }
+            if (!existing && typeof document !== 'undefined' && typeof document.createElement === 'function') {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'eh-modal-back-btn';
+                btn.setAttribute('data-eh-modal-back', '1');
+                btn.setAttribute('aria-label', 'Back to previous screen');
+                btn.textContent = '\u2190 Back';
+                head.insertBefore(btn, head.firstChild);
+            }
+        } finally {
+            this._syncingBackBtn = false;
         }
     },
 
@@ -19921,6 +19968,19 @@ const EmberHavenEngine = {
                 await this.openLiveStageModal();
             } else if (prev.kind === 'party_room') {
                 this.reopenPartyRoom();
+            } else if (prev.kind === 'upcoming_events') {
+                await this.openUpcomingEventsHubModal();
+            } else if (prev.kind === 'play_hub') {
+                if (typeof this.openPublicPlayHubModal === 'function') this.openPublicPlayHubModal();
+                else if (typeof this.renderPublicPlayHubModal === 'function') this.renderPublicPlayHubModal();
+            } else if (prev.kind === 'dawnbreak_hub' && typeof this.openDawnbreakHubModal === 'function') {
+                await this.openDawnbreakHubModal();
+            } else if (prev.kind === 'sports_hub' && typeof this.openPublicSportsHubModal === 'function') {
+                this.openPublicSportsHubModal();
+            } else if (prev.kind === 'settings' && typeof this.openSettingsModal === 'function') {
+                this.openSettingsModal();
+            } else if (prev.kind === 'world_loop' && typeof this.openWorldLoopModal === 'function') {
+                await this.openWorldLoopModal();
             } else {
                 this.closeSheet();
             }
@@ -19928,6 +19988,90 @@ const EmberHavenEngine = {
             this._restoringModalNav = false;
             this.syncModalNavBackButton();
         }
+    },
+
+    async openUpcomingEventsHubModal() {
+        if (!this.sheetEl) return;
+        this.ensureModalNavObserver();
+        this.pushModalNavCurrent('upcoming_events');
+        this.upcomingEventsHubState = { loading: true, error: '', events: [] };
+        this.renderUpcomingEventsHubModal();
+        try {
+            const res = await fetch('/api/koinonia/public/live-stage', { credentials: 'same-origin', cache: 'no-store' });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.ok) {
+                const merged = [];
+                const seen = new Set();
+                const pushEv = (ev) => {
+                    if (!ev || !ev.id) return;
+                    const id = Number(ev.id);
+                    if (!Number.isInteger(id) || id <= 0 || seen.has(id)) return;
+                    seen.add(id);
+                    merged.push(ev);
+                };
+                if (data.featuredEvent) pushEv(data.featuredEvent);
+                if (Array.isArray(data.events)) data.events.forEach(pushEv);
+                this.upcomingEventsHubState.events = merged;
+            } else {
+                this.upcomingEventsHubState.error = (data && data.error) || 'Unable to load upcoming gatherings.';
+            }
+        } catch (_err) {
+            this.upcomingEventsHubState.error = 'Checking upcoming gatherings requires an internet connection.';
+        } finally {
+            this.upcomingEventsHubState.loading = false;
+            if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehUpcomingEventsModal')) {
+                this.renderUpcomingEventsHubModal();
+            }
+        }
+    },
+
+    renderUpcomingEventsHubModal() {
+        if (!this.sheetEl) return;
+        const st = this.upcomingEventsHubState || { loading: false, error: '', events: [] };
+        const isGuest = this.isPublicWorldMode();
+        const list = Array.isArray(st.events) ? st.events : [];
+        const cardsHtml = st.loading
+            ? '<p class="eh-chapter-card__sub">Loading upcoming FOG gatherings\u2026</p>'
+            : (st.error
+                ? `<div class="eh-coop-error">${escapeHtml(st.error)}</div>`
+                : (list.length === 0
+                    ? '<p class="eh-chapter-card__sub">No upcoming gatherings posted yet \u2014 check back soon!</p>'
+                    : list.map((ev) => {
+                        const evId = Number(ev.id);
+                        const guestDone = Boolean(this.guestPreRegDoneIds && this.guestPreRegDoneIds.has(evId));
+                        const busy = Boolean(this.placeHubState && Number(this.placeHubState.preRegBusyId) === evId);
+                        let btnHtml = '';
+                        if (isGuest) {
+                            btnHtml = guestDone
+                                ? '<span class="eh-mirror-pill eh-mirror-pill--verified">\u2713 Pre-Registered!</span>'
+                                : `<button type="button" class="eh-btn-primary eh-btn-sm" data-eh-guest-quick-prereg="${evId}" data-eh-guest-prereg-title="${escapeHtml(ev.title || 'FOG Gathering')}">\uD83C\uDF9F\uFE0F Quick Pre-Register</button>`;
+                        } else if (ev.isPreRegistered) {
+                            btnHtml = '<span class="eh-mirror-pill eh-mirror-pill--verified">\u2713 Pre-Registered!</span>';
+                        } else {
+                            btnHtml = `<button type="button" class="eh-btn-primary eh-btn-sm" data-eh-hub-prereg="${evId}" data-eh-hub-prereg-slug="events" ${busy ? 'disabled' : ''}>${busy ? 'Saving\u2026' : '\uD83C\uDF9F\uFE0F 1-Tap Pre-Register'}</button>`;
+                        }
+                        return `<div class="eh-mirror-card" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;"><div><strong>${escapeHtml(ev.title || 'FOG Gathering')}</strong><div class="eh-chapter-card__sub" style="margin:2px 0 0;">${escapeHtml(ev.eventDate || '')}${ev.eventTime ? ' \u00B7 ' + escapeHtml(ev.eventTime) : ''}${ev.locationLabel ? ' \u00B7 ' + escapeHtml(ev.locationLabel) : ''}</div></div><div>${btnHtml}</div></div>`;
+                    }).join('')));
+        this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
+        this.sheetEl.hidden = false;
+        this.sheetEl.innerHTML = `
+            <div id="ehUpcomingEventsModal" class="eh-sheet eh-sheet--mirror eh-public-modal kpub-modal" role="dialog" aria-modal="true" aria-label="Upcoming FOG Gatherings">
+                <div class="eh-sheet__head">
+                    <div>
+                        <span class="eh-eyebrow">Real-Life Fellowship</span>
+                        <h3>\uD83D\uDCC5 Upcoming Gatherings &amp; Pre-Register</h3>
+                    </div>
+                    <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">\u2715</button>
+                </div>
+                <div class="eh-sheet__body" data-scrollable="1">
+                    <p class="eh-chapter-card__sub" style="margin-top:0;">Save your seat right here without leaving Koinonia.</p>
+                    ${cardsHtml}
+                    ${!isGuest ? '<div style="margin-top:12px;text-align:center;"><button type="button" class="eh-btn-secondary eh-btn-sm" data-eh-portal-jump="events">\uD83D\uDCC5 Open Full Calendar in Portal \u2192</button></div>' : ''}
+                </div>
+            </div>
+        `;
+        this.syncModalNavBackButton();
+        this.syncRoamJoystickVisibility();
     },
 
     openGuestQuickPreRegModal(eventId, eventTitle = 'FOG Gathering') {
@@ -20907,13 +21051,8 @@ const EmberHavenEngine = {
                     return;
                 }
                 if (target.closest('[data-eh-open-upcoming-events]')) {
-                    if (this.avatarState && this.avatarState.open) {
-                        this.cancelAvatarCustomization({ skipCloseSheet: false });
-                    }
-                    this.close();
-                    if (typeof window !== 'undefined' && typeof window.switchTab === 'function') {
-                        window.switchTab('eventsTab');
-                    }
+                    this.audio.playSoftClick();
+                    void this.openUpcomingEventsHubModal();
                     return;
                 }
                 const showcaseBadgeBtn = target.closest('[data-eh-showcase-badge]');

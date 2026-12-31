@@ -8406,7 +8406,7 @@ export class DawnbreakMissionEngine {
                     ? `👏 #3 Solid Pick! +${pts} Pulse Pts`
                     : `💡 #4 Wildcard Pick! +${pts} Pulse Pts`));
         const syncBonusHtml = syncBonus > 0
-            ? `<div class="kdb-sync-bonus-banner" data-kdb-sync-bonus="1">🎉 +${syncBonus} Team Sync Bonus! Great squad coordination!</div>`
+            ? `<div class="kdb-sync-bonus-banner" data-kdb-sync-bonus="1">🎉 +${syncBonus} Team Sync Bonus! Great Campfire teamwork!</div>`
             : '';
         const coopScoreHtml = (this.coopState && this.coopState.active)
             ? `<div class="kdb-coop-pulse-bar" data-kdb-coop-pulse-bar="1">${this._buildCoopPulseStatusHtml()}</div>`
@@ -8633,7 +8633,7 @@ export class DawnbreakMissionEngine {
                 </div>
                 <div class="kdb-hud-actions" data-no-orbit="1">
                     <button type="button" class="kdb-icon-btn" data-kdb-cheer-toggle="1" aria-label="Tactical Callouts and Preset Cheers" title="Callouts &amp; Cheers" hidden>📣</button>
-                    <button type="button" class="kdb-icon-btn kdb-squad-chat-btn" data-kdb-squad-chat-toggle="1" aria-label="Squad Chat" title="Squad Chat" hidden>💬</button>
+                    <button type="button" class="kdb-icon-btn kdb-squad-chat-btn" data-kdb-squad-chat-toggle="1" aria-label="Campfire Chat" title="Campfire Chat" hidden>💬</button>
                     <button type="button" class="kdb-icon-btn" data-kdb-zoom="-0.15" aria-label="Zoom In">＋</button>
                     <button type="button" class="kdb-icon-btn" data-kdb-zoom="0.15" aria-label="Zoom Out">−</button>
                     <button type="button" class="kdb-icon-btn" data-kdb-zoom-reset="1" aria-label="Reset Camera">🔭</button>
@@ -8811,7 +8811,7 @@ export class DawnbreakMissionEngine {
             if (this.coopState.challengeRecord) {
                 const targetRec = this.coopState.challengeRecord;
                 const beatScore = totalPulse >= (Number(targetRec.squadPulseScore) || 0);
-                challengeCompareHtml = `<div class="kdb-challenge-compare">${beatScore ? '🏆 You Beat Target Squad' : '🔥 Target Squad'} (${escapeHtml(targetRec.challengeCode)}): <strong>${targetRec.squadPulseScore} pts</strong> in ${_formatDurationClock(targetRec.elapsedMs)}</div>`;
+                challengeCompareHtml = `<div class="kdb-challenge-compare">${beatScore ? '🏆 You Beat Target Campfire' : '🔥 Target Campfire'} (${escapeHtml(targetRec.challengeCode)}): <strong>${targetRec.squadPulseScore} pts</strong> in ${_formatDurationClock(targetRec.elapsedMs)}</div>`;
             }
             const codeDisplay = this.coopState.lastCreatedChallengeCode
                 ? `<div class="kdb-challenge-code-pill" data-kdb-created-challenge="1">Challenge Code: <strong>${escapeHtml(this.coopState.lastCreatedChallengeCode)}</strong> (Copied!)</div>`
@@ -8819,8 +8819,8 @@ export class DawnbreakMissionEngine {
             squadVictoryHtml = `
                 <div class="kdb-squad-victory" data-kdb-squad-victory="1">
                     <div class="kdb-squad-victory__grid">
-                        <div><small>⏱️ Squad Time</small><strong>${_formatDurationClock(elapsedMs)}</strong></div>
-                        <div><small>📊 Squad Pulse</small><strong>${totalPulse} pts</strong></div>
+                        <div><small>⏱️ Campfire Time</small><strong>${_formatDurationClock(elapsedMs)}</strong></div>
+                        <div><small>📊 Campfire Pulse</small><strong>${totalPulse} pts</strong></div>
                         <div><small>🤝 Sync Bonuses</small><strong>${syncBonuses}× (+${syncBonuses * DAWNBREAK_TEAM_SYNC_BONUS_PTS})</strong></div>
                     </div>
                     ${clashSummary}
@@ -10059,7 +10059,7 @@ export class DawnbreakMissionEngine {
                 <div class="kdb-lobby-card" role="dialog" aria-modal="true" aria-label="Dawnbreak Squad Room">
                     <div class="kdb-lobby-head">
                         <div>
-                            <span class="kdb-eyebrow">Day ${this.layout.day} · ${cs.mode === 'clash_2v2' ? '⚔️ 2v2 Partner Clash' : '🤝 Co-Op Squad (2–4P)'}</span>
+                            <span class="kdb-eyebrow">Day ${this.layout.day} · ${cs.mode === 'clash_2v2' ? '⚔️ 2v2 Partner Clash' : '🔥 Campfire · Co-Op (2–4P)'}</span>
                             <h3>${escapeHtml(this.dayDef.title)}</h3>
                         </div>
                         <button type="button" class="kdb-btn-ghost" data-kdb-leave-coop="1">Leave</button>
@@ -10091,18 +10091,25 @@ export class DawnbreakMissionEngine {
                     </div>
                 </div>
                 <button type="button" class="kdb-btn-primary kdb-btn-solo" data-kdb-play-solo="1">▶ Play Solo</button>
-                <div class="kdb-lobby-divider">OR PLAY TOGETHER (PARTY ROOM)</div>
+                <div class="kdb-lobby-divider" style="display:flex;align-items:center;justify-content:center;gap:6px;">
+  <span>🔥 CAMPFIRE <small style="opacity:.82;font-weight:600;">(Co-Op)</small></span>
+  <button type="button" class="kdb-btn-chip" data-kdb-campfire-explainer="1" aria-label="What is a Campfire?" title="What is a Campfire?" style="padding:2px 8px;min-height:24px;font-weight:800;">?</button>
+</div>
+<div class="kdb-campfire-explainer" data-kdb-campfire-explainer-box="1" hidden style="background:#FFFDF7;border:1px solid #F3D9A4;border-radius:12px;padding:10px 12px;margin:6px 0 8px;font-size:12px;line-height:1.45;color:#1F2937;text-align:left;">
+  <strong>What is a Campfire?</strong> Informal fellowship &amp; co-op play groups (create up to 3, join up to 15). Once a Campfire gathers actively in real life, leaders can convert it into a permanent official <strong>Fire Circle</strong>!
+</div>
                 <div class="kdb-lobby-modes">
-                    <button type="button" class="kdb-mode-btn${!isClash ? ' is-active' : ''}" data-kdb-coop-mode="coop">🤝 Co-Op Squad (2–4P)</button>
+                    <button type="button" class="kdb-mode-btn${!isClash ? ' is-active' : ''}" data-kdb-coop-mode="coop">🔥 Campfire · Co-Op (2–4P)</button>
                     <button type="button" class="kdb-mode-btn${isClash ? ' is-active' : ''}" data-kdb-coop-mode="clash_2v2">⚔️ 2v2 Partner Clash</button>
                 </div>
                 <button type="button" class="kdb-btn-primary" data-kdb-open-party-room="1" data-kdb-open-online-lobby="1" style="width:100%;">🤝 Play with Friends (Party Room)</button>
+<button type="button" class="kdb-btn-chip" data-kdb-open-campfires="1" style="width:100%;margin-top:6px;">🔥 Create / Manage My Campfires</button>
                 <div class="kdb-lobby-btn-row">
                     <button type="button" class="kdb-btn-secondary" data-kdb-quick-match="1" style="width:100%;">⚡ Quick Match</button>
                 </div>
                 <div class="kdb-lobby-join-row">
                     <input type="text" class="kdb-lobby-code-input" data-kdb-challenge-code="1" maxlength="4" placeholder="BEAT" aria-label="Optional 4-letter Squad Challenge Code" />
-                    <button type="button" class="kdb-btn-chip" data-kdb-load-challenge="1">🏆 Beat Squad Challenge</button>
+                    <button type="button" class="kdb-btn-chip" data-kdb-load-challenge="1">🏆 Beat Campfire Challenge</button>
                 </div>
                 ${challengeBannerHtml}
                 <button type="button" class="kdb-btn-ghost" data-kdb-exit="1">← Back to Dawnbreak Map</button>
@@ -10233,6 +10240,10 @@ export class DawnbreakMissionEngine {
                 for (const ak of Array.from(cs.remotePeers.keys())) {
                     if (!keep.has(ak)) this.removeRemoteTeammate(ak);
                 }
+            }
+            if (cs.partyAutoStart && cs.status === 'waiting' && !cs.active && cs.isHost && cs.roomPlayers.length >= 2) {
+                cs.partyAutoStart = false;
+                this._sendCoopWs({ type: 'start_run' });
             }
             if (this.lobbyOpen) this._renderLobbyPanel();
             if (cs.squadChatOpen) this._renderSquadChatDrawer();
@@ -10372,7 +10383,7 @@ export class DawnbreakMissionEngine {
             }
             this.coopState.challengeCode = data.record.challengeCode;
             this.coopState.challengeRecord = data.record;
-            this.showToast(`🏆 Loaded Target Squad ${data.record.challengeCode}: ${data.record.squadPulseScore} pts!`, 2.4);
+            this.showToast(`🏆 Loaded Target Campfire ${data.record.challengeCode}: ${data.record.squadPulseScore} pts!`, 2.4);
             this._renderLobbyPanel();
             this._refreshCoopHudDom();
             return data.record;
@@ -10642,6 +10653,25 @@ export const KoinoniaDawnbreak3D = {
             }
         });
         activeEngine.mountDom();
+        if (activeEngine.overlayEl && typeof activeEngine.overlayEl.addEventListener === 'function') {
+            activeEngine.overlayEl.addEventListener('click', (ev) => {
+                const t = ev && ev.target && typeof ev.target.closest === 'function' ? ev.target : null;
+                if (!t) return;
+                if (t.closest('[data-kdb-campfire-explainer]')) {
+                    const box = activeEngine.overlayEl.querySelector('[data-kdb-campfire-explainer-box="1"]');
+                    if (box) box.hidden = !box.hidden;
+                    return;
+                }
+                if (t.closest('[data-kdb-open-campfires]')) {
+                    activeEngine.close();
+                    if (typeof window !== 'undefined' && window.EmberHaven3D && typeof window.EmberHaven3D.openCampfiresUI === 'function') {
+                        window.EmberHaven3D.openCampfiresUI();
+                    } else if (typeof window !== 'undefined' && window.KoinoniaCampfiresUI && typeof window.KoinoniaCampfiresUI.open === 'function') {
+                        window.KoinoniaCampfiresUI.open();
+                    }
+                }
+            });
+        }
         const rawAutoRoomCode = opts && (opts.autoJoinRoomCode || opts.joinRoomCode);
         if (rawAutoRoomCode && typeof activeEngine._connectCoopWs === 'function') {
             const internalCode = String(rawAutoRoomCode).trim().toUpperCase();
@@ -10650,18 +10680,14 @@ export const KoinoniaDawnbreak3D = {
                 activeEngine.coopState.lobbyOpen = false;
                 activeEngine.coopState.preGameWaiting = false;
             }
-            const isHostRole = Boolean(opts.isPartyHost || opts.partyRole === 'host');
+            activeEngine.coopState.partyAutoStart = Boolean(opts.skipPreGameLobby);
             activeEngine._connectCoopWs(() => {
-                if (isHostRole) {
-                    activeEngine._sendCoopWs({
-                        type: 'create_room',
-                        mode: activeEngine.coopState.selectedMode || 'coop',
-                        dayNumber: activeEngine.layout.day,
-                        roomCode: internalCode
-                    });
-                } else {
-                    activeEngine._sendCoopWs({ type: 'join_room', code: internalCode });
-                }
+                activeEngine._sendCoopWs({
+                    type: 'create_room',
+                    mode: activeEngine.coopState.selectedMode || 'coop',
+                    dayNumber: activeEngine.layout.day,
+                    roomCode: internalCode
+                });
             });
         }
         return activeEngine;

@@ -496,17 +496,12 @@ export const KoinoniaSummitTrials = {
             this.startSelectedCourse();
             if (KoinoniaObbyEngine && typeof KoinoniaObbyEngine.connectSummitRaceWs === 'function') {
                 const internalCode = String(rawAutoRoomCode).trim().toUpperCase();
-                const isHostRole = Boolean(options.isPartyHost || options.partyRole === 'host');
-                if (isHostRole) {
-                    KoinoniaObbyEngine.connectSummitRaceWs({
-                        type: 'create_room',
-                        courseSlug: this.state.selectedCourse,
-                        tier: this.state.selectedTier,
-                        roomCode: internalCode
-                    });
-                } else {
-                    KoinoniaObbyEngine.connectSummitRaceWs({ type: 'join_room', code: internalCode });
-                }
+                KoinoniaObbyEngine.connectSummitRaceWs({
+                    type: 'create_room',
+                    courseSlug: this.state.selectedCourse,
+                    tier: this.state.selectedTier,
+                    roomCode: internalCode
+                });
             }
         }
     },
