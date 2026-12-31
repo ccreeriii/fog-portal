@@ -28,8 +28,8 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { KoinoniaVisualPBR } from './koinonia-visual-pbr.js?v=235';
-import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=235';
+import { KoinoniaVisualPBR } from './koinonia-visual-pbr.js?v=236';
+import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=236';
 
 export const MAIN_MAP_RIG_VERSION = 200;
 
@@ -845,32 +845,36 @@ export function getManilaTimeOfDayPalette(nowDate = new Date()) {
     if (hour >= 5 && hour < 10) {
         return {
             phase: 'morning', hour, label: 'Golden Dawn', preset: 'dawn', isNight: false,
-            skyTop: 0x38BDF8, hemiSky: 0xFFE8C8, hemiGround: 0x3A543E, hemiIntensity: 1.04,
-            sunHex: 0xFFD99A, sunIntensity: 1.84, fillHex: 0x93C5FD, fillIntensity: 0.48,
-            fogHex: 0xBAE6FD, fogDensity: 0.0036, exposure: 1.15, sunPosition: [30, 26, 20]
+            skyTop: 0x38BDF8, hemiSky: 0xFFF6E6, hemiGround: 0x82D4C9, hemiIntensity: 1.08,
+            sunHex: 0xFFE3B3, sunIntensity: 1.84, fillHex: 0x99D8FA, fillIntensity: 0.44,
+            rimHex: 0xFFDCA6, rimIntensity: 0.44,
+            fogHex: 0xCFECEB, fogDensity: 0.0034, exposure: 1.15, sunPosition: [30, 26, 20]
         };
     }
     if (hour >= 10 && hour < 16) {
         return {
             phase: 'day', hour, label: 'Bright Daylight', preset: 'coastal', isNight: false,
-            skyTop: 0x0EA5E9, hemiSky: 0xFFF8E7, hemiGround: 0x2F5938, hemiIntensity: 1.08,
-            sunHex: 0xFFF4CC, sunIntensity: 1.92, fillHex: 0x7DD3FC, fillIntensity: 0.52,
-            fogHex: 0xBAE6FD, fogDensity: 0.0030, exposure: 1.16, sunPosition: [18, 44, 16]
+            skyTop: 0x0EA5E9, hemiSky: 0xFFF8EB, hemiGround: 0x7DD3C8, hemiIntensity: 1.12,
+            sunHex: 0xFFF3D4, sunIntensity: 1.88, fillHex: 0x8FD6F8, fillIntensity: 0.44,
+            rimHex: 0xFFE3A8, rimIntensity: 0.42,
+            fogHex: 0xBCEEEB, fogDensity: 0.0032, exposure: 1.16, sunPosition: [18, 44, 16]
         };
     }
     if (hour >= 16 && hour < 19) {
         return {
             phase: 'sunset', hour, label: 'Golden Sunset', preset: 'golden', isNight: false,
-            skyTop: 0x2E325A, hemiSky: 0xFFD7A8, hemiGround: 0x2C3448, hemiIntensity: 0.96,
-            sunHex: 0xFFC98B, sunIntensity: 1.85, fillHex: 0x88B4FF, fillIntensity: 0.44,
-            fogHex: 0x5E435D, fogDensity: 0.0040, exposure: 1.12, sunPosition: [-28, 22, 24]
+            skyTop: 0x2E325A, hemiSky: 0xFFE2C2, hemiGround: 0xE59B72, hemiIntensity: 1.0,
+            sunHex: 0xFFC58A, sunIntensity: 1.86, fillHex: 0x93B8F2, fillIntensity: 0.42,
+            rimHex: 0xFFB870, rimIntensity: 0.50,
+            fogHex: 0xF2B88B, fogDensity: 0.0038, exposure: 1.12, sunPosition: [-28, 22, 24]
         };
     }
     return {
         phase: 'night', hour, label: 'Starry Night', preset: 'twilight', isNight: true,
-        skyTop: 0x0F172A, hemiSky: 0x93C5FD, hemiGround: 0x171B2D, hemiIntensity: 0.80,
-        sunHex: 0xC7DCFF, sunIntensity: 1.08, fillHex: 0xFDBA74, fillIntensity: 0.42,
-        fogHex: 0x141B34, fogDensity: 0.0058, exposure: 1.04, sunPosition: [-22, 32, -18]
+        skyTop: 0x0F172A, hemiSky: 0x93C5FD, hemiGround: 0x1E2A4A, hemiIntensity: 0.68,
+        sunHex: 0xC7DCFF, sunIntensity: 0.78, fillHex: 0x5B7BB2, fillIntensity: 0.34,
+        rimHex: 0xFDBA74, rimIntensity: 0.24,
+        fogHex: 0x121B36, fogDensity: 0.0056, exposure: 1.04, sunPosition: [-22, 32, -18]
     };
 }
 

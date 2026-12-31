@@ -16,8 +16,8 @@
      100% delegated data-kst-* listeners, strict escapeHtml(), zero WebGL leaks.
    ========================================================================== */
 
-import { KoinoniaObbyEngine, formatSpeedrunMs } from './koinonia-obby-core.js?v=235';
-import { createMainMapCameraRig, resolveActivePlayerAvatarConfig, resolveActivePlayerDisplayName } from './koinonia-main-map-rig.js?v=235';
+import { KoinoniaObbyEngine, formatSpeedrunMs } from './koinonia-obby-core.js?v=236';
+import { createMainMapCameraRig, resolveActivePlayerAvatarConfig, resolveActivePlayerDisplayName } from './koinonia-main-map-rig.js?v=236';
 
 const OVERLAY_ID = 'koinoniaSummitTrialsOverlay';
 
@@ -830,18 +830,29 @@ export const KoinoniaSummitTrials = {
             </button>
         `).join('');
 
+        const diamondPodiumFn = typeof window !== 'undefined' && window.KoinoniaDiamondPodium && typeof window.KoinoniaDiamondPodium.renderDiamondPodiumLeaderboardHtml === 'function'
+            ? window.KoinoniaDiamondPodium.renderDiamondPodiumLeaderboardHtml
+            : null;
         const boardRowsHtml = this.state.loadingBoard
             ? '<div class="kst-empty">Loading top climbers…</div>'
             : (this.state.leaderboard.length === 0
                 ? '<div class="kst-empty">No times yet on this course &amp; tier — be the first to set the pace!</div>'
-                : this.state.leaderboard.map((row) => `
-                    <div class="kst-board-row">
-                        <span class="kst-board-rank">#${Number(row.rank)}</span>
-                        <span class="kst-board-name">${escapeHtml(row.displayName)} ${row.zeroFallCrown ? '👑' : ''}</span>
-                        <span class="kst-board-meta">${Number(row.bestFalls)} falls</span>
-                        <strong class="kst-board-time">${escapeHtml(formatSpeedrunMs(row.bestMs))}</strong>
-                    </div>
-                `).join(''));
+                : (diamondPodiumFn
+                    ? diamondPodiumFn(this.state.leaderboard, {
+                        boardKey: `summit-${course.slug}-${tier.key}`,
+                        disclaimer: false,
+                        formatMetric: (row) => formatSpeedrunMs(row.bestMs),
+                        formatSubMeta: (row) => `${Number(row.bestFalls) || 0} falls`,
+                        resolveCrest: (row, rankNum) => (row.zeroFallCrown ? '👑' : (rankNum === 1 ? '🥇' : (rankNum === 2 ? '🥈' : '🥉')))
+                    })
+                    : this.state.leaderboard.map((row) => `
+                        <div class="kst-board-row">
+                            <span class="kst-board-rank">#${Number(row.rank)}</span>
+                            <span class="kst-board-name">${escapeHtml(row.displayName)} ${row.zeroFallCrown ? '👑' : ''}</span>
+                            <span class="kst-board-meta">${Number(row.bestFalls)} falls</span>
+                            <strong class="kst-board-time">${escapeHtml(formatSpeedrunMs(row.bestMs))}</strong>
+                        </div>
+                    `).join('')));
 
         const isDetail = this.state.step === 'detail';
         this.overlayEl.innerHTML = isDetail ? `

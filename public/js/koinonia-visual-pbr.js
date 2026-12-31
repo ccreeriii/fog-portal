@@ -38,6 +38,84 @@ export const BUILD_PROJECTS_PBR_VERSION = 216;
 export const BUILD_SHOWCASE_PBR_VERSION = 217;
 export const STORYBOOK_PROTOTYPE_VERSION = 219;
 export const STORYBOOK_ROLLOUT_VERSION = 225;
+export const SUNLIT_ATMOSPHERE_VERSION = 236;
+
+export const SUNLIT_ATMOSPHERE_PALETTES = Object.freeze({
+    day: Object.freeze({
+        phase: 'day',
+        hemiSky: 0xFFF8EB,
+        hemiGround: 0x7DD3C8,
+        hemiIntensity: 1.12,
+        sunHex: 0xFFF3D4,
+        sunIntensity: 1.88,
+        fillHex: 0x8FD6F8,
+        fillIntensity: 0.44,
+        rimHex: 0xFFE3A8,
+        rimIntensity: 0.42,
+        fogHex: 0xBCEEEB,
+        fogDensity: 0.0032,
+        sunbeamsEnabled: true,
+        sunbeamHex: 0xFFF6D6,
+        sunbeamOpacity: 0.105
+    }),
+    morning: Object.freeze({
+        phase: 'morning',
+        hemiSky: 0xFFF6E6,
+        hemiGround: 0x82D4C9,
+        hemiIntensity: 1.08,
+        sunHex: 0xFFE3B3,
+        sunIntensity: 1.84,
+        fillHex: 0x99D8FA,
+        fillIntensity: 0.44,
+        rimHex: 0xFFDCA6,
+        rimIntensity: 0.44,
+        fogHex: 0xCFECEB,
+        fogDensity: 0.0034,
+        sunbeamsEnabled: true,
+        sunbeamHex: 0xFFECC2,
+        sunbeamOpacity: 0.11
+    }),
+    sunset: Object.freeze({
+        phase: 'sunset',
+        hemiSky: 0xFFE2C2,
+        hemiGround: 0xE59B72,
+        hemiIntensity: 1.0,
+        sunHex: 0xFFC58A,
+        sunIntensity: 1.86,
+        fillHex: 0x93B8F2,
+        fillIntensity: 0.42,
+        rimHex: 0xFFB870,
+        rimIntensity: 0.5,
+        fogHex: 0xF2B88B,
+        fogDensity: 0.0038,
+        sunbeamsEnabled: true,
+        sunbeamHex: 0xFFD599,
+        sunbeamOpacity: 0.115
+    }),
+    night: Object.freeze({
+        phase: 'night',
+        hemiSky: 0x93C5FD,
+        hemiGround: 0x1E2A4A,
+        hemiIntensity: 0.68,
+        sunHex: 0xC7DCFF,
+        sunIntensity: 0.78,
+        fillHex: 0x5B7BB2,
+        fillIntensity: 0.34,
+        rimHex: 0xFDBA74,
+        rimIntensity: 0.24,
+        fogHex: 0x121B36,
+        fogDensity: 0.0056,
+        sunbeamsEnabled: false,
+        sunbeamHex: 0xC7DCFF,
+        sunbeamOpacity: 0.0
+    })
+});
+
+export function getSunlitAtmospherePalette(timePhase = 'day', isRestMode = false) {
+    if (isRestMode) return SUNLIT_ATMOSPHERE_PALETTES.night;
+    const key = String(timePhase || 'day').toLowerCase();
+    return SUNLIT_ATMOSPHERE_PALETTES[key] || SUNLIT_ATMOSPHERE_PALETTES.day;
+}
 
 function createSeededPrng(seed = 211001) {
     let s = (Number(seed) || 211001) >>> 0;
@@ -5255,12 +5333,65 @@ export function applyStorybookIslandAtmosphereAndTrim(THREE, scene, opts = {}) {
     if (satelliteIsletCount > 0) root.add(satelliteIsletsGroup);
     if (coastalTrimGroup.children.length > 0) root.add(coastalTrimGroup);
 
+    // =========================================================================
+    // 7. v236 ULTRA-LIGHTWEIGHT ADDITIVE SUNBEAM CONES (Main Island Only)
+    //    Filtering warmly over the Burning Bush sanctuary & Avatar Showcase
+    //    stone pedestal; disabled automatically in Eco Mode & Starry Rest Mode.
+    // =========================================================================
+    const includeSunbeams = cfg.includeSunbeams !== undefined
+        ? Boolean(cfg.includeSunbeams)
+        : (preset === 'main_island');
+    const sunbeamsGroup = new T.Group();
+    sunbeamsGroup.name = 'StorybookSunlitSunbeams';
+    const sunbeamEntries = [];
+
+    if (includeSunbeams && !isEco) {
+        const initPal = getSunlitAtmospherePalette(timePhase, isRestMode);
+        const beamSpecs = [
+            { id: 'burning-bush-primary', x: -0.6, y: 7.4, z: -0.5, rx: 0.14, rz: -0.22, rad: 3.1, h: 14.2, opacityScale: 1.0, phase: 0.0 },
+            { id: 'burning-bush-accent', x: 1.35, y: 6.9, z: 0.85, rx: -0.1, rz: -0.18, rad: 2.35, h: 13.0, opacityScale: 0.82, phase: 1.7 },
+            { id: 'showcase-pedestal', x: 2.2, y: 6.4, z: 3.8, rx: 0.11, rz: -0.16, rad: 2.1, h: 12.2, opacityScale: 0.9, phase: 3.1 }
+        ];
+        for (let bi = 0; bi < beamSpecs.length; bi += 1) {
+            const sp = beamSpecs[bi];
+            const bGeo = trackGeo(new T.ConeGeometry(sp.rad, sp.h, 8, 1, true));
+            const bMatCfg = {
+                color: initPal.sunbeamHex,
+                transparent: true,
+                opacity: initPal.sunbeamsEnabled ? (initPal.sunbeamOpacity * sp.opacityScale) : 0,
+                depthWrite: false,
+                side: T.DoubleSide
+            };
+            if (T.AdditiveBlending !== undefined) bMatCfg.blending = T.AdditiveBlending;
+            const bMat = makeBasicMat(bMatCfg);
+            const bMesh = new T.Mesh(bGeo, bMat);
+            bMesh.name = `StorybookSunbeam_${sp.id}`;
+            bMesh.position.set(sp.x, sp.y, sp.z);
+            bMesh.rotation.set(sp.rx, 0, sp.rz);
+            bMesh.userData.isSunlitSunbeam = true;
+            bMesh.userData.sunbeamId = sp.id;
+            sunbeamsGroup.add(bMesh);
+            sunbeamEntries.push({
+                id: sp.id,
+                mesh: bMesh,
+                mat: bMat,
+                baseRz: sp.rz,
+                opacityScale: sp.opacityScale,
+                phase: sp.phase
+            });
+            drawCallHint += 1;
+        }
+        sunbeamsGroup.visible = Boolean(initPal.sunbeamsEnabled && !isEco);
+        root.add(sunbeamsGroup);
+    }
+
     if (scene && typeof scene.add === 'function') {
         scene.add(root);
     }
 
     let disposed = false;
     let internalElapsed = 0;
+    let currentEcoMode = isEco;
 
     function getGlowProfile() {
         const eveningWarm = isRestMode || timePhase === 'night' || timePhase === 'sunset';
@@ -5271,14 +5402,46 @@ export function applyStorybookIslandAtmosphereAndTrim(THREE, scene, opts = {}) {
         };
     }
 
+    function syncSunbeamsStyle() {
+        const pal = getSunlitAtmospherePalette(timePhase, isRestMode);
+        const visible = Boolean(!currentEcoMode && pal.sunbeamsEnabled && sunbeamEntries.length > 0);
+        sunbeamsGroup.visible = visible;
+        for (let i = 0; i < sunbeamEntries.length; i += 1) {
+            const ent = sunbeamEntries[i];
+            if (ent.mat && ent.mat.color && typeof ent.mat.color.setHex === 'function') {
+                ent.mat.color.setHex(pal.sunbeamHex);
+            }
+            if (ent.mat) {
+                ent.mat.opacity = visible ? (pal.sunbeamOpacity * ent.opacityScale) : 0;
+            }
+        }
+    }
+
     function setTimeOfDay(next = {}) {
         if (!next || typeof next !== 'object') return;
         if (next.isRestMode !== undefined) isRestMode = Boolean(next.isRestMode);
         if (next.timePhase !== undefined && next.timePhase !== null) timePhase = String(next.timePhase);
+        if (next.isEco !== undefined) currentEcoMode = Boolean(next.isEco);
         const prof = getGlowProfile();
         stringBulbMat.emissiveIntensity = prof.bulbBase;
         warmWindowMat.emissiveIntensity = prof.windowBase;
         lagoonMat.emissiveIntensity = (isRestMode || timePhase === 'night') ? 0.16 : 0.28;
+        syncSunbeamsStyle();
+    }
+
+    function setShowcasePedestalPosition(pos) {
+        if (!pos || sunbeamEntries.length === 0) return;
+        for (let i = 0; i < sunbeamEntries.length; i += 1) {
+            if (sunbeamEntries[i].id === 'showcase-pedestal') {
+                const px = Number(pos.x);
+                const py = Number(pos.y);
+                const pz = Number(pos.z);
+                if (Number.isFinite(px) && Number.isFinite(pz)) {
+                    sunbeamEntries[i].mesh.position.set(px + 0.35, (Number.isFinite(py) ? py : 0.85) + 5.6, pz - 0.15);
+                }
+                break;
+            }
+        }
     }
 
     // Zero per-frame allocations inside update(dt, elapsed)
@@ -5329,6 +5492,19 @@ export function applyStorybookIslandAtmosphereAndTrim(THREE, scene, opts = {}) {
         // 5. Optional preset lighthouse beam rotation
         if (lighthouseBeamPivot) {
             lighthouseBeamPivot.rotation.y = t * 0.7;
+        }
+
+        // 6. v236 Ultra-lightweight sunlit sunbeam breathing (zero allocations, auto-paused in Eco/Rest)
+        if (sunbeamsGroup.visible && sunbeamEntries.length > 0) {
+            const pal = getSunlitAtmospherePalette(timePhase, isRestMode);
+            for (let i = 0; i < sunbeamEntries.length; i += 1) {
+                const ent = sunbeamEntries[i];
+                const pulse = 0.86 + Math.sin(t * 0.65 + ent.phase) * 0.14;
+                if (ent.mat) ent.mat.opacity = pal.sunbeamOpacity * ent.opacityScale * pulse;
+                if (ent.mesh && ent.mesh.rotation) {
+                    ent.mesh.rotation.z = ent.baseRz + Math.sin(t * 0.35 + ent.phase) * 0.018;
+                }
+            }
         }
     }
 
@@ -5382,12 +5558,14 @@ export function applyStorybookIslandAtmosphereAndTrim(THREE, scene, opts = {}) {
         ownedMats.length = 0;
         ownedTextures.length = 0;
         waterfallMistPuffs.length = 0;
+        sunbeamEntries.length = 0;
     }
 
     update(0, 0);
 
     return {
         version: STORYBOOK_ROLLOUT_VERSION,
+        sunlitVersion: SUNLIT_ATMOSPHERE_VERSION,
         preset,
         graphicsMode: isEco ? 'eco' : 'standard',
         group: root,
@@ -5401,16 +5579,307 @@ export function applyStorybookIslandAtmosphereAndTrim(THREE, scene, opts = {}) {
             sailboatGroup,
             satelliteIsletsGroup,
             coastalTrimGroup,
-            lighthouseBeamPivot
+            lighthouseBeamPivot,
+            sunbeamsGroup,
+            sunbeamMeshes: sunbeamEntries.map((e) => e.mesh)
         },
         stats: {
             stringLightBulbCount,
             contactShadowCount,
             satelliteIsletCount,
             waterfallMistCount: waterfallMistPuffs.length,
+            sunbeamCount: sunbeamEntries.length,
             drawCallHint
         },
         setTimeOfDay,
+        setShowcasePedestalPosition,
+        update,
+        dispose
+    };
+}
+
+/**
+ * v236 — Main Island Sunlit Storybook Atmosphere Controller.
+ * Unifies:
+ *   1. True 3-Point Storybook Lighting:
+ *      - Sky-to-lagoon HemisphereLight (#FFF8EB warm ivory sky + #7DD3C8 coastal seafoam bounce in daylight;
+ *        warm peach/amber at sunset; calm twilight indigo in Starry Rest Mode)
+ *      - Warm sunlit key DirectionalLight (sun)
+ *      - Subtle warm rim/fill directional accent light popping avatars, outfits & foliage off the background
+ *        without overexposing terrain (+ cool sky counter-fill)
+ *   2. Manila Time-of-Day Exponential Coastal Mist (FogExp2):
+ *      - Sunlit turquoise-mist daylight, golden-apricot sunset, starry twilight indigo night
+ *   3. Ultra-Lightweight Additive Sunbeam Cones (2–3 cones, depthWrite: false, low opacity):
+ *      - Filtering warmly over the Burning Bush sanctuary & Avatar Showcase stone pedestal
+ *      - Disabled automatically in Eco Mode and Starry Rest Mode
+ *   4. Zero per-frame allocations inside update(), graceful headless fallback, and 100% GPU .dispose().
+ */
+export function applyMainIslandSunlitAtmosphere(THREE, scene, opts = {}) {
+    const T = THREE;
+    const cfg = opts && typeof opts === 'object' ? opts : {};
+    let isEco = String(cfg.graphicsMode || (cfg.ecoGraphics ? 'eco' : 'standard')) === 'eco';
+    let isRestMode = Boolean(cfg.isRestMode);
+    let timePhase = String(cfg.timePhase || (isRestMode ? 'night' : 'day'));
+    const includeSunbeams = cfg.includeSunbeams !== false;
+
+    const pal = getSunlitAtmospherePalette(timePhase, isRestMode);
+    const ownedNodes = [];
+    const ownedGeos = [];
+    const ownedMats = [];
+
+    const existing = cfg.existingLights && typeof cfg.existingLights === 'object' ? cfg.existingLights : {};
+
+    // 1. Sky-to-Lagoon HemisphereLight
+    let hemiLight = existing.hemiLight || null;
+    if (!hemiLight && typeof T.HemisphereLight === 'function') {
+        hemiLight = new T.HemisphereLight(pal.hemiSky, pal.hemiGround, pal.hemiIntensity);
+        hemiLight.name = 'SunlitHemisphereLight';
+        if (scene && typeof scene.add === 'function') scene.add(hemiLight);
+        ownedNodes.push(hemiLight);
+    }
+
+    // 2. Warm Key Sun DirectionalLight
+    let sunLight = existing.sunLight || null;
+    if (!sunLight && typeof T.DirectionalLight === 'function') {
+        sunLight = new T.DirectionalLight(pal.sunHex, pal.sunIntensity);
+        sunLight.name = 'SunlitKeyLight';
+        if (sunLight.position && typeof sunLight.position.set === 'function') {
+            sunLight.position.set(28, 36, 22);
+        }
+        if (cfg.castShadow !== false && !isEco) {
+            sunLight.castShadow = true;
+        }
+        if (scene && typeof scene.add === 'function') scene.add(sunLight);
+        ownedNodes.push(sunLight);
+    }
+
+    // 3. Cool Coastal Sky Counter-Fill DirectionalLight
+    let fillLight = existing.fillLight || null;
+    if (!fillLight && typeof T.DirectionalLight === 'function') {
+        fillLight = new T.DirectionalLight(pal.fillHex, pal.fillIntensity);
+        fillLight.name = 'SunlitSkyFillLight';
+        if (fillLight.position && typeof fillLight.position.set === 'function') {
+            fillLight.position.set(-28, 16, -24);
+        }
+        if (scene && typeof scene.add === 'function') scene.add(fillLight);
+        ownedNodes.push(fillLight);
+    }
+
+    // 4. Subtle Warm Rim/Accent DirectionalLight (pops avatars & coastal foliage cleanly off background)
+    let rimLight = existing.rimLight || null;
+    if (!rimLight && typeof T.DirectionalLight === 'function') {
+        rimLight = new T.DirectionalLight(pal.rimHex, pal.rimIntensity);
+        rimLight.name = 'SunlitWarmRimAccentLight';
+        if (rimLight.position && typeof rimLight.position.set === 'function') {
+            rimLight.position.set(16, 13, -28);
+        }
+        if (scene && typeof scene.add === 'function') scene.add(rimLight);
+        ownedNodes.push(rimLight);
+    }
+
+    // 5. Manila Time-of-Day Exponential Coastal Mist (FogExp2)
+    if (scene && typeof T.FogExp2 === 'function') {
+        scene.fog = new T.FogExp2(pal.fogHex, pal.fogDensity);
+    }
+
+    // 6. Lightweight Additive Sunbeam Cones (disabled automatically in Eco Mode & Starry Rest Mode)
+    const rootGroup = new T.Group();
+    rootGroup.name = 'MainIslandSunlitAtmosphere';
+    rootGroup.userData.sunlitAtmosphereVersion = SUNLIT_ATMOSPHERE_VERSION;
+    const sunbeamsGroup = new T.Group();
+    sunbeamsGroup.name = 'MainIslandSunbeams';
+    const beamEntries = [];
+
+    const mountPoint = (cfg.sunbeamParent && typeof cfg.sunbeamParent.add === 'function') ? cfg.sunbeamParent : scene;
+    if (includeSunbeams && !isEco && typeof T.ConeGeometry === 'function') {
+        const MatCtor = typeof T.MeshBasicMaterial === 'function' ? T.MeshBasicMaterial : T.MeshStandardMaterial;
+        const specs = [
+            { id: 'burning-bush-primary', x: -0.6, y: 7.4, z: -0.5, rx: 0.14, rz: -0.22, rad: 3.1, h: 14.2, opacityScale: 1.0, phase: 0.0 },
+            { id: 'burning-bush-accent', x: 1.35, y: 6.9, z: 0.85, rx: -0.1, rz: -0.18, rad: 2.35, h: 13.0, opacityScale: 0.82, phase: 1.7 },
+            { id: 'showcase-pedestal', x: 2.2, y: 6.4, z: 3.8, rx: 0.11, rz: -0.16, rad: 2.1, h: 12.2, opacityScale: 0.9, phase: 3.1 }
+        ];
+        for (let i = 0; i < specs.length; i += 1) {
+            const sp = specs[i];
+            const geo = new T.ConeGeometry(sp.rad, sp.h, 8, 1, true);
+            const matOpts = {
+                color: pal.sunbeamHex,
+                transparent: true,
+                opacity: pal.sunbeamsEnabled ? (pal.sunbeamOpacity * sp.opacityScale) : 0,
+                depthWrite: false,
+                side: T.DoubleSide
+            };
+            if (T.AdditiveBlending !== undefined) matOpts.blending = T.AdditiveBlending;
+            const mat = new MatCtor(matOpts);
+            const mesh = new T.Mesh(geo, mat);
+            mesh.name = `MainIslandSunbeam_${sp.id}`;
+            mesh.position.set(sp.x, sp.y, sp.z);
+            mesh.rotation.set(sp.rx, 0, sp.rz);
+            mesh.userData.isSunlitSunbeam = true;
+            mesh.userData.sunbeamId = sp.id;
+            sunbeamsGroup.add(mesh);
+            ownedGeos.push(geo);
+            ownedMats.push(mat);
+            beamEntries.push({
+                id: sp.id,
+                mesh,
+                mat,
+                baseRz: sp.rz,
+                opacityScale: sp.opacityScale,
+                phase: sp.phase
+            });
+        }
+        sunbeamsGroup.visible = Boolean(pal.sunbeamsEnabled && !isEco);
+        rootGroup.add(sunbeamsGroup);
+    }
+
+    if (mountPoint && typeof mountPoint.add === 'function') {
+        mountPoint.add(rootGroup);
+    }
+
+    function applyColorHex(targetObj, prop, hex) {
+        if (!targetObj || !targetObj[prop]) return;
+        if (typeof targetObj[prop].setHex === 'function') {
+            targetObj[prop].setHex(hex);
+        } else {
+            targetObj[prop] = hex;
+        }
+    }
+
+    let activePalette = pal;
+    function syncAll() {
+        activePalette = getSunlitAtmospherePalette(timePhase, isRestMode);
+        if (hemiLight) {
+            applyColorHex(hemiLight, 'color', activePalette.hemiSky);
+            applyColorHex(hemiLight, 'groundColor', activePalette.hemiGround);
+            hemiLight.intensity = activePalette.hemiIntensity;
+        }
+        if (sunLight) {
+            applyColorHex(sunLight, 'color', activePalette.sunHex);
+            sunLight.intensity = activePalette.sunIntensity;
+        }
+        if (fillLight) {
+            applyColorHex(fillLight, 'color', activePalette.fillHex);
+            fillLight.intensity = activePalette.fillIntensity;
+        }
+        if (rimLight) {
+            applyColorHex(rimLight, 'color', activePalette.rimHex);
+            rimLight.intensity = activePalette.rimIntensity;
+        }
+        if (scene && scene.fog) {
+            applyColorHex(scene.fog, 'color', activePalette.fogHex);
+            if ('density' in scene.fog) scene.fog.density = activePalette.fogDensity;
+        }
+        const beamsOn = Boolean(!isEco && activePalette.sunbeamsEnabled && beamEntries.length > 0);
+        sunbeamsGroup.visible = beamsOn;
+        for (let i = 0; i < beamEntries.length; i += 1) {
+            const ent = beamEntries[i];
+            applyColorHex(ent.mat, 'color', activePalette.sunbeamHex);
+            if (ent.mat) ent.mat.opacity = beamsOn ? (activePalette.sunbeamOpacity * ent.opacityScale) : 0;
+        }
+    }
+
+    syncAll();
+
+    let disposed = false;
+    let internalElapsed = 0;
+
+    function setTimeOfDay(next = {}) {
+        if (disposed || !next || typeof next !== 'object') return;
+        if (next.isRestMode !== undefined) isRestMode = Boolean(next.isRestMode);
+        if (next.timePhase !== undefined && next.timePhase !== null) timePhase = String(next.timePhase);
+        if (next.isEco !== undefined) isEco = Boolean(next.isEco);
+        syncAll();
+    }
+
+    function setEcoMode(nextEco) {
+        if (disposed) return;
+        isEco = Boolean(nextEco);
+        syncAll();
+    }
+
+    function setShowcasePedestalPosition(pos) {
+        if (disposed || !pos || beamEntries.length === 0) return;
+        const px = Number(pos.x);
+        const py = Number(pos.y);
+        const pz = Number(pos.z);
+        if (!Number.isFinite(px) || !Number.isFinite(pz)) return;
+        for (let i = 0; i < beamEntries.length; i += 1) {
+            if (beamEntries[i].id === 'showcase-pedestal') {
+                beamEntries[i].mesh.position.set(px + 0.35, (Number.isFinite(py) ? py : 0.85) + 5.6, pz - 0.15);
+                break;
+            }
+        }
+    }
+
+    function update(dt = 0.016, elapsed = null) {
+        if (disposed) return;
+        const stepDt = Number.isFinite(Number(dt)) ? Math.max(0.0, Math.min(0.1, Number(dt))) : 0.016;
+        internalElapsed += stepDt;
+        const t = (elapsed !== null && elapsed !== undefined && Number.isFinite(Number(elapsed)))
+            ? Number(elapsed)
+            : internalElapsed;
+        if (!sunbeamsGroup.visible || beamEntries.length === 0) return;
+        for (let i = 0; i < beamEntries.length; i += 1) {
+            const ent = beamEntries[i];
+            const pulse = 0.86 + Math.sin(t * 0.65 + ent.phase) * 0.14;
+            if (ent.mat) ent.mat.opacity = activePalette.sunbeamOpacity * ent.opacityScale * pulse;
+            if (ent.mesh && ent.mesh.rotation) {
+                ent.mesh.rotation.z = ent.baseRz + Math.sin(t * 0.35 + ent.phase) * 0.018;
+            }
+        }
+    }
+
+    function dispose() {
+        if (disposed) return;
+        disposed = true;
+        if (rootGroup.parent && typeof rootGroup.parent.remove === 'function') {
+            try { rootGroup.parent.remove(rootGroup); } catch (_e) {}
+        } else if (mountPoint && typeof mountPoint.remove === 'function') {
+            try { mountPoint.remove(rootGroup); } catch (_e) {}
+        }
+        for (let i = 0; i < ownedNodes.length; i += 1) {
+            const node = ownedNodes[i];
+            if (node && node.parent && typeof node.parent.remove === 'function') {
+                try { node.parent.remove(node); } catch (_e) {}
+            } else if (scene && typeof scene.remove === 'function') {
+                try { scene.remove(node); } catch (_e) {}
+            }
+        }
+        for (let i = 0; i < ownedGeos.length; i += 1) {
+            if (ownedGeos[i] && typeof ownedGeos[i].dispose === 'function') {
+                try { ownedGeos[i].dispose(); } catch (_e) {}
+            }
+        }
+        for (let i = 0; i < ownedMats.length; i += 1) {
+            if (ownedMats[i] && typeof ownedMats[i].dispose === 'function') {
+                try { ownedMats[i].dispose(); } catch (_e) {}
+            }
+        }
+        ownedNodes.length = 0;
+        ownedGeos.length = 0;
+        ownedMats.length = 0;
+        beamEntries.length = 0;
+    }
+
+    return {
+        version: SUNLIT_ATMOSPHERE_VERSION,
+        graphicsMode: isEco ? 'eco' : 'standard',
+        group: rootGroup,
+        sunbeamsGroup,
+        sunbeamMeshes: beamEntries.map((e) => e.mesh),
+        lights: { hemiLight, sunLight, fillLight, rimLight },
+        getPalette: () => activePalette,
+        stats: {
+            sunbeamCount: beamEntries.length,
+            hasThreePointLighting: Boolean(hemiLight && sunLight && rimLight),
+            hasCoastalMist: Boolean(scene && scene.fog),
+            isEco,
+            isRestMode,
+            drawCallHint: beamEntries.length
+        },
+        setTimeOfDay,
+        setEcoMode,
+        setShowcasePedestalPosition,
         update,
         dispose
     };
@@ -5425,6 +5894,10 @@ export const KoinoniaVisualPBR = {
     BUILD_SHOWCASE_PBR_VERSION,
     STORYBOOK_PROTOTYPE_VERSION,
     STORYBOOK_ROLLOUT_VERSION,
+    SUNLIT_ATMOSPHERE_VERSION,
+    SUNLIT_ATMOSPHERE_PALETTES,
+    getSunlitAtmospherePalette,
+    applyMainIslandSunlitAtmosphere,
     createStorybookSurfaceMaps,
     buildStorybookIslandPrototype,
     applyStorybookIslandAtmosphereAndTrim,

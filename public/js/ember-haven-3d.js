@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=235';
+} from './ember-haven-chapters.js?v=236';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -63,38 +63,38 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=235';
+} from './koinonia-world-map.js?v=236';
 import {
     loadTorchLabsLandmark
-} from './koinonia-glb-loader.js?v=235';
+} from './koinonia-glb-loader.js?v=236';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=235';
+} from './koinonia-postcard.js?v=236';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=235';
+} from './koinonia-sports.js?v=236';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=235';
+} from './koinonia-story-rescue.js?v=236';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=235';
+} from './koinonia-obby-core.js?v=236';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=235';
+} from './koinonia-alpha-session1.js?v=236';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=235';
+} from './koinonia-alpha-session2.js?v=236';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=235';
+} from './koinonia-scenic-horizon.js?v=236';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=235';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=235';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=235';
-import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=235';
+} from './koinonia-alpha-hub.js?v=236';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=236';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=236';
+import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=236';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -154,6 +154,248 @@ function escapeHtml(value) {
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
+}
+
+// ============================================================================
+// v236 — Real-Life Gathering Milestone Stepper & Diamond Top-3 Podium Helper
+// ============================================================================
+const REAL_LIFE_GATHERING_MILESTONES = Object.freeze([
+    Object.freeze({
+        target: 1,
+        slug: 'first-spark',
+        title: 'First Spark',
+        icon: '✨',
+        tierLabel: 'Gatherer',
+        rewardSummary: 'Harbor Beanie'
+    }),
+    Object.freeze({
+        target: 3,
+        slug: 'harbor-regular',
+        title: 'Harbor Regular',
+        icon: '📸',
+        tierLabel: 'Gatherer',
+        rewardSummary: 'Coastal Navy + Event Camera'
+    }),
+    Object.freeze({
+        target: 5,
+        slug: 'faithful-flame',
+        title: 'Faithful Flame',
+        icon: '🔥',
+        tierLabel: 'Gatherer',
+        rewardSummary: 'Sunburst Gold + Soft Ember'
+    }),
+    Object.freeze({
+        target: 10,
+        slug: 'community-pillar',
+        title: 'Community Pillar',
+        icon: '🎒',
+        tierLabel: 'Steward',
+        rewardSummary: 'Explorer Pack + Royal Indigo'
+    }),
+    Object.freeze({
+        target: 20,
+        slug: 'torchbearer-veteran',
+        title: 'Torchbearer Veteran',
+        icon: '🏆',
+        tierLabel: 'Legend',
+        rewardSummary: 'Ceremonial Cape + Golden Torch + Sunrise Halo'
+    })
+]);
+
+const PODIUM_ROBE_HEX_MAP = Object.freeze({
+    'ember-orange': '#EA580C',
+    'sky-blue': '#0284C7',
+    'forest-green': '#15803D',
+    'royal-purple': '#7C3AED',
+    'sand-gold': '#D97706',
+    'coral-rose': '#E11D48',
+    'ocean-teal': '#0D9488',
+    'warm-slate': '#475569',
+    'cream-linen': '#D6C7B5',
+    'olive-sage': '#657C4A',
+    'coastal-navy': '#1D4ED8',
+    'sunburst-gold': '#F59E0B',
+    'cozy-vest-amber': '#D97706',
+    'ministry-crimson': '#BE123C',
+    'royal-indigo': '#4338CA',
+    'mint-breeze': '#2DD4BF',
+    'lavender-dusk': '#A78BFA'
+});
+
+const PODIUM_FALLBACK_SWATCHES = Object.freeze([
+    '#0D9488', '#F59E0B', '#EA580C', '#0284C7', '#15803D', '#7C3AED'
+]);
+
+function formatPodiumIgn(raw) {
+    const cleaned = String(raw == null ? '' : raw).trim();
+    if (!cleaned) return 'Friend';
+    // Strip accidental email suffix or whitespace-separated surname for strict zero-PII <= 8 chars
+    const beforeAt = cleaned.includes('@') ? cleaned.split('@')[0] : cleaned;
+    const firstToken = beforeAt.split(/\s+/)[0] || 'Friend';
+    return firstToken.slice(0, 8) || 'Friend';
+}
+
+function resolvePodiumSwatchHex(entry, idx = 0) {
+    if (entry && typeof entry.avatarHex === 'string' && /^#[0-9a-fA-F]{6}$/.test(entry.avatarHex)) {
+        return entry.avatarHex;
+    }
+    const robeKey = entry && (entry.robeColor || entry.robe_color || (entry.avatar && entry.avatar.robeColor));
+    if (robeKey && PODIUM_ROBE_HEX_MAP[robeKey]) {
+        return PODIUM_ROBE_HEX_MAP[robeKey];
+    }
+    return PODIUM_FALLBACK_SWATCHES[Math.abs(Number(idx) || 0) % PODIUM_FALLBACK_SWATCHES.length];
+}
+
+function renderDiamondPodiumLeaderboardHtml(entries, opts = {}) {
+    const cfg = opts && typeof opts === 'object' ? opts : {};
+    const rawList = Array.isArray(entries) ? entries : [];
+
+    // 100% Matthew 6 Incognito defense-in-depth exclusion
+    const visibleEntries = rawList.filter((item) => {
+        if (!item || typeof item !== 'object') return false;
+        if (item.incognito === true || item.isIncognito === true) return false;
+        if (Number(item.incognito_mode) === 1 || Number(item.incognitoMode) === 1) return false;
+        return true;
+    });
+
+    const isIncognitoBanner = cfg.isIncognito
+        ? `<div class="eh-podium-incognito" role="status">🔒 ${escapeHtml(cfg.incognitoNote || 'Incognito Mode is ON — you stay hidden from public standings.')}</div>`
+        : '';
+
+    const disclaimerText = cfg.disclaimer === false
+        ? ''
+        : String(cfg.disclaimer || '💛 Celebrates fun, teamwork & participation — never a holiness score.');
+    const disclaimerHtml = disclaimerText
+        ? `<div class="eh-podium-footer">${escapeHtml(disclaimerText)}</div>`
+        : '';
+
+    const listAttrStr = cfg.listAttr ? ` ${cfg.listAttr}` : '';
+    const boardIdAttr = cfg.boardKey ? ` data-eh-podium-board="${escapeHtml(cfg.boardKey)}"` : '';
+
+    if (visibleEntries.length === 0) {
+        const emptyMsg = escapeHtml(cfg.emptyText || 'Be the first to claim a sunlit spot on today’s podium!');
+        return `
+            <div class="eh-podium-wrap"${boardIdAttr}${listAttrStr} data-eh-diamond-podium="1">
+                ${isIncognitoBanner}
+                <div class="eh-podium-empty" data-eh-podium-empty="1">${emptyMsg}</div>
+                ${disclaimerHtml}
+            </div>
+        `;
+    }
+
+    const resolveMetric = (entry) => {
+        if (typeof cfg.formatMetric === 'function') return String(cfg.formatMetric(entry) || '');
+        if (entry.metricLabel) return String(entry.metricLabel);
+        if (entry.bestScore !== undefined) return `${Number(entry.bestScore) || 0} pts`;
+        if (entry.campaignScore !== undefined) return `${Number(entry.campaignScore) || 0} pts`;
+        if (entry.totalPoints !== undefined) return `${Number(entry.totalPoints) || 0} pts`;
+        if (entry.score !== undefined) return `${Number(entry.score) || 0} pts`;
+        if (entry.ember_sparks !== undefined) return `${Number(entry.ember_sparks) || 0} ✨`;
+        return '—';
+    };
+
+    const resolveSubMeta = (entry) => {
+        if (typeof cfg.formatSubMeta === 'function') return String(cfg.formatSubMeta(entry) || '');
+        if (entry.subMeta) return String(entry.subMeta);
+        return '';
+    };
+
+    const resolveCrest = (entry, rankNum) => {
+        if (typeof cfg.resolveCrest === 'function') {
+            const custom = cfg.resolveCrest(entry, rankNum);
+            if (custom) return String(custom);
+        }
+        if (entry.crestIcon) return String(entry.crestIcon);
+        if (entry.zeroFallCrown) return '👑';
+        if (entry.medal === 'gold' || rankNum === 1) return '🥇';
+        if (entry.medal === 'silver' || rankNum === 2) return '🥈';
+        if (entry.medal === 'bronze' || rankNum === 3) return '🥉';
+        return '✨';
+    };
+
+    const normalized = visibleEntries.map((entry, idx) => {
+        const rankNum = Number.isFinite(Number(entry.rank)) && Number(entry.rank) > 0
+            ? Math.floor(Number(entry.rank))
+            : (idx + 1);
+        const rawName = entry.displayName || entry.firstName || entry.display_name || entry.name || 'Friend';
+        const ign = formatPodiumIgn(rawName);
+        const isSelf = Boolean(entry.isSelf || entry.isMe);
+        const swatchHex = typeof cfg.resolveColor === 'function'
+            ? (cfg.resolveColor(entry, idx) || resolvePodiumSwatchHex(entry, idx))
+            : resolvePodiumSwatchHex(entry, idx);
+        return {
+            raw: entry,
+            rank: rankNum,
+            ign,
+            isSelf,
+            swatchHex,
+            crest: resolveCrest(entry, rankNum),
+            metric: resolveMetric(entry),
+            subMeta: resolveSubMeta(entry)
+        };
+    });
+
+    const top3 = normalized.slice(0, 3);
+    const rest = normalized.slice(3);
+
+    // Screenshot 3-inspired Diamond Podium visual order:
+    // 1 player -> [#1 center]
+    // 2 players -> [#2 left, #1 center]
+    // 3+ players -> [#2 left, #1 elevated center, #3 right]
+    const podiumOrder = top3.length === 1
+        ? [{ slotRank: 1, item: top3[0] }]
+        : (top3.length === 2
+            ? [{ slotRank: 2, item: top3[1] }, { slotRank: 1, item: top3[0] }]
+            : [{ slotRank: 2, item: top3[1] }, { slotRank: 1, item: top3[0] }, { slotRank: 3, item: top3[2] }]);
+
+    const tierClassForRank = (r) => (r === 1 ? 'gold' : (r === 2 ? 'teal' : 'coral'));
+
+    const podiumSlotsHtml = podiumOrder.map(({ slotRank, item }) => {
+        const tierCls = tierClassForRank(slotRank);
+        return `
+            <div class="eh-podium-slot eh-podium-slot--rank-${slotRank} eh-podium-slot--${tierCls}${item.isSelf ? ' eh-podium-slot--self' : ''}" data-eh-podium-rank="${slotRank}">
+                ${slotRank === 1 ? '<span class="eh-podium-crown" aria-hidden="true">👑</span>' : '<span class="eh-podium-crown eh-podium-crown--spacer" aria-hidden="true"></span>'}
+                <div class="eh-podium-diamond eh-podium-diamond--${tierCls}">
+                    <div class="eh-podium-diamond__inner">
+                        <span class="eh-podium-avatar-swatch" style="background:${escapeHtml(item.swatchHex)}" aria-hidden="true">${escapeHtml(item.crest)}</span>
+                    </div>
+                </div>
+                <div class="eh-podium-name" title="${escapeHtml(item.ign)}">${escapeHtml(item.ign)}${item.isSelf ? ' <span class="eh-podium-you">You</span>' : ''}</div>
+                <div class="eh-podium-metric">${escapeHtml(item.metric)}</div>
+                ${item.subMeta ? `<div class="eh-podium-submeta">${escapeHtml(item.subMeta)}</div>` : ''}
+                <div class="eh-podium-plinth eh-podium-plinth--${tierCls}">
+                    <span class="eh-podium-plinth__num">#${slotRank}</span>
+                </div>
+            </div>
+        `;
+    }).join('');
+
+    const restRowsHtml = rest.length > 0
+        ? `
+            <ol class="eh-podium-rows" data-eh-podium-rows="1">
+                ${rest.map((item) => `
+                    <li class="eh-podium-row${item.isSelf ? ' eh-podium-row--self' : ''}" data-eh-podium-row-rank="${item.rank}">
+                        <span class="eh-podium-row__rank">#${item.rank}</span>
+                        <span class="eh-podium-row__dot" style="background:${escapeHtml(item.swatchHex)}" aria-hidden="true"></span>
+                        <span class="eh-podium-row__name">${escapeHtml(item.ign)}${item.isSelf ? ' <span class="eh-podium-you">You</span>' : ''}</span>
+                        ${item.subMeta ? `<span class="eh-podium-row__meta">${escapeHtml(item.subMeta)}</span>` : ''}
+                        <strong class="eh-podium-row__metric">${escapeHtml(item.metric)}</strong>
+                    </li>
+                `).join('')}
+            </ol>
+        `
+        : '';
+
+    return `
+        <div class="eh-podium-wrap"${boardIdAttr}${listAttrStr} data-eh-diamond-podium="1">
+            ${isIncognitoBanner}
+            <div class="eh-podium-stage eh-podium-stage--count-${top3.length}" role="list" aria-label="Top 3 Podium">
+                ${podiumSlotsHtml}
+            </div>
+            ${restRowsHtml}
+            ${disclaimerHtml}
+        </div>
+    `;
 }
 
 function getManilaDateKeyLocal(nowDate = new Date()) {
@@ -1526,6 +1768,12 @@ const EmberHavenEngine = {
         const ctx = this.sanctuaryCtx;
         if (ctx) {
             if (ctx.sunLight) ctx.sunLight.castShadow = !isEco;
+            if (ctx.sunlitAtmosphere && typeof ctx.sunlitAtmosphere.setEcoMode === 'function') {
+                ctx.sunlitAtmosphere.setEcoMode(isEco);
+            }
+            if (ctx.worldCtx && ctx.worldCtx.storybookTrim && typeof ctx.worldCtx.storybookTrim.setTimeOfDay === 'function') {
+                ctx.worldCtx.storybookTrim.setTimeOfDay({ isEco });
+            }
             if (ctx.worldCtx && ctx.worldCtx.emberPoints && ctx.worldCtx.emberPoints.material) {
                 ctx.worldCtx.emberPoints.material.opacity = isEco ? 0.32 : 0.78;
             }
@@ -2701,6 +2949,10 @@ const EmberHavenEngine = {
                 }
                 this.sanctuaryCtx.showcasePedestal = null;
             }
+            if (this.sanctuaryCtx.sunlitAtmosphere && typeof this.sanctuaryCtx.sunlitAtmosphere.dispose === 'function') {
+                this.sanctuaryCtx.sunlitAtmosphere.dispose();
+                this.sanctuaryCtx.sunlitAtmosphere = null;
+            }
             if (this.sanctuaryCtx.worldCtx && typeof this.sanctuaryCtx.worldCtx.dispose === 'function') {
                 this.sanctuaryCtx.worldCtx.dispose();
             }
@@ -3095,13 +3347,42 @@ const EmberHavenEngine = {
             scene.add(starrySkyDome);
         }
 
-        // Golden-hour / Manila real-time lights (expanded shadow frustum across the spacious 1.48x open-map archipelago)
-        const hemi = new THREE.HemisphereLight(rtSky ? rtSky.hemiSky : 0xffeed2, rtSky ? rtSky.hemiGround : 0x3a6445, rtSky ? rtSky.hemiIntensity : 1.04);
+        // v236 — True 3-Point Storybook Lighting + Manila Coastal Mist + Eco-Aware Sunbeams
+        const _visualPbrAtmos = (typeof window !== 'undefined' && window.KoinoniaVisualPBR) ? window.KoinoniaVisualPBR : null;
+        const _sunlitPal = (_visualPbrAtmos && typeof _visualPbrAtmos.getSunlitAtmospherePalette === 'function')
+            ? _visualPbrAtmos.getSunlitAtmospherePalette(rtSkyPhase || 'day', initialRest)
+            : {
+                hemiSky: initialRest ? 0x93C5FD : 0xFFF8EB,
+                hemiGround: initialRest ? 0x1E2A4A : 0x7DD3C8,
+                hemiIntensity: initialRest ? 0.68 : 1.12,
+                sunHex: initialRest ? 0xC7DCFF : 0xFFF3D4,
+                sunIntensity: initialRest ? 0.78 : 1.88,
+                fillHex: initialRest ? 0x5B7BB2 : 0x8FD6F8,
+                fillIntensity: initialRest ? 0.34 : 0.44,
+                rimHex: initialRest ? 0xFDBA74 : 0xFFE3A8,
+                rimIntensity: initialRest ? 0.24 : 0.42,
+                fogHex: initialRest ? 0x121B36 : 0xBCEEEB,
+                fogDensity: initialRest ? 0.0056 : 0.0032
+            };
+
+        if (scene.fog) {
+            if (scene.fog.color && typeof scene.fog.color.setHex === 'function') scene.fog.color.setHex(_sunlitPal.fogHex);
+            if ('density' in scene.fog) scene.fog.density = _sunlitPal.fogDensity;
+        }
+
+        const hemi = new THREE.HemisphereLight(
+            rtSky ? rtSky.hemiSky : _sunlitPal.hemiSky,
+            rtSky ? rtSky.hemiGround : _sunlitPal.hemiGround,
+            rtSky ? rtSky.hemiIntensity : _sunlitPal.hemiIntensity
+        );
         scene.add(hemi);
 
-        const sun = new THREE.DirectionalLight(rtSky ? rtSky.sunHex : 0xffdfa8, rtSky ? rtSky.sunIntensity : 1.85);
+        const sun = new THREE.DirectionalLight(
+            rtSky ? rtSky.sunHex : _sunlitPal.sunHex,
+            rtSky ? rtSky.sunIntensity : _sunlitPal.sunIntensity
+        );
         sun.position.set(28, 36, 22);
-        sun.castShadow = true;
+        sun.castShadow = !ecoGraphics;
         sun.shadow.mapSize.width = 1024;
         sun.shadow.mapSize.height = 1024;
         sun.shadow.camera.near = 2;
@@ -3113,9 +3394,21 @@ const EmberHavenEngine = {
         sun.shadow.bias = -0.0005;
         scene.add(sun);
 
-        const fillLight = new THREE.DirectionalLight(0x88b4ff, 0.44);
+        const fillLight = new THREE.DirectionalLight(
+            rtSky ? rtSky.fillHex : _sunlitPal.fillHex,
+            rtSky ? rtSky.fillIntensity : _sunlitPal.fillIntensity
+        );
         fillLight.position.set(-28, 16, -24);
         scene.add(fillLight);
+
+        // Subtle warm rim/accent directional light popping avatars, outfits & foliage off the background
+        const rimLight = new THREE.DirectionalLight(
+            (rtSky && rtSky.rimHex !== undefined) ? rtSky.rimHex : _sunlitPal.rimHex,
+            (rtSky && rtSky.rimIntensity !== undefined) ? rtSky.rimIntensity : _sunlitPal.rimIntensity
+        );
+        rimLight.name = 'SunlitWarmRimAccentLight';
+        rimLight.position.set(16, 13, -28);
+        scene.add(rimLight);
 
         // Floating Archipelago Root (gently bobs above the ocean)
         const islandGroup = new THREE.Group();
@@ -3131,6 +3424,25 @@ const EmberHavenEngine = {
             isRestMode: initialRest,
             timePhase: rtSkyPhase
         });
+
+        let sunlitAtmosphere = null;
+        if (_visualPbrAtmos && typeof _visualPbrAtmos.applyMainIslandSunlitAtmosphere === 'function') {
+            try {
+                const trimHasBeams = Boolean(
+                    worldCtx && worldCtx.storybookTrim && worldCtx.storybookTrim.stats && worldCtx.storybookTrim.stats.sunbeamCount > 0
+                );
+                sunlitAtmosphere = _visualPbrAtmos.applyMainIslandSunlitAtmosphere(THREE, scene, {
+                    graphicsMode: ecoGraphics ? 'eco' : 'standard',
+                    isRestMode: initialRest,
+                    timePhase: rtSkyPhase || (initialRest ? 'night' : 'day'),
+                    existingLights: { hemiLight: hemi, sunLight: sun, fillLight, rimLight },
+                    sunbeamParent: islandGroup,
+                    includeSunbeams: !trimHasBeams
+                });
+            } catch (_atmosErr) {
+                sunlitAtmosphere = null;
+            }
+        }
 
         // Glowing Campfire Gate Archway on Inner North Path (tappable portal to Scene 2 Daily Rescue!)
         const gateGroup = new THREE.Group();
@@ -3276,6 +3588,8 @@ const EmberHavenEngine = {
             hemiLight: hemi,
             sunLight: sun,
             fillLight,
+            rimLight,
+            sunlitAtmosphere,
             rtSkyPhase,
             restModeActive: false,
             activeVfx: [],
@@ -3313,21 +3627,48 @@ const EmberHavenEngine = {
         if (ctx.goldenSkyDome) ctx.goldenSkyDome.visible = !ctx.restModeActive;
         if (ctx.starrySkyDome) ctx.starrySkyDome.visible = ctx.restModeActive;
         if (ctx.starField) ctx.starField.visible = ctx.restModeActive;
-        if (ctx.hemiLight) {
-            ctx.hemiLight.intensity = ctx.restModeActive ? 0.56 : 0.92;
-            ctx.hemiLight.color.setHex(ctx.restModeActive ? 0x93c5fd : 0xffd7a8);
-        }
-        if (ctx.sunLight) {
-            ctx.sunLight.intensity = ctx.restModeActive ? 0.65 : 1.85;
-            ctx.sunLight.color.setHex(ctx.restModeActive ? 0xbfdbfe : 0xffc98b);
-        }
-        if (this.scene.fog) {
-            this.scene.fog.color.setHex(ctx.restModeActive ? 0x111833 : 0x2a1f36);
+        const activePhase = ctx.restModeActive ? 'night' : (ctx.rtSkyPhase || 'day');
+        const pbrApi = (typeof window !== 'undefined' && window.KoinoniaVisualPBR) ? window.KoinoniaVisualPBR : null;
+        const pal = (pbrApi && typeof pbrApi.getSunlitAtmospherePalette === 'function')
+            ? pbrApi.getSunlitAtmospherePalette(activePhase, ctx.restModeActive)
+            : (ctx.restModeActive
+                ? { hemiSky: 0x93C5FD, hemiGround: 0x1E2A4A, hemiIntensity: 0.68, sunHex: 0xC7DCFF, sunIntensity: 0.78, fillHex: 0x5B7BB2, fillIntensity: 0.34, rimHex: 0xFDBA74, rimIntensity: 0.24, fogHex: 0x121B36, fogDensity: 0.0056 }
+                : { hemiSky: 0xFFF8EB, hemiGround: 0x7DD3C8, hemiIntensity: 1.12, sunHex: 0xFFF3D4, sunIntensity: 1.88, fillHex: 0x8FD6F8, fillIntensity: 0.44, rimHex: 0xFFE3A8, rimIntensity: 0.42, fogHex: 0xBCEEEB, fogDensity: 0.0032 });
+
+        if (ctx.sunlitAtmosphere && typeof ctx.sunlitAtmosphere.setTimeOfDay === 'function') {
+            ctx.sunlitAtmosphere.setTimeOfDay({
+                isRestMode: ctx.restModeActive,
+                timePhase: activePhase,
+                isEco: Boolean(this.uiPrefs && this.uiPrefs.graphicsMode === 'eco')
+            });
+        } else {
+            if (ctx.hemiLight) {
+                ctx.hemiLight.intensity = pal.hemiIntensity;
+                if (ctx.hemiLight.color && typeof ctx.hemiLight.color.setHex === 'function') ctx.hemiLight.color.setHex(pal.hemiSky);
+                if (ctx.hemiLight.groundColor && typeof ctx.hemiLight.groundColor.setHex === 'function') ctx.hemiLight.groundColor.setHex(pal.hemiGround);
+            }
+            if (ctx.sunLight) {
+                ctx.sunLight.intensity = pal.sunIntensity;
+                if (ctx.sunLight.color && typeof ctx.sunLight.color.setHex === 'function') ctx.sunLight.color.setHex(pal.sunHex);
+            }
+            if (ctx.fillLight) {
+                ctx.fillLight.intensity = pal.fillIntensity;
+                if (ctx.fillLight.color && typeof ctx.fillLight.color.setHex === 'function') ctx.fillLight.color.setHex(pal.fillHex);
+            }
+            if (ctx.rimLight) {
+                ctx.rimLight.intensity = pal.rimIntensity;
+                if (ctx.rimLight.color && typeof ctx.rimLight.color.setHex === 'function') ctx.rimLight.color.setHex(pal.rimHex);
+            }
+            if (this.scene.fog) {
+                if (this.scene.fog.color && typeof this.scene.fog.color.setHex === 'function') this.scene.fog.color.setHex(pal.fogHex);
+                if ('density' in this.scene.fog) this.scene.fog.density = pal.fogDensity;
+            }
         }
         if (ctx.worldCtx && ctx.worldCtx.storybookTrim && typeof ctx.worldCtx.storybookTrim.setTimeOfDay === 'function') {
             ctx.worldCtx.storybookTrim.setTimeOfDay({
                 isRestMode: ctx.restModeActive,
-                timePhase: ctx.restModeActive ? 'night' : (ctx.rtSkyPhase || 'day')
+                timePhase: activePhase,
+                isEco: Boolean(this.uiPrefs && this.uiPrefs.graphicsMode === 'eco')
             });
         }
     },
@@ -4792,6 +5133,9 @@ const EmberHavenEngine = {
         // Animate Expanded 3D Archipelago World & District Landmarks (v167–v183)
         if (ctx.worldCtx) {
             updateArchipelagoWorld(ctx.worldCtx, dt, t, this.placesState.activePlaceSlug);
+        }
+        if (ctx.sunlitAtmosphere && typeof ctx.sunlitAtmosphere.update === 'function') {
+            ctx.sunlitAtmosphere.update(dt, t);
         }
 
         this.updateSanctuaryCamera(dt);
@@ -8633,16 +8977,18 @@ const EmberHavenEngine = {
             : '';
 
         const savedRobeHex = this.getAvatarRobeHex(this.avatarState && this.avatarState.saved && this.avatarState.saved.robeColor);
+        const heroPopoverBodyHtml = this.renderHeroUserDashboardHtml({ compact: true });
         const statusPopoverHtml = `
-            <div id="ehStatusPopover" class="eh-status-popover" role="region" aria-label="Koinonia Status" ${statusOpen ? '' : 'hidden'}>
+            <div id="ehStatusPopover" class="eh-status-popover eh-status-popover--hero" role="region" aria-label="Koinonia Status" ${statusOpen ? '' : 'hidden'}>
                 <div class="eh-status-popover__head">
-                    <span class="eh-brand-pill__micro">BURNING BUSH · 12-SEAT CIRCLE</span>
-                    ${isIncognito ? '<span class="eh-status-popover__incognito-tag">🔒 Hidden (Incognito)</span>' : `<span class="eh-status-popover__sub">${escapeHtml(this.getLocalPlayerDisplayName())}</span>`}
+                    <span class="eh-brand-pill__micro">KOINONIA · JOURNEY HUB</span>
+                    ${isIncognito ? '<span class="eh-status-popover__incognito-tag">🔒 Hidden (Incognito)</span>' : `<span class="eh-status-popover__sub">${escapeHtml(formatPodiumIgn(this.getLocalPlayerDisplayName()))}</span>`}
                 </div>
+                ${heroPopoverBodyHtml}
                 <div class="eh-status-popover__avatar-row">
                     <span class="eh-status-popover__avatar-meta">
                         <span class="eh-avatar-dot" style="background:${escapeHtml(savedRobeHex)}" aria-hidden="true"></span>
-                        <span>Island Avatar</span>
+                        <span>${escapeHtml(phaseLabel)}</span>
                     </span>
                     <button type="button" class="eh-status-popover__avatar-btn" data-eh-open-avatar="1" aria-label="Customize Look">👕 Customize Look</button>
                 </div>
@@ -8664,8 +9010,8 @@ const EmberHavenEngine = {
                 </div>
                 ${rosterHtml}
                 <div class="eh-status-popover__footer">
-                    <span class="eh-status-popover__sub">${escapeHtml(phaseLabel)}</span>
-                    <button type="button" class="eh-guardians-btn" data-ember-haven-action="open-leaderboard" aria-label="Sanctuary Guardians Leaderboard">🏆 Guardians</button>
+                    <button type="button" class="eh-btn-secondary eh-status-popover__journey-btn" data-ember-haven-action="open-mirror">🌿 Full Journey</button>
+                    <button type="button" class="eh-guardians-btn" data-ember-haven-action="open-leaderboard" aria-label="Top Podiums">🏆 Top Podiums</button>
                 </div>
             </div>
         `;
@@ -9048,6 +9394,215 @@ const EmberHavenEngine = {
         }
     },
 
+    renderDiamondPodiumLeaderboardHtml(entries, opts = {}) {
+        return renderDiamondPodiumLeaderboardHtml(entries, opts);
+    },
+
+    renderHeroUserDashboardHtml({ compact = false } = {}) {
+        const isGuest = Boolean(this.publicModeState && this.publicModeState.actorMode === 'guest');
+        const mirrorData = (this.mirrorState && this.mirrorState.data) || {};
+        const att = mirrorData.attendance || {};
+        const unlocks = (this.avatarState && this.avatarState.unlocks) || {};
+        const showcase = unlocks.showcase || {};
+
+        const ign = formatPodiumIgn(
+            (typeof this.getLocalPlayerDisplayName === 'function' ? this.getLocalPlayerDisplayName() : '')
+            || (mirrorData.identity && mirrorData.identity.firstName)
+            || 'Explorer'
+        );
+        const savedRobeHex = typeof this.getAvatarRobeHex === 'function'
+            ? this.getAvatarRobeHex(this.avatarState && this.avatarState.saved && this.avatarState.saved.robeColor)
+            : '#0D9488';
+
+        const highestTitle = isGuest
+            ? 'Island Explorer'
+            : String(unlocks.highestTitle || showcase.highestTitle || 'Island Explorer');
+        const highestIcon = isGuest
+            ? '🧭'
+            : String(unlocks.highestTitleIcon || showcase.highestTitleIcon || '🧭');
+
+        const sparkBalance = Math.max(
+            0,
+            Number(
+                this.avatarState && this.avatarState.sparkBalance !== undefined
+                    ? this.avatarState.sparkBalance
+                    : ((this.state && this.state.profile && this.state.profile.ember_sparks) || 0)
+            ) || 0
+        );
+        const gatheringsCount = Math.max(
+            0,
+            Number(
+                att.totalEventsAttended !== undefined
+                    ? att.totalEventsAttended
+                    : (showcase.attendedEvents !== undefined ? showcase.attendedEvents : 0)
+            ) || 0
+        );
+
+        const canClaimDaily = Boolean(!isGuest && this.avatarState && this.avatarState.canClaimDailySparks);
+        const claimingDaily = Boolean(this.avatarState && this.avatarState.claimingDailySparks);
+        const rawStreak = Math.max(0, Number(this.avatarState && this.avatarState.dailyStreak) || 0);
+        const displayStreakDay = canClaimDaily ? (rawStreak + 1) : Math.max(1, rawStreak);
+
+        // 1. Hero Identity Card + Dual-Economy Pills
+        const heroCardHtml = `
+            <div class="eh-hero-dash-card${compact ? ' eh-hero-dash-card--compact' : ''}" data-eh-hero-identity="1">
+                <div class="eh-hero-dash-card__top">
+                    <div class="eh-hero-avatar-crest" style="background:${escapeHtml(savedRobeHex)}" aria-hidden="true">
+                        <span class="eh-hero-avatar-crest__icon">${escapeHtml(highestIcon)}</span>
+                    </div>
+                    <div class="eh-hero-dash-card__identity">
+                        <div class="eh-hero-dash-card__name-row">
+                            <strong class="eh-hero-dash-card__ign">${escapeHtml(ign)}</strong>
+                            <span class="eh-hero-title-pill" data-eh-hero-title-pill="1">${escapeHtml(highestIcon)} ${escapeHtml(highestTitle)}</span>
+                        </div>
+                        <div class="eh-hero-dual-pills" data-eh-hero-dual-economy="1">
+                            <span class="eh-hero-econ-pill eh-hero-econ-pill--sparks">✨ ${sparkBalance} Daily Sparks</span>
+                            <span class="eh-hero-econ-pill eh-hero-econ-pill--gatherings">🔥 ${gatheringsCount} Real-Life ${gatheringsCount === 1 ? 'Gathering' : 'Gatherings'}</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        // 2. Daily Visit Bonus Banner
+        let dailyBannerHtml = '';
+        if (isGuest) {
+            dailyBannerHtml = `
+                <div class="eh-hero-daily-banner eh-hero-daily-banner--guest" data-eh-hero-daily-banner="1">
+                    <div class="eh-hero-daily-banner__copy">
+                        <strong>☀️ Welcome to Koinonia Island!</strong>
+                        <small>Explore games, check Upcoming Events, or save your progress to earn Daily Sparks &amp; real-life rewards.</small>
+                    </div>
+                    <button type="button" class="eh-hero-daily-btn" data-eh-public-upgrade="1">✨ Save Progress</button>
+                </div>
+            `;
+        } else if (canClaimDaily) {
+            dailyBannerHtml = `
+                <div class="eh-hero-daily-banner eh-hero-daily-banner--claimable" data-eh-hero-daily-banner="1">
+                    <div class="eh-hero-daily-banner__copy">
+                        <strong>✨ Daily Visit Bonus Ready</strong>
+                        <small>Claim everyday Sparks for the Spark Shop · Zero Life Points, pure community fun</small>
+                    </div>
+                    <button type="button" class="eh-hero-daily-btn" data-eh-claim-daily-sparks="1" ${claimingDaily ? 'disabled' : ''}>
+                        ${claimingDaily ? 'Claiming…' : `✨ Claim +20 Daily Sparks · Day ${displayStreakDay} Streak`}
+                    </button>
+                </div>
+            `;
+        } else {
+            dailyBannerHtml = `
+                <div class="eh-hero-daily-banner eh-hero-daily-banner--claimed" data-eh-hero-daily-banner="1">
+                    <div class="eh-hero-daily-banner__copy">
+                        <strong>✓ Daily Sparks Claimed · Day ${displayStreakDay} Streak</strong>
+                        <small>Return tomorrow for +20 more Daily Sparks (real-life gear stays unbuyable!).</small>
+                    </div>
+                </div>
+            `;
+        }
+
+        // 3. Real-Life Milestone Stepper (1 -> 3 -> 5 -> 10 -> 20 Gatherings)
+        const nextMilestone = REAL_LIFE_GATHERING_MILESTONES.find((m) => gatheringsCount < m.target) || null;
+        const completedSteps = REAL_LIFE_GATHERING_MILESTONES.filter((m) => gatheringsCount >= m.target).length;
+        const progressFillPct = completedSteps === 0
+            ? (gatheringsCount > 0 ? 10 : 0)
+            : Math.min(100, Math.round(((completedSteps - 1) / (REAL_LIFE_GATHERING_MILESTONES.length - 1)) * 100));
+
+        const stepperNodesHtml = REAL_LIFE_GATHERING_MILESTONES.map((step) => {
+            const isDone = gatheringsCount >= step.target;
+            const isNext = Boolean(nextMilestone && nextMilestone.slug === step.slug);
+            const stateCls = isDone ? 'is-done' : (isNext ? 'is-next' : 'is-upcoming');
+            return `
+                <div class="eh-rl-step ${stateCls}" data-eh-rl-step="${step.target}" title="${escapeHtml(`${step.title} (${step.target} Gatherings): ${step.rewardSummary}`)}">
+                    <div class="eh-rl-step__node" aria-hidden="true">${isDone ? '✓' : escapeHtml(step.icon)}</div>
+                    <div class="eh-rl-step__count">${step.target}</div>
+                    <div class="eh-rl-step__label">${escapeHtml(step.title.split(' ')[0])}</div>
+                </div>
+            `;
+        }).join('');
+
+        const nextRewardBannerHtml = nextMilestone
+            ? `<div class="eh-rl-stepper__next" data-eh-rl-next-reward="1">
+                    <span class="eh-rl-stepper__next-tag">Next Unbuyable Reward · ${gatheringsCount}/${nextMilestone.target} Gatherings</span>
+                    <strong>${escapeHtml(nextMilestone.icon)} ${escapeHtml(nextMilestone.title)} — ${escapeHtml(nextMilestone.rewardSummary)}</strong>
+                    <small>${escapeHtml(nextMilestone.tierLabel)} Tier · Earned only through real-life gatherings (cannot be bought with Sparks)</small>
+               </div>`
+            : `<div class="eh-rl-stepper__next eh-rl-stepper__next--complete" data-eh-rl-next-reward="1">
+                    <span class="eh-rl-stepper__next-tag">🌟 Legend Milestone Reached</span>
+                    <strong>🏆 All 5 Real-Life Gathering Milestones Completed!</strong>
+                    <small>Thank you for walking faithfully with our community in person.</small>
+               </div>`;
+
+        const stepperHtml = `
+            <div class="eh-rl-stepper-card" data-eh-rl-milestone-stepper="1">
+                <div class="eh-rl-stepper__head">
+                    <span class="eh-rl-stepper__title">🔥 Real-Life Gathering Milestones</span>
+                    <span class="eh-rl-stepper__meta">1 → 3 → 5 → 10 → 20</span>
+                </div>
+                <div class="eh-rl-stepper__track-wrap">
+                    <div class="eh-rl-stepper__line" aria-hidden="true">
+                        <div class="eh-rl-stepper__line-fill" style="width:${progressFillPct}%"></div>
+                    </div>
+                    <div class="eh-rl-stepper__nodes" role="list" aria-label="Real-life gathering milestones">
+                        ${stepperNodesHtml}
+                    </div>
+                </div>
+                ${nextRewardBannerHtml}
+            </div>
+        `;
+
+        // 4. 4-Tile Bright Quick Action Grid
+        const quickGridHtml = isGuest
+            ? `
+                <div class="eh-hero-quick-grid" data-eh-hero-quick-grid="1">
+                    <button type="button" class="eh-hero-tile eh-hero-tile--teal" data-eh-open-avatar="1" data-eh-hero-tile="wardrobe">
+                        <span class="eh-hero-tile__icon" aria-hidden="true">👕</span>
+                        <span class="eh-hero-tile__label">Wardrobe &amp; Shop</span>
+                    </button>
+                    <button type="button" class="eh-hero-tile eh-hero-tile--gold" data-eh-open-live-stage="1" data-eh-hero-tile="events">
+                        <span class="eh-hero-tile__icon" aria-hidden="true">📅</span>
+                        <span class="eh-hero-tile__label">Upcoming Events</span>
+                    </button>
+                    <button type="button" class="eh-hero-tile eh-hero-tile--coral" data-ember-haven-action="open-leaderboard" data-eh-hero-tile="podiums">
+                        <span class="eh-hero-tile__icon" aria-hidden="true">🏆</span>
+                        <span class="eh-hero-tile__label">Top Podiums</span>
+                    </button>
+                    <button type="button" class="eh-hero-tile eh-hero-tile--sky" data-eh-public-upgrade="1" data-eh-hero-tile="save">
+                        <span class="eh-hero-tile__icon" aria-hidden="true">✨</span>
+                        <span class="eh-hero-tile__label">Save Progress</span>
+                    </button>
+                </div>
+            `
+            : `
+                <div class="eh-hero-quick-grid" data-eh-hero-quick-grid="1">
+                    <button type="button" class="eh-hero-tile eh-hero-tile--teal" data-eh-open-avatar="1" data-eh-hero-tile="wardrobe">
+                        <span class="eh-hero-tile__icon" aria-hidden="true">👕</span>
+                        <span class="eh-hero-tile__label">Wardrobe &amp; Shop</span>
+                    </button>
+                    <button type="button" class="eh-hero-tile eh-hero-tile--sky" data-eh-open-ember-gallery="1" data-eh-hero-tile="wall">
+                        <span class="eh-hero-tile__icon" aria-hidden="true">🖼️</span>
+                        <span class="eh-hero-tile__label">Wall of Faith</span>
+                    </button>
+                    <button type="button" class="eh-hero-tile eh-hero-tile--gold" data-ember-haven-action="open-leaderboard" data-eh-hero-tile="podiums">
+                        <span class="eh-hero-tile__icon" aria-hidden="true">🏆</span>
+                        <span class="eh-hero-tile__label">Top Podiums</span>
+                    </button>
+                    <button type="button" class="eh-hero-tile eh-hero-tile--coral" data-eh-open-grace-report="1" data-eh-hero-tile="grace">
+                        <span class="eh-hero-tile__icon" aria-hidden="true">✨</span>
+                        <span class="eh-hero-tile__label">Grace Report</span>
+                    </button>
+                </div>
+            `;
+
+        return `
+            <div class="eh-hero-dashboard${compact ? ' eh-hero-dashboard--compact' : ''}" data-eh-hero-dashboard="1">
+                ${heroCardHtml}
+                ${dailyBannerHtml}
+                ${stepperHtml}
+                ${quickGridHtml}
+                <p class="eh-hero-non-holiness">💛 Participation &amp; fellowship companion — never a holiness score.</p>
+            </div>
+        `;
+    },
+
     async openMirrorModal() {
         this.audio.playSoftClick();
         this.mirrorState.errorMsg = '';
@@ -9196,21 +9751,24 @@ const EmberHavenEngine = {
             ? `<div class="eh-coop-error" role="alert">${escapeHtml(this.mirrorState.errorMsg)}</div>`
             : '';
 
+        const heroDashboardHtml = this.renderHeroUserDashboardHtml({ compact: false });
+
         this.sheetEl.innerHTML = `
-            <div id="ehMirrorModal" class="eh-sheet eh-sheet--wide" role="dialog" aria-modal="true" aria-label="My Real-Life Community Journey">
-                <div class="eh-sheet__head">
+            <div id="ehMirrorModal" class="eh-sheet eh-sheet--wide eh-sheet--hero-journey" role="dialog" aria-modal="true" aria-label="My Real-Life Community Journey">
+                <div class="eh-sheet__head eh-sheet__head--sunlit">
                     <div class="eh-sheet__title-wrap">
                         <img src="/img/logo.png" alt="FOG Portal" class="eh-brand-logo">
                         <div>
-                            <div class="eh-brand-pill__micro">KOINONIA · REAL-LIFE MIRROR</div>
-                            <h3>🌿 ${escapeHtml(identity.firstName)}’s Community Journey</h3>
+                            <div class="eh-brand-pill__micro">KOINONIA · HERO JOURNEY HUB</div>
+                            <h3>🌿 ${escapeHtml(formatPodiumIgn(identity.firstName))}’s Community Journey</h3>
                             <p>Your island blooms as you walk with our community in real life</p>
                         </div>
                     </div>
                     <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
                 </div>
-                <div class="eh-sheet__body">
+                <div class="eh-sheet__body" data-scrollable="1">
                     ${errHtml}
+                    ${heroDashboardHtml}
                     <div class="eh-mirror-card eh-mirror-card--highlight">
                         <div class="eh-mirror-card__head">
                             <h4>🌱 Phase ${Number(gj.phaseNumber) || 1} of 7 · ${escapeHtml(gj.phaseName || 'Encounter')}</h4>
@@ -10520,15 +11078,15 @@ const EmberHavenEngine = {
                 </div>
             `;
         } else if (tab === 'leaderboard') {
-            const lbRowsHtml = lb.length > 0
-                ? `<div class="ks-lb-list">${lb.map((row) => `
-                    <div class="ks-lb-row ${row.isMe ? 'ks-lb-row--me' : ''}">
-                        <span class="ks-lb-rank">#${Number(row.rank)}</span>
-                        <span class="ks-lb-name">${escapeHtml(row.firstName)}${row.isMe ? ' (You)' : ''}</span>
-                        <span class="ks-lb-stat">${Number(row.bestShotsMade)}/10 · <strong>${Number(row.bestScore)} pts</strong></span>
-                    </div>
-                `).join('')}</div>`
-                : '<p class="eh-mirror-muted">Be the first to sink a 10-shot round on the Sports Fest leaderboard!</p>';
+            const podiumHtml = renderDiamondPodiumLeaderboardHtml(lb, {
+                boardKey: 'sports-fest-hoops',
+                isIncognito,
+                incognitoNote: `Incognito Mode is ON — you stay hidden from public standings while tracking your private Personal Best (${Number(pb.bestScore)} pts).`,
+                emptyText: 'Be the first to sink a 10-shot round on the Sports Fest podium!',
+                disclaimer: false,
+                formatMetric: (row) => `${Number(row.bestScore) || 0} pts`,
+                formatSubMeta: (row) => `${Number(row.bestShotsMade) || 0}/10 made`
+            });
 
             tabContentHtml = `
                 <div class="eh-mirror-card">
@@ -10536,8 +11094,7 @@ const EmberHavenEngine = {
                         <h4>🏆 Free-Throw Hoops Top 15</h4>
                         <span class="eh-mirror-pill">Fun &amp; Fellowship</span>
                     </div>
-                    ${isIncognito ? '<div class="eh-blessings-note">🔒 Incognito Mode is ON — you stay hidden from the public leaderboard while tracking your private Personal Best (' + Number(pb.bestScore) + ' pts).</div>' : ''}
-                    ${lbRowsHtml}
+                    ${podiumHtml}
                 </div>
             `;
         } else {
@@ -10905,23 +11462,22 @@ const EmberHavenEngine = {
 
         const entries = Array.isArray(this.sportsHubState.leaderboard) ? this.sportsHubState.leaderboard : [];
         const activeSportMeta = catalog.find((s) => s.slug === boardSport) || catalog[0];
-        const boardRowsHtml = entries.length > 0
-            ? entries.map((row) => `
-                <div class="kst-board-row">
-                    <strong>#${Number(row.rank)}</strong>
-                    <span>${escapeHtml(row.displayName)}</span>
-                    <span>${Number(row.bestScore)} pts${row.bestMs ? ` · ${escapeHtml(this.formatSportsHubTimeMs(row.bestMs))}` : ''}</span>
-                    <span>${row.medal === 'gold' ? '🥇' : (row.medal === 'silver' ? '🥈' : '🥉')}</span>
-                </div>
-            `).join('')
-            : `<div class="kst-note">${this.sportsHubState.loading ? 'Loading Stadium Top-15 standings…' : `No scores yet for ${escapeHtml(activeSportMeta.title)} — be the first on today’s board!`}</div>`;
+        const boardPodiumHtml = this.sportsHubState.loading && entries.length === 0
+            ? '<div class="kst-note">Loading Stadium Top-15 standings…</div>'
+            : renderDiamondPodiumLeaderboardHtml(entries, {
+                boardKey: `sports-hub-${activeSportMeta.slug}`,
+                emptyText: `No scores yet for ${activeSportMeta.title} — be the first on today’s podium!`,
+                disclaimer: false,
+                formatMetric: (row) => `${Number(row.bestScore) || 0} pts`,
+                formatSubMeta: (row) => (row.bestMs ? this.formatSportsHubTimeMs(row.bestMs) : '')
+            });
 
         const contentHtml = tab === 'leaderboard'
             ? `
                 <div class="eh-sports-board-pills">${boardPillsHtml}</div>
                 <div class="kst-board" style="margin-top:8px;">
-                    <div class="kst-board__head">🏆 Top-15 Standings — ${escapeHtml(activeSportMeta.icon)} ${escapeHtml(activeSportMeta.title)}</div>
-                    <div class="kst-board__list">${boardRowsHtml}</div>
+                    <div class="kst-board__head">🏆 Top-15 Podium — ${escapeHtml(activeSportMeta.icon)} ${escapeHtml(activeSportMeta.title)}</div>
+                    <div class="kst-board__list">${boardPodiumHtml}</div>
                 </div>
                 <div class="eh-public-modal-actions" style="margin-top:12px;">
                     <button type="button" class="eh-btn-primary" ${activeSportMeta.launchAttr}>▶ Play ${escapeHtml(activeSportMeta.title)}</button>
@@ -11115,7 +11671,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=235');
+                const mod = await import('./koinonia-sports-fest.js?v=236');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -11364,7 +11920,7 @@ const EmberHavenEngine = {
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=235');
+                const mod = await import('./koinonia-builders-bay.js?v=236');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -11526,16 +12082,27 @@ const EmberHavenEngine = {
             }).join('')
             : `<p class="eh-db-pulse-empty">No survey answers recorded yet — complete any goal in Season 1: Dawnbreak to see your daily Survey Says log here!</p>`;
 
-        const leaderboardHtml = leaders.length > 0
-            ? leaders.map((l) => `
-                <div class="eh-db-pulse-lb-row${l.isSelf ? ' is-self' : ''}">
-                    <span class="eh-db-pulse-lb-rank">#${Number(l.rank) || 1}</span>
-                    <span class="eh-db-pulse-lb-name">${escapeHtml(l.displayName || 'Friend')}${l.isSelf ? ' (You)' : ''}</span>
-                    <span class="eh-db-pulse-lb-meta">🏆 ${Number(l.topMatches) || 0} · ${Number(l.daysAnswered) || 0}d</span>
-                    <strong class="eh-db-pulse-lb-pts">${Number(l.totalPoints) || 0} pts</strong>
-                </div>
-            `).join('')
-            : `<p class="eh-db-pulse-empty">Be the first on the crew leaderboard by answering a Dawnbreak Survey Says prompt!</p>`;
+        const podiumFn = typeof renderDiamondPodiumLeaderboardHtml === 'function'
+            ? renderDiamondPodiumLeaderboardHtml
+            : (this && typeof this.renderDiamondPodiumLeaderboardHtml === 'function' ? this.renderDiamondPodiumLeaderboardHtml : null);
+        const leaderboardHtml = podiumFn
+            ? podiumFn(leaders, {
+                boardKey: 'community-pulse',
+                emptyText: 'Be the first on the crew podium by answering a Dawnbreak Survey Says prompt!',
+                disclaimer: false,
+                formatMetric: (l) => `${Number(l.totalPoints) || 0} pts`,
+                formatSubMeta: (l) => `🏆 ${Number(l.topMatches) || 0} · ${Number(l.daysAnswered) || 0}d`
+            })
+            : (leaders.length > 0
+                ? leaders.map((l) => `
+                    <div class="eh-db-pulse-lb-row${l.isSelf ? ' is-self' : ''}">
+                        <span class="eh-db-pulse-lb-rank">#${Number(l.rank) || 1}</span>
+                        <span class="eh-db-pulse-lb-name">${escapeHtml(l.displayName || 'Friend')}${l.isSelf ? ' (You)' : ''}</span>
+                        <span class="eh-db-pulse-lb-meta">🏆 ${Number(l.topMatches) || 0} · ${Number(l.daysAnswered) || 0}d</span>
+                        <strong class="eh-db-pulse-lb-pts">${Number(l.totalPoints) || 0} pts</strong>
+                    </div>
+                `).join('')
+                : `<p class="eh-db-pulse-empty">Be the first on the crew podium by answering a Dawnbreak Survey Says prompt!</p>`);
 
         return `
             <div class="eh-db-pulse-panel" data-eh-db-pulse-panel="1">
@@ -11939,7 +12506,7 @@ const EmberHavenEngine = {
             : null;
         if (!dbApi) {
             try {
-                const mod = await import('./koinonia-dawnbreak-3d.js?v=235');
+                const mod = await import('./koinonia-dawnbreak-3d.js?v=236');
                 dbApi = (mod && (mod.default || mod.KoinoniaDawnbreak3D))
                     || (typeof window !== 'undefined' ? window.KoinoniaDawnbreak3D : null);
             } catch (_err) {
@@ -11985,7 +12552,7 @@ const EmberHavenEngine = {
             : null;
         if (!campApi) {
             try {
-                const mod = await import('./koinonia-campaigns.js?v=235');
+                const mod = await import('./koinonia-campaigns.js?v=236');
                 campApi = (mod && (mod.default || mod.KoinoniaCampaigns))
                     || (typeof window !== 'undefined' ? window.KoinoniaCampaigns : null);
             } catch (_err) {
@@ -13257,6 +13824,12 @@ const EmberHavenEngine = {
         if (ctx.showcasePedestal) {
             ctx.showcasePedestal.position.set(Number(pos.x) || 0, Number(pos.y) || 0, Number(pos.z) || 0);
             ctx.showcasePedestal.visible = true;
+            if (ctx.worldCtx && ctx.worldCtx.storybookTrim && typeof ctx.worldCtx.storybookTrim.setShowcasePedestalPosition === 'function') {
+                ctx.worldCtx.storybookTrim.setShowcasePedestalPosition(pos);
+            }
+            if (ctx.sunlitAtmosphere && typeof ctx.sunlitAtmosphere.setShowcasePedestalPosition === 'function') {
+                ctx.sunlitAtmosphere.setShowcasePedestalPosition(pos);
+            }
         }
         return ctx.showcasePedestal || null;
     },
@@ -13319,6 +13892,8 @@ const EmberHavenEngine = {
             this.avatarState.claimingDailySparks = false;
             if (this.avatarState.open && this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehAvatarModal')) {
                 this.renderAvatarModal();
+            } else if (this.sheetEl && !this.sheetEl.hidden && this.sheetEl.querySelector('#ehMirrorModal')) {
+                this.renderMirrorModal();
             }
         }
     },
@@ -15973,37 +16548,35 @@ const EmberHavenEngine = {
         if (!this.sheetEl || !this.state) return;
         const rows = Array.isArray(this.state.leaderboard) ? this.state.leaderboard : [];
         const sanctuary = this.state.sanctuary || {};
-        const listHtml = rows.length > 0
-            ? rows.map((row) => {
-                const name = escapeHtml(row.display_name || row.full_name || 'FOG Guardian');
-                return `
-                    <div class="eh-list-item">
-                        <div class="eh-list-item__left">
-                            <span class="eh-avatar-badge">#${Number(row.rank) || 1}</span>
-                            <div style="min-width:0;">
-                                <div class="eh-list-item__name">${name}</div>
-                                <div class="eh-list-item__meta">🐑 ${Number(row.total_rescued) || 0} rescued · 🔥 ${Number(row.streak_days) || 0}d streak · 🏮 Lv.${Number(row.lantern_level) || 1}</div>
-                            </div>
-                        </div>
-                        <span class="eh-arcade-hero__pill">✨ ${Number(row.ember_sparks) || 0}</span>
-                    </div>
-                `;
-            }).join('')
-            : `<div class="eh-list-item"><div class="eh-list-item__meta">Be the first Sanctuary Guardian on the board today!</div></div>`;
+        const isIncognito = Number(this.preferencesState && this.preferencesState.incognito_mode) === 1;
+        const podiumHtml = renderDiamondPodiumLeaderboardHtml(rows, {
+            boardKey: 'sanctuary-guardians',
+            isIncognito,
+            emptyText: 'Be the first Sanctuary Guardian on today’s sunlit podium!',
+            disclaimer: '💛 Celebrates community participation, rescue runs & tending rhythm — never a holiness score.',
+            formatMetric: (row) => `✨ ${Number(row.ember_sparks) || 0}`,
+            formatSubMeta: (row) => `🐑 ${Number(row.total_rescued) || 0} · 🔥 ${Number(row.streak_days) || 0}d`
+        });
 
-        this.sheetEl.className = 'eh-sheet-backdrop';
+        this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
         this.sheetEl.hidden = false;
         this.sheetEl.innerHTML = `
-            <div class="eh-sheet" role="dialog" aria-label="Sanctuary Guardians Leaderboard">
-                <div class="eh-sheet__head">
+            <div class="eh-sheet eh-sheet--sunlit-podium" role="dialog" aria-modal="true" aria-label="Top Podiums and Sanctuary Guardians">
+                <div class="eh-sheet__head eh-sheet__head--sunlit">
                     <div>
-                        <h3>🏆 Sanctuary Guardians</h3>
+                        <span class="eh-eyebrow">Koinonia Standings</span>
+                        <h3>🏆 Top Podiums &amp; Guardians</h3>
                         <p>Community Rescued: ${Number(sanctuary.total_rescued) || 0} · Shared Water: ${Number(sanctuary.community_water_total) || 0}</p>
                     </div>
                     <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
                 </div>
-                <div class="eh-sheet__body">
-                    ${listHtml}
+                <div class="eh-sheet__body" data-scrollable="1">
+                    <div class="eh-podium-hub-links" role="navigation" aria-label="Explore game podiums">
+                        <button type="button" class="eh-podium-hub-chip" data-eh-open-sports-hub="leaderboard">🏀 Sports Fest</button>
+                        <button type="button" class="eh-podium-hub-chip" data-eh-open-summit="1">⛰️ Summit Trials</button>
+                        <button type="button" class="eh-podium-hub-chip" data-ember-haven-action="open-rescue-mode">📖 Story Rescue</button>
+                    </div>
+                    ${podiumHtml}
                 </div>
             </div>
         `;
@@ -16819,10 +17392,12 @@ const EmberHavenEngine = {
                     this.openPublicPlayHub();
                     return;
                 }
-                if (target.closest('[data-eh-open-sports-hub]')) {
+                const openSportsHubBtn = target.closest('[data-eh-open-sports-hub]');
+                if (openSportsHubBtn) {
                     this.audio.playSoftClick();
                     this.closeHudPopovers(false);
-                    this.openSportsFestHub({ tab: 'sports' });
+                    const reqTab = openSportsHubBtn.getAttribute('data-eh-open-sports-hub') === 'leaderboard' ? 'leaderboard' : 'sports';
+                    this.openSportsFestHub({ tab: reqTab });
                     return;
                 }
                 const sportsHubTabBtn = target.closest('[data-eh-sports-hub-tab]');
@@ -18097,11 +18672,13 @@ const KoinoniaPublicApi = {
     open: (options) => EmberHavenEngine.open(options),
     close: () => EmberHavenEngine.close(),
     isOpen: () => EmberHavenEngine.isOpen(),
-    updateLocalPlayerName: (name) => EmberHavenEngine.updateLocalPlayerName(name)
+    updateLocalPlayerName: (name) => EmberHavenEngine.updateLocalPlayerName(name),
+    renderDiamondPodiumLeaderboardHtml: (entries, opts) => renderDiamondPodiumLeaderboardHtml(entries, opts)
 };
 window.Koinonia = KoinoniaPublicApi;
 window.Koinonia3D = KoinoniaPublicApi;
 window.EmberHaven3D = KoinoniaPublicApi;
+window.KoinoniaDiamondPodium = { renderDiamondPodiumLeaderboardHtml };
 
 // 100% Delegated Launch Trigger (works online & offline)
 document.addEventListener('click', (event) => {

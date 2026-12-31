@@ -17,9 +17,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=235';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=235';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=235';
+import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=236';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=236';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=236';
 
 const OVERLAY_ID = 'koinoniaSportsFestOverlay';
 
@@ -3947,16 +3947,26 @@ const KoinoniaSportsFest = {
             const r = this.uiState.result;
             const medalLabel = r.medal === 'gold' ? '🥇 Gold Medal' : (r.medal === 'silver' ? '🥈 Silver Medal' : '🥉 Bronze Medal');
             const isGuest = this.opts && this.opts.actorMode === 'guest';
+            const diamondPodiumFn = typeof window !== 'undefined' && window.KoinoniaDiamondPodium && typeof window.KoinoniaDiamondPodium.renderDiamondPodiumLeaderboardHtml === 'function'
+                ? window.KoinoniaDiamondPodium.renderDiamondPodiumLeaderboardHtml
+                : null;
             const boardHtml = this.uiState.leaderboard.length > 0
-                ? this.uiState.leaderboard.map((e) => `
-                    <div class="kst-board-row">
-                        <strong>#${Number(e.rank)}</strong>
-                        <span>${escapeHtml(e.displayName)}</span>
-                        <span>${Number(e.bestScore)} pts${e.bestMs ? ` · ${escapeHtml(formatSportTimeMs(e.bestMs))}` : ''}</span>
-                        <span>${e.medal === 'gold' ? '🥇' : (e.medal === 'silver' ? '🥈' : '🥉')}</span>
-                    </div>
-                `).join('')
-                : `<div class="kst-note">${this.uiState.loadingBoard ? 'Loading Stadium standings…' : 'You set the pace on today’s Stadium board!'}</div>`;
+                ? (diamondPodiumFn
+                    ? diamondPodiumFn(this.uiState.leaderboard, {
+                        boardKey: `sports-fest-${meta.slug}`,
+                        disclaimer: false,
+                        formatMetric: (e) => `${Number(e.bestScore) || 0} pts`,
+                        formatSubMeta: (e) => (e.bestMs ? formatSportTimeMs(e.bestMs) : '')
+                    })
+                    : this.uiState.leaderboard.map((e) => `
+                        <div class="kst-board-row">
+                            <strong>#${Number(e.rank)}</strong>
+                            <span>${escapeHtml(e.displayName)}</span>
+                            <span>${Number(e.bestScore)} pts${e.bestMs ? ` · ${escapeHtml(formatSportTimeMs(e.bestMs))}` : ''}</span>
+                            <span>${e.medal === 'gold' ? '🥇' : (e.medal === 'silver' ? '🥈' : '🥉')}</span>
+                        </div>
+                    `).join(''))
+                : `<div class="kst-note">${this.uiState.loadingBoard ? 'Loading Stadium standings…' : 'You set the pace on today’s Stadium podium!'}</div>`;
 
             const otherSportsHtml = SPORTS_FEST_CATALOG
                 .filter((s) => s.slug !== meta.slug)

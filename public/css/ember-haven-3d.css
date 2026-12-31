@@ -14782,3 +14782,689 @@ details.eh-settings-accordion[open] .eh-settings-accordion__chev {
         font-size: 0.76rem;
     }
 }
+
+/* ==========================================================================
+   v236 — Bright Hero User Dashboard, Real-Life Milestone Stepper &
+   Sunlit Diamond Top-3 Podium Leaderboards
+   (Sunlit Coastal Teal + Warm Ivory & Sunrise Gold — v189 landscape safe)
+   ========================================================================== */
+.eh-status-popover--hero {
+    background: linear-gradient(180deg, #F4FBF9 0%, #FAF8F5 100%);
+    border: 1.5px solid rgba(13, 148, 136, 0.28);
+    max-height: min(74dvh, 540px);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.eh-sheet__head--sunlit {
+    background: linear-gradient(135deg, #F0FDFA 0%, #FFFBEB 100%);
+    border-bottom: 1.5px solid rgba(13, 148, 136, 0.2);
+}
+
+.eh-status-popover__journey-btn {
+    padding: 5px 10px;
+    font-size: 0.75rem;
+    border-radius: 999px;
+}
+
+.eh-hero-dashboard {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.eh-hero-dashboard--compact {
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.eh-hero-dash-card {
+    padding: 12px 13px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, #FFFFFF 0%, #F0FDFA 58%, #FFFBEB 100%);
+    border: 1.5px solid rgba(13, 148, 136, 0.26);
+    box-shadow: 0 6px 18px rgba(13, 148, 136, 0.08);
+}
+
+.eh-hero-dash-card--compact {
+    padding: 9px 10px;
+    border-radius: 14px;
+}
+
+.eh-hero-dash-card__top {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+}
+
+.eh-hero-avatar-crest {
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 3px solid #FEF3C7;
+    box-shadow: 0 4px 12px rgba(19, 78, 74, 0.22);
+}
+
+.eh-hero-dash-card--compact .eh-hero-avatar-crest {
+    width: 40px;
+    height: 40px;
+}
+
+.eh-hero-avatar-crest__icon {
+    font-size: 1.25rem;
+    line-height: 1;
+    filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.3));
+}
+
+.eh-hero-dash-card__identity {
+    min-width: 0;
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.eh-hero-dash-card__name-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+}
+
+.eh-hero-dash-card__ign {
+    font-size: 1rem;
+    font-weight: 900;
+    color: #134E4A;
+}
+
+.eh-hero-title-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: #FFF7ED;
+    border: 1px solid #FDBA74;
+    color: #9A3412;
+    font-size: 0.72rem;
+    font-weight: 800;
+}
+
+.eh-hero-dual-pills {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.eh-hero-econ-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 0.73rem;
+    font-weight: 800;
+}
+
+.eh-hero-econ-pill--sparks {
+    background: #FEF3C7;
+    color: #92400E;
+    border: 1px solid #F59E0B;
+}
+
+.eh-hero-econ-pill--gatherings {
+    background: #CCFBF1;
+    color: #115E59;
+    border: 1px solid #0D9488;
+}
+
+/* Daily Visit Bonus Banner */
+.eh-hero-daily-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 10px 12px;
+    border-radius: 14px;
+}
+
+.eh-hero-daily-banner--claimable,
+.eh-hero-daily-banner--guest {
+    background: linear-gradient(135deg, #FEF3C7 0%, #FFEDD5 100%);
+    border: 1.5px solid #F59E0B;
+    box-shadow: 0 6px 16px rgba(245, 158, 11, 0.16);
+}
+
+.eh-hero-daily-banner--claimed {
+    background: linear-gradient(135deg, #F0FDFA 0%, #FAF8F5 100%);
+    border: 1px solid rgba(13, 148, 136, 0.3);
+}
+
+.eh-hero-daily-banner__copy {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    flex: 1 1 160px;
+}
+
+.eh-hero-daily-banner__copy strong {
+    font-size: 0.82rem;
+    color: #78350F;
+}
+
+.eh-hero-daily-banner--claimed .eh-hero-daily-banner__copy strong {
+    color: #115E59;
+}
+
+.eh-hero-daily-banner__copy small {
+    font-size: 0.72rem;
+    color: #57534E;
+    line-height: 1.3;
+}
+
+.eh-hero-daily-btn {
+    border: none;
+    border-radius: 999px;
+    padding: 7px 13px;
+    background: linear-gradient(135deg, #F59E0B 0%, #EA580C 100%);
+    color: #FFFFFF;
+    font-size: 0.75rem;
+    font-weight: 900;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(234, 88, 12, 0.28);
+    flex-shrink: 0;
+}
+
+/* Real-Life Milestone Stepper (1 -> 3 -> 5 -> 10 -> 20) */
+.eh-rl-stepper-card {
+    padding: 11px 12px;
+    border-radius: 15px;
+    background: #FFFFFF;
+    border: 1.5px solid #D6E7E4;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+
+.eh-rl-stepper__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.eh-rl-stepper__title {
+    font-size: 0.8rem;
+    font-weight: 900;
+    color: #134E4A;
+}
+
+.eh-rl-stepper__meta {
+    font-size: 0.71rem;
+    font-weight: 800;
+    color: #0F766E;
+    background: #F0FDFA;
+    padding: 2px 8px;
+    border-radius: 999px;
+}
+
+.eh-rl-stepper__track-wrap {
+    position: relative;
+    padding: 4px 2px 0;
+}
+
+.eh-rl-stepper__line {
+    position: absolute;
+    top: 19px;
+    left: 10%;
+    right: 10%;
+    height: 4px;
+    border-radius: 999px;
+    background: #E7E5E4;
+    overflow: hidden;
+    z-index: 0;
+}
+
+.eh-rl-stepper__line-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #0D9488 0%, #F59E0B 100%);
+    transition: width 0.35s ease;
+}
+
+.eh-rl-stepper__nodes {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 4px;
+}
+
+.eh-rl-step {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    text-align: center;
+}
+
+.eh-rl-step__node {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.82rem;
+    font-weight: 900;
+    background: #FAF8F5;
+    border: 2px solid #D6D3D1;
+    color: #57534E;
+}
+
+.eh-rl-step.is-done .eh-rl-step__node {
+    background: linear-gradient(135deg, #0D9488 0%, #14B8A6 100%);
+    border-color: #0F766E;
+    color: #FFFFFF;
+    box-shadow: 0 3px 10px rgba(13, 148, 136, 0.28);
+}
+
+.eh-rl-step.is-next .eh-rl-step__node {
+    background: linear-gradient(135deg, #FEF3C7 0%, #FDE68A 100%);
+    border-color: #F59E0B;
+    color: #92400E;
+    box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.26);
+}
+
+.eh-rl-step__count {
+    font-size: 0.72rem;
+    font-weight: 900;
+    color: #134E4A;
+}
+
+.eh-rl-step__label {
+    font-size: 0.65rem;
+    font-weight: 700;
+    color: #57534E;
+    line-height: 1.1;
+}
+
+.eh-rl-stepper__next {
+    padding: 8px 10px;
+    border-radius: 11px;
+    background: linear-gradient(135deg, #FFFBEB 0%, #FFF7ED 100%);
+    border: 1px solid #FDBA74;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.eh-rl-stepper__next--complete {
+    background: linear-gradient(135deg, #F0FDFA 0%, #FEF3C7 100%);
+    border-color: #0D9488;
+}
+
+.eh-rl-stepper__next-tag {
+    font-size: 0.68rem;
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: #B45309;
+}
+
+.eh-rl-stepper__next strong {
+    font-size: 0.8rem;
+    color: #1C1917;
+}
+
+.eh-rl-stepper__next small {
+    font-size: 0.7rem;
+    color: #57534E;
+}
+
+/* 4-Tile Bright Quick Action Grid */
+.eh-hero-quick-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+}
+
+.eh-hero-tile {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 11px;
+    border-radius: 13px;
+    border: 1.5px solid #D6E7E4;
+    background: #FFFFFF;
+    color: #134E4A;
+    font-size: 0.79rem;
+    font-weight: 800;
+    cursor: pointer;
+    text-align: left;
+    box-shadow: 0 3px 10px rgba(19, 78, 74, 0.06);
+}
+
+.eh-hero-tile--teal {
+    background: linear-gradient(135deg, #F0FDFA 0%, #FFFFFF 100%);
+    border-color: #5EEAD4;
+}
+
+.eh-hero-tile--sky {
+    background: linear-gradient(135deg, #F0F9FF 0%, #FFFFFF 100%);
+    border-color: #7DD3FC;
+}
+
+.eh-hero-tile--gold {
+    background: linear-gradient(135deg, #FFFBEB 0%, #FFFFFF 100%);
+    border-color: #FCD34D;
+    color: #92400E;
+}
+
+.eh-hero-tile--coral {
+    background: linear-gradient(135deg, #FFF7ED 0%, #FFFFFF 100%);
+    border-color: #FDBA74;
+    color: #9A3412;
+}
+
+.eh-hero-tile__icon {
+    font-size: 1.15rem;
+    line-height: 1;
+    flex-shrink: 0;
+}
+
+.eh-hero-tile__label {
+    min-width: 0;
+    line-height: 1.2;
+}
+
+.eh-hero-non-holiness {
+    margin: 0;
+    font-size: 0.7rem;
+    color: #57534E;
+    text-align: center;
+}
+
+/* Diamond Top-3 Podium Leaderboards (Sunlit Coastal Style) */
+.eh-podium-hub-links {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+}
+
+.eh-podium-hub-chip {
+    border: 1.5px solid #99F6E4;
+    background: #F0FDFA;
+    color: #115E59;
+    border-radius: 999px;
+    padding: 5px 11px;
+    font-size: 0.76rem;
+    font-weight: 800;
+    cursor: pointer;
+}
+
+.eh-podium-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.eh-podium-incognito {
+    padding: 8px 11px;
+    border-radius: 12px;
+    background: #F0FDFA;
+    border: 1px solid #99F6E4;
+    color: #115E59;
+    font-size: 0.76rem;
+    font-weight: 700;
+}
+
+.eh-podium-empty {
+    padding: 16px 14px;
+    border-radius: 14px;
+    background: #FAF8F5;
+    border: 1.5px dashed #D6C7B5;
+    color: #57534E;
+    font-size: 0.82rem;
+    text-align: center;
+}
+
+.eh-podium-stage {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 10px;
+    padding: 14px 10px 8px;
+    border-radius: 18px;
+    background: linear-gradient(180deg, #E8F8F5 0%, #FFFBEB 60%, #FAF8F5 100%);
+    border: 1.5px solid rgba(13, 148, 136, 0.22);
+}
+
+.eh-podium-slot {
+    flex: 1 1 0;
+    max-width: 146px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 5px;
+}
+
+.eh-podium-slot--rank-1 {
+    transform: translateY(-6px);
+}
+
+.eh-podium-crown {
+    font-size: 1.15rem;
+    line-height: 1;
+    height: 18px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.eh-podium-crown--spacer {
+    height: 14px;
+}
+
+.eh-podium-diamond {
+    width: 54px;
+    height: 54px;
+    border-radius: 14px;
+    transform: rotate(45deg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 7px 0 8px;
+    box-shadow: 0 8px 18px rgba(19, 78, 74, 0.16);
+}
+
+.eh-podium-slot--rank-1 .eh-podium-diamond {
+    width: 62px;
+    height: 62px;
+}
+
+.eh-podium-diamond--gold {
+    background: linear-gradient(135deg, #FEF08A 0%, #F59E0B 100%);
+    border: 2.5px solid #D97706;
+}
+
+.eh-podium-diamond--teal {
+    background: linear-gradient(135deg, #CCFBF1 0%, #0EA5E9 100%);
+    border: 2.5px solid #0D9488;
+}
+
+.eh-podium-diamond--coral {
+    background: linear-gradient(135deg, #FFEDD5 0%, #FB923C 100%);
+    border: 2.5px solid #EA580C;
+}
+
+.eh-podium-diamond__inner {
+    transform: rotate(-45deg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.eh-podium-avatar-swatch {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 2px solid #FFFFFF;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+    line-height: 1;
+}
+
+.eh-podium-slot--rank-1 .eh-podium-avatar-swatch {
+    width: 38px;
+    height: 38px;
+    font-size: 1.12rem;
+}
+
+.eh-podium-name {
+    font-size: 0.8rem;
+    font-weight: 900;
+    color: #134E4A;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.eh-podium-you {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: #FEF3C7;
+    color: #92400E;
+    font-size: 0.64rem;
+    font-weight: 900;
+    vertical-align: middle;
+}
+
+.eh-podium-metric {
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: #FFFFFF;
+    border: 1px solid #E7DDD1;
+    color: #9A3412;
+    font-size: 0.75rem;
+    font-weight: 900;
+}
+
+.eh-podium-submeta {
+    font-size: 0.68rem;
+    color: #57534E;
+}
+
+.eh-podium-plinth {
+    width: 100%;
+    border-radius: 10px 10px 6px 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 900;
+    font-size: 0.78rem;
+}
+
+.eh-podium-plinth--gold {
+    height: 34px;
+    background: linear-gradient(180deg, #F59E0B 0%, #D97706 100%);
+    color: #FFFFFF;
+}
+
+.eh-podium-plinth--teal {
+    height: 26px;
+    background: linear-gradient(180deg, #0D9488 0%, #0F766E 100%);
+    color: #FFFFFF;
+}
+
+.eh-podium-plinth--coral {
+    height: 22px;
+    background: linear-gradient(180deg, #F97316 0%, #EA580C 100%);
+    color: #FFFFFF;
+}
+
+.eh-podium-rows {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.eh-podium-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-radius: 999px;
+    background: #FAF8F5;
+    border: 1px solid #EAE3DA;
+    font-size: 0.8rem;
+    color: #1C1917;
+}
+
+.eh-podium-row--self {
+    background: #FFFBEB;
+    border-color: #F59E0B;
+    box-shadow: 0 2px 8px rgba(245, 158, 11, 0.16);
+}
+
+.eh-podium-row__rank {
+    min-width: 26px;
+    font-weight: 900;
+    color: #0F766E;
+}
+
+.eh-podium-row__dot {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    border: 1.5px solid #FFFFFF;
+    box-shadow: 0 0 0 1px rgba(19, 78, 74, 0.18);
+}
+
+.eh-podium-row__name {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-weight: 800;
+    color: #134E4A;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.eh-podium-row__meta {
+    font-size: 0.72rem;
+    color: #57534E;
+    white-space: nowrap;
+}
+
+.eh-podium-row__metric {
+    font-weight: 900;
+    color: #B45309;
+    white-space: nowrap;
+}
+
+.eh-podium-footer {
+    font-size: 0.72rem;
+    color: #57534E;
+    text-align: center;
+    padding-top: 2px;
+}

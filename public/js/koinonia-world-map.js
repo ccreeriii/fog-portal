@@ -1386,8 +1386,9 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
     torchLabsMountGroup.name = 'TorchLabsGlbMountGroup';
     islandGroup.add(lushnessMountGroup, landmarkMountGroup, torchLabsMountGroup);
 
-    // 11. v225 Storybook 3D Atmosphere & Trim (coastal cliff skirt, beach rim, plaza catenary string lights,
-    //     soft radial contact shadow discs, animated waterfall cascade, bobbing harbor sailboat & outer palm islets)
+    // 11. v225/v236 Storybook Atmosphere & Trim (coastal cliff skirt, beach rim, plaza catenary string lights,
+    //     soft radial contact shadow discs, animated waterfall cascade, bobbing harbor sailboat, outer palm islets
+    //     & Eco/Rest-aware sunlit additive sunbeam cones over the Burning Bush & Avatar Showcase pedestal)
     let storybookTrim = null;
     if (_visualPbr && typeof _visualPbr.applyStorybookIslandAtmosphereAndTrim === 'function') {
         try {
@@ -1396,6 +1397,7 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
                 graphicsMode: ecoGraphics ? 'eco' : 'standard',
                 isRestMode: Boolean(isRestMode),
                 timePhase: timePhase || (isRestMode ? 'night' : 'day'),
+                includeSunbeams: true,
                 islandRadius: 24.35,
                 baseY: -0.14,
                 centerY: 0.85,

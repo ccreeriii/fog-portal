@@ -44,11 +44,11 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
-import { buildWave1BDiorama as importedBuildWave1BDiorama } from './koinonia-story-dioramas-w1b.js?v=235';
-import { buildWave2ADiorama as importedBuildWave2ADiorama } from './koinonia-story-dioramas-w2a.js?v=235';
-import { buildWave2BDiorama as importedBuildWave2BDiorama } from './koinonia-story-dioramas-w2b.js?v=235';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=235';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, stepAvatarHeading } from './koinonia-main-map-rig.js?v=235';
+import { buildWave1BDiorama as importedBuildWave1BDiorama } from './koinonia-story-dioramas-w1b.js?v=236';
+import { buildWave2ADiorama as importedBuildWave2ADiorama } from './koinonia-story-dioramas-w2a.js?v=236';
+import { buildWave2BDiorama as importedBuildWave2BDiorama } from './koinonia-story-dioramas-w2b.js?v=236';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=236';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, stepAvatarHeading } from './koinonia-main-map-rig.js?v=236';
 
 const STORY_OVERLAY_ID = 'koinoniaStoryRescueOverlay';
 
@@ -14599,24 +14599,36 @@ const KoinoniaStoryRescueEngine = {
             `;
         }
 
+        const diamondPodiumFn = typeof window !== 'undefined' && window.KoinoniaDiamondPodium && typeof window.KoinoniaDiamondPodium.renderDiamondPodiumLeaderboardHtml === 'function'
+            ? window.KoinoniaDiamondPodium.renderDiamondPodiumLeaderboardHtml
+            : null;
         const listHtml = players.length > 0
-            ? `
-                <ol class="ksr-rank-list" data-ksr-leaderboard="1">
-                    ${players.map((p) => {
-                        const dotHex = p.robeColor && ROBE_HEX_MAP[p.robeColor] ? ROBE_HEX_MAP[p.robeColor] : '#EA580C';
-                        return `
-                            <li class="ksr-rank-row ${p.isSelf ? 'ksr-rank-row--self' : ''}">
-                                <span class="ksr-rank-num">#${Number(p.rank) || 1}</span>
-                                <span class="ksr-rank-dot" style="background:${escapeHtml(dotHex)}" aria-hidden="true"></span>
-                                <span class="ksr-rank-name">${escapeHtml(p.displayName || 'Friend')}${p.isSelf ? ' <em>(YOU)</em>' : ''}</span>
-                                <span class="ksr-rank-lv">Lv ${Number(p.levelsCleared) || 0}/5</span>
-                                <strong class="ksr-rank-pts">${Number(p.campaignScore) || 0} pts</strong>
-                            </li>
-                        `;
-                    }).join('')}
-                </ol>
-            `
-            : `<p class="ksr-rank-empty">${escapeHtml(offlineNote || 'Be the first player on this Story Standings board!')}</p>`;
+            ? (diamondPodiumFn
+                ? diamondPodiumFn(players, {
+                    boardKey: 'story-rescue',
+                    listAttr: 'data-ksr-leaderboard="1"',
+                    disclaimer: false,
+                    formatMetric: (p) => `${Number(p.campaignScore) || 0} pts`,
+                    formatSubMeta: (p) => `Lv ${Number(p.levelsCleared) || 0}/5`,
+                    resolveColor: (p) => (p.robeColor && ROBE_HEX_MAP[p.robeColor] ? ROBE_HEX_MAP[p.robeColor] : '#EA580C')
+                })
+                : `
+                    <ol class="ksr-rank-list" data-ksr-leaderboard="1">
+                        ${players.map((p) => {
+                            const dotHex = p.robeColor && ROBE_HEX_MAP[p.robeColor] ? ROBE_HEX_MAP[p.robeColor] : '#EA580C';
+                            return `
+                                <li class="ksr-rank-row ${p.isSelf ? 'ksr-rank-row--self' : ''}">
+                                    <span class="ksr-rank-num">#${Number(p.rank) || 1}</span>
+                                    <span class="ksr-rank-dot" style="background:${escapeHtml(dotHex)}" aria-hidden="true"></span>
+                                    <span class="ksr-rank-name">${escapeHtml(p.displayName || 'Friend')}${p.isSelf ? ' <em>(YOU)</em>' : ''}</span>
+                                    <span class="ksr-rank-lv">Lv ${Number(p.levelsCleared) || 0}/5</span>
+                                    <strong class="ksr-rank-pts">${Number(p.campaignScore) || 0} pts</strong>
+                                </li>
+                            `;
+                        }).join('')}
+                    </ol>
+                `)
+            : `<p class="ksr-rank-empty">${escapeHtml(offlineNote || 'Be the first player on this Story Standings podium!')}</p>`;
 
         return `
             <div class="ksr-rank-section">
