@@ -13,8 +13,8 @@
      built-in ❓ Goal guide & − / + / 🔭 zoom via KoinoniaObbyCore, zero free text, zero PII.
    ========================================================================== */
 
-import { KoinoniaObbyEngine, formatSpeedrunMs } from './koinonia-obby-core.js?v=234';
-import { createMainMapCameraRig, resolveActivePlayerAvatarConfig, resolveActivePlayerDisplayName } from './koinonia-main-map-rig.js?v=234';
+import { KoinoniaObbyEngine, formatSpeedrunMs } from './koinonia-obby-core.js?v=235';
+import { createMainMapCameraRig, resolveActivePlayerAvatarConfig, resolveActivePlayerDisplayName } from './koinonia-main-map-rig.js?v=235';
 
 const OVERLAY_ID = 'koinoniaCampaignsOverlay';
 

@@ -14089,3 +14089,696 @@ details.eh-settings-accordion[open] .eh-settings-accordion__chev {
     flex-direction: column;
     gap: 8px;
 }
+
+/* ============================================================================
+   v235 — Bright Sunlit Coastal Teal + Warm Ivory & Sunrise Gold Avatar Studio,
+          Dual Wardrobe Shortcuts, Diamond Category Tabs, Daily Sparks Shop &
+          Zoom-In Character Spotlight (v189 landscape centering guardrail intact)
+   ============================================================================ */
+
+/* Dual Wardrobe Shortcuts (Top Bar compact 👕 + Right-Side Thumb Zone 👕 Look) */
+.eh-topbar__left {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.eh-icon-btn--wardrobe {
+    position: relative;
+    background: linear-gradient(135deg, #F7FBF9, #CCFBF1);
+    border: 1.5px solid #0D9488;
+    color: #134E4A;
+    box-shadow: 0 3px 10px rgba(13, 148, 136, 0.22);
+    flex-shrink: 0;
+}
+
+.eh-icon-btn--wardrobe:hover {
+    background: linear-gradient(135deg, #FFFBEB, #FEF3C7);
+    border-color: #F59E0B;
+}
+
+.eh-wardrobe-dot {
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    width: 10px;
+    height: 10px;
+    border-radius: 999px;
+    background: #F59E0B;
+    border: 2px solid #FAF8F5;
+    box-shadow: 0 0 8px rgba(245, 158, 11, 0.75);
+}
+
+.eh-look-fab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 13px;
+    border-radius: 999px;
+    border: 1.5px solid #0D9488;
+    background: linear-gradient(135deg, rgba(247, 251, 249, 0.96), rgba(204, 251, 241, 0.94));
+    color: #134E4A;
+    font-size: 0.82rem;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 6px 18px rgba(19, 78, 74, 0.2);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    white-space: nowrap;
+}
+
+.eh-look-fab:hover {
+    border-color: #F59E0B;
+    background: linear-gradient(135deg, #FFFBEB, #FEF3C7);
+    color: #9A3412;
+}
+
+.eh-look-fab--has-alert {
+    border-color: #F59E0B;
+    box-shadow: 0 6px 20px rgba(245, 158, 11, 0.34);
+}
+
+.eh-look-fab__dot {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #F59E0B, #EA580C);
+    color: #FFFFFF;
+    font-size: 0.68rem;
+    font-weight: 800;
+}
+
+/* Sunlit Storybook Avatar Studio Backdrop & Floating Top Header */
+.eh-sheet-backdrop--studio,
+.eh-sheet-backdrop--spotlight {
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 8px;
+    background: linear-gradient(
+        to bottom,
+        rgba(14, 165, 233, 0.04) 0%,
+        rgba(247, 251, 249, 0.06) 44%,
+        rgba(19, 78, 74, 0.16) 100%
+    );
+}
+
+.eh-studio-topbar {
+    pointer-events: auto;
+    position: fixed;
+    top: max(10px, env(safe-area-inset-top, 10px));
+    left: 12px;
+    right: 12px;
+    max-width: 720px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    z-index: 4;
+}
+
+.eh-studio-circle-btn {
+    width: 42px;
+    height: 42px;
+    border-radius: 999px;
+    border: 2px solid #0D9488;
+    background: rgba(247, 251, 249, 0.94);
+    color: #134E4A;
+    font-size: 1.3rem;
+    font-weight: 900;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 8px 22px rgba(19, 78, 74, 0.22);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    flex-shrink: 0;
+}
+
+.eh-studio-circle-btn--save {
+    border-color: #EA580C;
+    background: linear-gradient(135deg, #F59E0B, #EA580C);
+    color: #FFFFFF;
+}
+
+.eh-studio-circle-btn--save:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.eh-studio-topbar__center {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    min-width: 0;
+}
+
+.eh-studio-eyebrow {
+    font-size: 0.66rem;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #134E4A;
+    background: rgba(247, 251, 249, 0.88);
+    padding: 2px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(13, 148, 136, 0.28);
+}
+
+.eh-studio-topbar__identity {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    justify-content: center;
+}
+
+.eh-studio-ign-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 13px;
+    border-radius: 999px;
+    border: 1.5px solid rgba(13, 148, 136, 0.35);
+    background: rgba(250, 248, 245, 0.96);
+    color: #134E4A;
+    font-size: 0.95rem;
+    font-weight: 900;
+    cursor: pointer;
+    box-shadow: 0 4px 14px rgba(19, 78, 74, 0.16);
+}
+
+.eh-studio-ign-pill__pen {
+    font-size: 0.8rem;
+}
+
+.eh-studio-ign-form {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 6px;
+    border-radius: 999px;
+    background: #FAF8F5;
+    border: 1.5px solid #0D9488;
+}
+
+.eh-studio-ign-input {
+    width: 96px;
+    border: none;
+    background: transparent;
+    color: #134E4A;
+    font-size: 0.86rem;
+    font-weight: 800;
+    outline: none;
+    padding: 2px 6px;
+}
+
+.eh-studio-ign-save-btn,
+.eh-studio-ign-cancel-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 999px;
+    border: none;
+    cursor: pointer;
+    font-weight: 800;
+    font-size: 0.78rem;
+}
+
+.eh-studio-ign-save-btn {
+    background: #0D9488;
+    color: #FFFFFF;
+}
+
+.eh-studio-ign-cancel-btn {
+    background: #E7E5E4;
+    color: #44403C;
+}
+
+.eh-spark-balance-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #FFFBEB, #FEF3C7);
+    border: 1.5px solid #F59E0B;
+    color: #92400E;
+    font-size: 0.82rem;
+    font-weight: 900;
+    box-shadow: 0 4px 12px rgba(245, 158, 11, 0.22);
+}
+
+.eh-studio-turntable-bar {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(247, 251, 249, 0.9);
+    border: 1px solid rgba(13, 148, 136, 0.3);
+    box-shadow: 0 6px 18px rgba(19, 78, 74, 0.16);
+}
+
+.eh-studio-reset-pill {
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid #CBD5E1;
+    background: #FAF8F5;
+    color: #134E4A;
+    font-size: 0.74rem;
+    font-weight: 800;
+    cursor: pointer;
+}
+
+/* Bright Warm-Ivory & Sunlit Coastal-Teal Glass Studio Sheet */
+#ehAvatarModal.eh-sheet--studio {
+    background: linear-gradient(180deg, rgba(247, 251, 249, 0.96) 0%, rgba(250, 248, 245, 0.98) 100%);
+    border: 1.5px solid rgba(13, 148, 136, 0.32);
+    box-shadow: 0 18px 46px rgba(19, 78, 74, 0.24);
+    max-width: 560px;
+    max-height: min(52dvh, 440px);
+    min-height: 0;
+}
+
+/* Tactile Diamond Category Tabs */
+.eh-avatar-diamond-tabs {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 10px 12px 8px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    background: linear-gradient(90deg, rgba(240, 253, 250, 0.95), rgba(255, 251, 235, 0.92));
+    border-bottom: 1px solid rgba(13, 148, 136, 0.18);
+    flex: 0 0 auto;
+}
+
+.eh-avatar-diamond-tab {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 6px 2px;
+    border: none;
+    background: transparent;
+    color: #134E4A;
+    cursor: pointer;
+    min-width: 52px;
+}
+
+.eh-avatar-diamond-tab__diamond {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    transform: rotate(45deg);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: #FAF8F5;
+    border: 2px solid rgba(13, 148, 136, 0.35);
+    box-shadow: 0 4px 10px rgba(19, 78, 74, 0.12);
+    transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+}
+
+.eh-avatar-diamond-tab__icon {
+    transform: rotate(-45deg);
+    font-size: 0.96rem;
+    line-height: 1;
+}
+
+.eh-avatar-diamond-tab__label {
+    font-size: 0.67rem;
+    font-weight: 800;
+    color: #134E4A;
+    white-space: nowrap;
+}
+
+.eh-avatar-diamond-tab--active .eh-avatar-diamond-tab__diamond {
+    background: linear-gradient(135deg, #FEF3C7, #FDE68A);
+    border-color: #EA580C;
+    box-shadow: 0 6px 14px rgba(245, 158, 11, 0.38);
+    transform: rotate(45deg) scale(1.06);
+}
+
+.eh-avatar-diamond-tab--active .eh-avatar-diamond-tab__label {
+    color: #EA580C;
+}
+
+/* Always-Visible Hover/Tap "How to Get It" Info Strip */
+.eh-wardrobe-info-bar {
+    padding: 9px 11px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, #F0FDFA, #FFFBEB);
+    border: 1.5px solid rgba(13, 148, 136, 0.35);
+    color: #134E4A;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+.eh-wardrobe-info__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.eh-wardrobe-info__title-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    font-size: 0.8rem;
+    color: #134E4A;
+}
+
+.eh-wardrobe-info__pts {
+    font-size: 0.72rem;
+    font-weight: 800;
+    color: #92400E;
+}
+
+.eh-wardrobe-info__cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.eh-wardrobe-info__status {
+    font-size: 0.72rem;
+    font-weight: 800;
+}
+
+.eh-wardrobe-info__status--ok {
+    color: #0F766E;
+}
+
+.eh-wardrobe-info__status--locked {
+    color: #9A3412;
+}
+
+.eh-wardrobe-info__desc {
+    font-size: 0.73rem;
+    line-height: 1.35;
+    color: #1C1917;
+}
+
+/* Swatch Gold Selection Rim + Checkmark Badge */
+#ehAvatarModal .eh-avatar-swatch,
+#ehAvatarModal .eh-avatar-prop-chip {
+    position: relative;
+    background: #FFFFFF;
+}
+
+#ehAvatarModal .eh-avatar-swatch--active,
+#ehAvatarModal .eh-avatar-prop-chip--active {
+    border-color: #F59E0B;
+    box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.28);
+    background: #FFFBEB;
+}
+
+.eh-swatch-check {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 18px;
+    height: 18px;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #F59E0B, #EA580C);
+    color: #FFFFFF;
+    font-size: 0.66rem;
+    font-weight: 900;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* Daily Sparks & Everyday Spark Shop */
+.eh-studio-rewards-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    background: linear-gradient(135deg, #FFFBEB, #F0FDFA);
+    border: 1.5px solid #F59E0B;
+}
+
+.eh-studio-rewards-bar__item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.eh-shop-buy-btn {
+    border: none;
+    border-radius: 999px;
+    padding: 7px 12px;
+    background: linear-gradient(135deg, #0D9488, #0EA5E9);
+    color: #FFFFFF;
+    font-size: 0.76rem;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(13, 148, 136, 0.28);
+}
+
+.eh-shop-buy-btn--xs {
+    padding: 4px 9px;
+    font-size: 0.71rem;
+}
+
+.eh-shop-buy-btn[data-eh-insufficient="1"] {
+    background: #94A3B8;
+}
+
+.eh-tier-mini--spark_shop {
+    background: #CCFBF1;
+    color: #115E59;
+    border: 1px solid #0D9488;
+}
+
+.eh-tier-border--spark_shop {
+    border-color: #0D9488;
+}
+
+.eh-shop-real-life-callout {
+    padding: 8px 10px;
+    border-radius: 12px;
+    background: #FFF7ED;
+    border: 1px solid #FDBA74;
+    color: #9A3412;
+    font-size: 0.73rem;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.eh-shop-card {
+    padding: 9px 10px;
+    border-radius: 12px;
+    background: #FFFFFF;
+    border: 1.5px solid #99F6E4;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.eh-shop-card--owned {
+    background: #F0FDFA;
+    border-color: #0D9488;
+}
+
+.eh-shop-card__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+/* Zoom-In Character Spotlight Sheet (#ehInspectAvatarModal) */
+#ehInspectAvatarModal.eh-sheet--spotlight {
+    pointer-events: auto;
+    width: 100%;
+    max-width: 540px;
+    max-height: min(52dvh, 430px);
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    border-radius: 22px;
+    background: linear-gradient(180deg, rgba(247, 251, 249, 0.97), rgba(250, 248, 245, 0.98));
+    border: 1.5px solid rgba(13, 148, 136, 0.35);
+    box-shadow: 0 20px 48px rgba(19, 78, 74, 0.28);
+    overflow: hidden;
+}
+
+.eh-spotlight__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 14px 10px;
+    background: linear-gradient(90deg, #F0FDFA, #FFFBEB);
+    border-bottom: 1px solid rgba(13, 148, 136, 0.2);
+    flex: 0 0 auto;
+}
+
+.eh-spotlight__identity {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.eh-spotlight__name-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+}
+
+.eh-spotlight__name-row h3 {
+    margin: 0;
+    font-size: 1.02rem;
+    font-weight: 900;
+    color: #134E4A;
+}
+
+.eh-spotlight__you-tag {
+    display: inline-block;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: #CCFBF1;
+    color: #115E59;
+    font-size: 0.68rem;
+    font-weight: 800;
+}
+
+.eh-spotlight__stats {
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: #0F766E;
+}
+
+.eh-spotlight__body {
+    padding: 11px 14px 14px;
+    min-height: 0;
+    flex: 1 1 auto;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.eh-spotlight-perks__head {
+    font-size: 0.75rem;
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #134E4A;
+    margin-bottom: 6px;
+}
+
+.eh-spotlight-cards-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 7px;
+}
+
+.eh-spotlight-card {
+    padding: 8px 10px;
+    border-radius: 12px;
+    background: #FFFFFF;
+    border: 1.5px solid #D6D3D1;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.eh-spotlight-card__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+    font-size: 0.8rem;
+    color: #1C1917;
+}
+
+.eh-spotlight-card__meta {
+    font-size: 0.71rem;
+    color: #57534E;
+    line-height: 1.32;
+}
+
+.eh-spotlight-empty {
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: #F5F5F4;
+    color: #57534E;
+    font-size: 0.76rem;
+}
+
+.eh-spotlight-actions--self {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+/* Leader Controls Badge Visibility Policy Card */
+.eh-badge-policy-card {
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid rgba(13, 148, 136, 0.22);
+}
+
+/* Responsive Desktop / Tablet Split Studio Framing (>= 900px) */
+@media (min-width: 900px) {
+    .eh-sheet-backdrop--studio {
+        justify-content: flex-end;
+        align-items: flex-end;
+        padding: 16px 20px 18px;
+    }
+
+    .eh-studio-turntable-bar {
+        position: fixed;
+        left: 28%;
+        bottom: 24px;
+        transform: translateX(-50%);
+    }
+
+    #ehAvatarModal.eh-sheet--studio {
+        width: min(440px, 42vw);
+        max-height: calc(100dvh - 108px);
+        border-radius: 24px;
+    }
+}
+
+/* Compact 360px Mobile Safeguards */
+@media (max-width: 400px) {
+    .eh-topbar__left {
+        gap: 4px;
+    }
+    .eh-icon-btn--wardrobe {
+        width: 32px;
+        height: 32px;
+        font-size: 0.9rem;
+    }
+    .eh-look-fab {
+        padding: 7px 10px;
+        font-size: 0.76rem;
+    }
+}

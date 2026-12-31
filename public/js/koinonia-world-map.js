@@ -3787,42 +3787,115 @@ export function pickCampfireSeat(raycaster, ndc, camera, seatingCircle) {
     return seatingCircle.seats[seatIdx];
 }
 
-export function createAvatarNameSprite(rawName, accentHex = '#EA580C', isSelf = false) {
+function normalizePinnedBadgesForSprite(pinnedBadges) {
+    if (!Array.isArray(pinnedBadges) || pinnedBadges.length === 0) return [];
+    const tierColors = {
+        legend: '#EA580C',
+        steward: '#D97706',
+        gatherer: '#0284C7',
+        digital_keepsake: '#0F766E',
+        spark_shop: '#0D9488',
+        starter: '#78716C'
+    };
+    const out = [];
+    for (let i = 0; i < pinnedBadges.length && out.length < 3; i += 1) {
+        const b = pinnedBadges[i];
+        if (!b) continue;
+        if (typeof b === 'string') {
+            const slug = b.trim().toLowerCase();
+            if (slug) out.push({ slug, icon: '🏅', tier: 'gatherer', frameColor: '#0284C7' });
+        } else if (typeof b === 'object') {
+            const slug = String(b.slug || b.id || i).trim().toLowerCase();
+            const tier = String(b.tier || 'starter');
+            out.push({
+                slug,
+                icon: String(b.icon || '🏅').slice(0, 4),
+                tier,
+                frameColor: String(b.frameColor || tierColors[tier] || '#0D9488')
+            });
+        }
+    }
+    return out;
+}
+
+function getPinnedBadgesSpriteKey(pinnedBadges) {
+    return normalizePinnedBadgesForSprite(pinnedBadges)
+        .map((b) => `${b.slug}:${b.icon}:${b.frameColor}`)
+        .join('|');
+}
+
+export function createAvatarNameSprite(rawName, accentHex = '#EA580C', isSelf = false, pinnedBadges = []) {
     const labelText = formatAvatarFirstName(rawName);
+    const pins = normalizePinnedBadgesForSprite(pinnedBadges);
+    const hasPins = pins.length > 0;
     const canvas = document.createElement('canvas');
-    canvas.width = 208;
-    canvas.height = 52;
+    canvas.width = 224;
+    canvas.height = hasPins ? 96 : 52;
     const ctx2d = canvas.getContext('2d');
     if (ctx2d) {
         ctx2d.clearRect(0, 0, canvas.width, canvas.height);
-        ctx2d.fillStyle = isSelf ? 'rgba(255, 247, 237, 0.95)' : 'rgba(28, 25, 23, 0.84)';
-        ctx2d.strokeStyle = accentHex || '#EA580C';
+
+        const pillY = hasPins ? 48 : 6;
+        const pillH = 40;
+        const x = 12;
+        const w = canvas.width - 24;
+        const r = 18;
+
+        // Draw crisp tier-colored floating badge pips directly above the IGN pill
+        if (hasPins) {
+            const pipSpacing = 38;
+            const startX = canvas.width / 2 - ((pins.length - 1) * pipSpacing) / 2;
+            const pipY = 23;
+            for (let i = 0; i < pins.length; i += 1) {
+                const pin = pins[i];
+                const cx = startX + i * pipSpacing;
+                ctx2d.beginPath();
+                if (typeof ctx2d.arc === 'function') {
+                    ctx2d.arc(cx, pipY, 16, 0, Math.PI * 2);
+                } else {
+                    ctx2d.moveTo(cx - 14, pipY - 14);
+                    ctx2d.lineTo(cx + 14, pipY - 14);
+                    ctx2d.lineTo(cx + 14, pipY + 14);
+                    ctx2d.lineTo(cx - 14, pipY + 14);
+                }
+                ctx2d.closePath();
+                ctx2d.fillStyle = 'rgba(250, 248, 245, 0.96)';
+                ctx2d.fill();
+                ctx2d.strokeStyle = pin.frameColor || '#0D9488';
+                ctx2d.lineWidth = 3.5;
+                ctx2d.stroke();
+
+                ctx2d.font = '700 18px system-ui, Apple Color Emoji, Segoe UI Emoji, sans-serif';
+                ctx2d.fillStyle = '#134E4A';
+                ctx2d.textAlign = 'center';
+                ctx2d.textBaseline = 'middle';
+                ctx2d.fillText(pin.icon || '🏅', cx, pipY + 1);
+            }
+        }
+
+        ctx2d.fillStyle = isSelf ? 'rgba(247, 251, 249, 0.96)' : 'rgba(250, 248, 245, 0.92)';
+        ctx2d.strokeStyle = accentHex || '#0D9488';
         ctx2d.lineWidth = isSelf ? 4 : 3;
 
-        const x = 10;
-        const y = 6;
-        const w = canvas.width - 20;
-        const h = canvas.height - 12;
-        const r = 18;
         ctx2d.beginPath();
-        ctx2d.moveTo(x + r, y);
-        ctx2d.lineTo(x + w - r, y);
-        ctx2d.quadraticCurveTo(x + w, y, x + w, y + r);
-        ctx2d.lineTo(x + w, y + h - r);
-        ctx2d.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-        ctx2d.lineTo(x + r, y + h);
-        ctx2d.quadraticCurveTo(x, y + h, x, y + h - r);
-        ctx2d.lineTo(x, y + r);
-        ctx2d.quadraticCurveTo(x, y, x + r, y);
+        ctx2d.moveTo(x + r, pillY);
+        ctx2d.lineTo(x + w - r, pillY);
+        ctx2d.quadraticCurveTo(x + w, pillY, x + w, pillY + r);
+        ctx2d.lineTo(x + w, pillY + pillH - r);
+        ctx2d.quadraticCurveTo(x + w, pillY + pillH, x + w - r, pillY + pillH);
+        ctx2d.lineTo(x + r, pillY + pillH);
+        ctx2d.quadraticCurveTo(x, pillY + pillH, x, pillY + pillH - r);
+        ctx2d.lineTo(x, pillY + r);
+        ctx2d.quadraticCurveTo(x, pillY, x + r, pillY);
         ctx2d.closePath();
         ctx2d.fill();
         ctx2d.stroke();
 
         ctx2d.font = '800 23px system-ui, -apple-system, Segoe UI, sans-serif';
-        ctx2d.fillStyle = isSelf ? '#9A3412' : '#FAF8F5';
+        ctx2d.fillStyle = isSelf ? '#134E4A' : '#1C1917';
         ctx2d.textAlign = 'center';
         ctx2d.textBaseline = 'middle';
-        ctx2d.fillText(labelText, canvas.width / 2, canvas.height / 2 + 1);
+        ctx2d.fillText(labelText, canvas.width / 2, pillY + pillH / 2 + 1);
     }
 
     const texture = new THREE.CanvasTexture(canvas);
@@ -3834,8 +3907,10 @@ export function createAvatarNameSprite(rawName, accentHex = '#EA580C', isSelf = 
     });
     const sprite = new THREE.Sprite(mat);
     // Compact pill scale so all 12 inner seats stay legible on portrait phones without overlapping Burning Bush halo
-    sprite.scale.set(1.42, 0.36, 1);
+    sprite.scale.set(1.52, hasPins ? 0.66 : 0.36, 1);
     sprite.userData.formattedName = labelText;
+    sprite.userData.pinnedBadgesCount = pins.length;
+    sprite.userData.pinnedBadgesKey = getPinnedBadgesSpriteKey(pins);
     return sprite;
 }
 
@@ -3896,6 +3971,8 @@ function canUseKoinoniaAvatarBuilder(avatarApi, threeRef = THREE) {
 
 function isSameAvatarConfig(a, b) {
     if (!a || !b) return false;
+    const aPins = Array.isArray(a.pinnedBadges) ? a.pinnedBadges.map((p) => (typeof p === 'string' ? p : (p && p.slug) || '')).join('|') : '';
+    const bPins = Array.isArray(b.pinnedBadges) ? b.pinnedBadges.map((p) => (typeof p === 'string' ? p : (p && p.slug) || '')).join('|') : '';
     return a.robeColor === b.robeColor
         && a.hairStyle === b.hairStyle
         && a.hairColor === b.hairColor
@@ -3903,7 +3980,8 @@ function isSameAvatarConfig(a, b) {
         && a.accessory === b.accessory
         && (a.headwear || 'none') === (b.headwear || 'none')
         && (a.backGear || 'none') === (b.backGear || 'none')
-        && (a.aura || 'none') === (b.aura || 'none');
+        && (a.aura || 'none') === (b.aura || 'none')
+        && aPins === bPins;
 }
 
 export function createPilgrimAvatar({
@@ -3914,7 +3992,8 @@ export function createPilgrimAvatar({
     youthId = null,
     actorKey = null,
     showNameTag = true,
-    avatar = null
+    avatar = null,
+    pinnedBadges = []
 } = {}) {
     const palette = AVATAR_CLOAK_PALETTE[Math.abs(Number(colorIndex) || 0) % AVATAR_CLOAK_PALETTE.length];
     const group = new THREE.Group();
@@ -4061,30 +4140,43 @@ export function createPilgrimAvatar({
     }
 
     let formattedName = formatAvatarFirstName(name);
-    let nameSprite = createAvatarNameSprite(formattedName, activeAccentHex, isSelf);
-    nameSprite.position.set(0, 2.24, 0);
+    let currentPinnedBadges = normalizePinnedBadgesForSprite(pinnedBadges);
+    let currentPinnedKey = getPinnedBadgesSpriteKey(currentPinnedBadges);
+    let nameSprite = createAvatarNameSprite(formattedName, activeAccentHex, isSelf, currentPinnedBadges);
+    nameSprite.position.set(0, currentPinnedBadges.length > 0 ? 2.40 : 2.24, 0);
     nameSprite.visible = Boolean(showNameTag);
     group.add(nameSprite);
 
-    // Invisible tap collider for reliable tap-to-greet picking on portrait screens
-    let tapCollider = null;
-    if (!isSelf) {
-        tapCollider = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.55, 0.55, 2.05, 8),
-            new THREE.MeshBasicMaterial({
-                color: 0xffffff,
-                transparent: true,
-                opacity: 0,
-                depthWrite: false
-            })
-        );
-        tapCollider.position.y = 1.05;
-        tapCollider.userData.isAvatarHitbox = true;
-        if (youthId !== null && youthId !== undefined) {
-            tapCollider.userData.avatarYouthId = Number(youthId);
-        }
-        group.add(tapCollider);
+    // Invisible tap collider for reliable tap-to-inspect picking on BOTH teammates AND local player
+    const tapCollider = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.58, 0.58, 2.15, 8),
+        new THREE.MeshBasicMaterial({
+            color: 0xffffff,
+            transparent: true,
+            opacity: 0,
+            depthWrite: false
+        })
+    );
+    tapCollider.position.y = 1.05;
+    tapCollider.userData.isAvatarHitbox = true;
+    tapCollider.userData.isLocalSelf = Boolean(isSelf);
+    if (youthId !== null && youthId !== undefined) {
+        tapCollider.userData.avatarYouthId = Number(youthId);
     }
+    group.add(tapCollider);
+
+    const rebuildNameSprite = () => {
+        const prevVisible = nameSprite ? Boolean(nameSprite.visible) : true;
+        if (nameSprite) {
+            group.remove(nameSprite);
+            disposeObjectTree(nameSprite);
+        }
+        nameSprite = createAvatarNameSprite(avatarHandle.formattedName, activeAccentHex, isSelf, currentPinnedBadges);
+        nameSprite.position.set(0, currentPinnedBadges.length > 0 ? 2.40 : 2.24, 0);
+        nameSprite.visible = prevVisible;
+        group.add(nameSprite);
+        avatarHandle.nameSprite = nameSprite;
+    };
 
     const avatarHandle = {
         group,
@@ -4096,12 +4188,16 @@ export function createPilgrimAvatar({
         lanternBulb,
         selfHalo,
         tapCollider,
+        localAvatarHitMesh: isSelf ? tapCollider : null,
+        nameSprite,
         palette,
         formattedName,
+        pinnedBadges: currentPinnedBadges,
         avatarParts,
         avatarConfig,
         previewYawOffset: 0,
         setPose(poseMode, t = 0, phase = 0) {
+            const pinLift = currentPinnedBadges.length > 0 ? 0.16 : 0;
             if (poseMode === 'seated') {
                 bodyPivot.position.y = 0.18 + Math.sin(t * 2.1 + phase) * 0.025;
                 bodyPivot.rotation.z = Math.sin(t * 1.4 + phase) * 0.035;
@@ -4109,7 +4205,7 @@ export function createPilgrimAvatar({
                 rightLeg.rotation.x = -Math.PI * 0.42;
                 if (!avatarParts && staffGroup) staffGroup.rotation.x = -0.18;
                 if (head && head !== bodyPivot) head.rotation.x = Math.sin(t * 1.7 + phase) * 0.04;
-                nameSprite.position.y = 2.22 + Math.sin(t * 2.1 + phase) * 0.025;
+                nameSprite.position.y = 2.22 + pinLift + Math.sin(t * 2.1 + phase) * 0.025;
             } else if (poseMode === 'walking') {
                 const stride = Math.sin(t * 14.5 + phase);
                 const bob = Math.abs(stride) * 0.17;
@@ -4119,7 +4215,7 @@ export function createPilgrimAvatar({
                 rightLeg.rotation.x = -stride * 0.72;
                 if (!avatarParts && staffGroup) staffGroup.rotation.x = -stride * 0.42;
                 if (head && head !== bodyPivot) head.rotation.x = 0.05;
-                nameSprite.position.y = 2.32 + bob;
+                nameSprite.position.y = 2.32 + pinLift + bob;
             } else {
                 // standing idle
                 bodyPivot.position.y = Math.sin(t * 2.4 + phase) * 0.03;
@@ -4128,7 +4224,11 @@ export function createPilgrimAvatar({
                 rightLeg.rotation.x = 0;
                 if (!avatarParts && staffGroup) staffGroup.rotation.x = Math.sin(t * 1.8 + phase) * 0.05;
                 if (head && head !== bodyPivot) head.rotation.x = 0;
-                nameSprite.position.y = 2.28 + Math.sin(t * 2.4 + phase) * 0.03;
+                nameSprite.position.y = 2.28 + pinLift + Math.sin(t * 2.4 + phase) * 0.03;
+            }
+            const api = getKoinoniaAvatarApi();
+            if (avatarParts && api && typeof api.animateAvatarFlair === 'function') {
+                api.animateAvatarFlair(avatarParts, t, false);
             }
         },
         setPreviewYawOffset(rad = 0) {
@@ -4153,6 +4253,22 @@ export function createPilgrimAvatar({
             }
             return avatarConfig;
         },
+        setPinnedBadges(nextPinnedBadges = []) {
+            const nextNorm = normalizePinnedBadgesForSprite(nextPinnedBadges);
+            const nextKey = getPinnedBadgesSpriteKey(nextNorm);
+            if (nextKey === currentPinnedKey) return false;
+            currentPinnedBadges = nextNorm;
+            currentPinnedKey = nextKey;
+            avatarHandle.pinnedBadges = currentPinnedBadges;
+            rebuildNameSprite();
+            const api = getKoinoniaAvatarApi();
+            if (avatarParts && api && typeof api.applyAvatarAppearance === 'function') {
+                const merged = { ...(avatarConfig || {}), pinnedBadges: currentPinnedBadges.map((b) => b.slug) };
+                avatarConfig = api.applyAvatarAppearance(avatarParts, THREE, merged);
+                avatarHandle.avatarConfig = avatarConfig;
+            }
+            return true;
+        },
         setNameVisible(visible) {
             if (nameSprite) nameSprite.visible = Boolean(visible);
         },
@@ -4160,15 +4276,7 @@ export function createPilgrimAvatar({
             const nextFormatted = formatAvatarFirstName(nextRawName);
             if (nextFormatted === avatarHandle.formattedName) return false;
             avatarHandle.formattedName = nextFormatted;
-            const prevVisible = nameSprite ? Boolean(nameSprite.visible) : true;
-            if (nameSprite) {
-                group.remove(nameSprite);
-                disposeObjectTree(nameSprite);
-            }
-            nameSprite = createAvatarNameSprite(nextFormatted, activeAccentHex, isSelf);
-            nameSprite.position.set(0, 2.24, 0);
-            nameSprite.visible = prevVisible;
-            group.add(nameSprite);
+            rebuildNameSprite();
             return true;
         },
         dispose() {

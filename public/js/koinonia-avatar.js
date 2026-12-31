@@ -107,13 +107,19 @@
         const AVATAR_SKIN_TONES = Object.freeze(KOINONIA_AVATAR_OPTIONS.skinTone.map((o) => o.id));
         const AVATAR_ACCESSORIES = Object.freeze(KOINONIA_AVATAR_OPTIONS.accessory.map((o) => o.id));
 
-        // v231 — Extended Unlockable Wardrobe Options & Palettes (additive — preserves exact v172 base exports above)
+        // v231 + v235 — Extended Unlockable & Everyday Spark Shop Wardrobe Options (additive — preserves exact v172 base exports above)
+        const AVATAR_SPARK_SHOP_ROBE_HEX = Object.freeze({
+            'mint-breeze': '#2DD4BF',
+            'lavender-dusk': '#A78BFA'
+        });
+
         const AVATAR_EXTENDED_ROBE_HEX = Object.freeze({
             'coastal-navy': '#1E3A5F',
             'sunburst-gold': '#F59E0B',
             'ministry-crimson': '#9F1239',
             'cozy-vest-amber': '#B45309',
-            'royal-indigo': '#3730A3'
+            'royal-indigo': '#3730A3',
+            ...AVATAR_SPARK_SHOP_ROBE_HEX
         });
 
         const AVATAR_EXTENDED_ROBE_OPTIONS = Object.freeze([
@@ -121,14 +127,18 @@
             Object.freeze({ id: 'sunburst-gold', label: 'Sunburst Gold', hex: AVATAR_EXTENDED_ROBE_HEX['sunburst-gold'] }),
             Object.freeze({ id: 'ministry-crimson', label: 'Ministry Crimson', hex: AVATAR_EXTENDED_ROBE_HEX['ministry-crimson'] }),
             Object.freeze({ id: 'cozy-vest-amber', label: 'Cozy Vest Amber', hex: AVATAR_EXTENDED_ROBE_HEX['cozy-vest-amber'] }),
-            Object.freeze({ id: 'royal-indigo', label: 'Royal Indigo', hex: AVATAR_EXTENDED_ROBE_HEX['royal-indigo'] })
+            Object.freeze({ id: 'royal-indigo', label: 'Royal Indigo', hex: AVATAR_EXTENDED_ROBE_HEX['royal-indigo'] }),
+            Object.freeze({ id: 'mint-breeze', label: 'Mint Breeze', hex: AVATAR_EXTENDED_ROBE_HEX['mint-breeze'], shopPrice: 40 }),
+            Object.freeze({ id: 'lavender-dusk', label: 'Lavender Dusk', hex: AVATAR_EXTENDED_ROBE_HEX['lavender-dusk'], shopPrice: 50 })
         ]);
 
         const AVATAR_EXTENDED_ACCESSORY_OPTIONS = Object.freeze([
             Object.freeze({ id: 'scroll-charm', label: 'Scroll Charm', propNote: 'Bible Story Rescue keepsake' }),
             Object.freeze({ id: 'event-camera', label: 'Event Camera', propNote: 'Capturing real-life gathering moments' }),
             Object.freeze({ id: 'stage-mic', label: 'Stage Mic', propNote: 'Event crew & hosting service gear' }),
-            Object.freeze({ id: 'golden-torch', label: 'Golden Torch', propNote: 'Longtime community faithfulness keepsake' })
+            Object.freeze({ id: 'golden-torch', label: 'Golden Torch', propNote: 'Longtime community faithfulness keepsake' }),
+            Object.freeze({ id: 'acoustic-ukulele', label: 'Acoustic Ukulele', propNote: 'Sunny beachside jam ukulele', shopPrice: 70 }),
+            Object.freeze({ id: 'wooden-canteen', label: 'Wooden Canteen', propNote: 'Handy trail water canteen', shopPrice: 45 })
         ]);
 
         const AVATAR_HEADWEAR_OPTIONS = Object.freeze([
@@ -137,7 +147,9 @@
             Object.freeze({ id: 'sport-headband', label: 'Sport Headband', propNote: 'Sports Fest athletic keepsake' }),
             Object.freeze({ id: 'harbor-beanie', label: 'Harbor Beanie', propNote: 'First real-life FOG gathering keepsake' }),
             Object.freeze({ id: 'sunrise-cap', label: 'Sunrise Cap', propNote: 'Early & on-time check-in keepsake' }),
-            Object.freeze({ id: 'spark-visor', label: 'Spark Visor', propNote: 'TorchLabs Founding Tester keepsake' })
+            Object.freeze({ id: 'spark-visor', label: 'Spark Visor', propNote: 'TorchLabs Founding Tester keepsake' }),
+            Object.freeze({ id: 'straw-sunhat', label: 'Straw Sunhat', propNote: 'Woven coastal sunhat for sunny walks', shopPrice: 60 }),
+            Object.freeze({ id: 'bucket-hat', label: 'Bucket Hat', propNote: 'Casual coastal bucket hat', shopPrice: 50 })
         ]);
 
         const AVATAR_BACK_GEAR_OPTIONS = Object.freeze([
@@ -149,7 +161,9 @@
             Object.freeze({ id: 'explorer-pack', label: 'Explorer Pack', propNote: '10+ real-life gatherings pack' }),
             Object.freeze({ id: 'dawnbreak-cloak', label: 'Dawnbreak Cloak', propNote: 'Alpha Youth graduate cloak' }),
             Object.freeze({ id: 'golden-sash', label: 'Golden Sash', propNote: '3+ events served shoulder sash' }),
-            Object.freeze({ id: 'ceremonial-cape', label: 'Ceremonial Cape', propNote: '20+ gatherings veteran cape' })
+            Object.freeze({ id: 'ceremonial-cape', label: 'Ceremonial Cape', propNote: '20+ gatherings veteran cape' }),
+            Object.freeze({ id: 'daypack-canvas', label: 'Canvas Daypack', propNote: 'Everyday island canvas daypack', shopPrice: 80 }),
+            Object.freeze({ id: 'ribbon-streamer', label: 'Ribbon Streamer', propNote: 'Festive coastal breeze ribbon', shopPrice: 65 })
         ]);
 
         const AVATAR_AURA_OPTIONS = Object.freeze([
@@ -289,6 +303,7 @@
             const rawHeadwear = src.headwear;
             const rawBackGear = src.backGear !== undefined ? src.backGear : src.back_gear;
             const rawAura = src.aura;
+            const rawPinned = src.pinnedBadges !== undefined ? src.pinnedBadges : src.pinned_badges;
             if (rawHeadwear !== undefined) {
                 out.headwear = resolveAllowedToken(rawHeadwear, ALLOWED_SETS.headwear, null, 'none');
             }
@@ -297,6 +312,9 @@
             }
             if (rawAura !== undefined) {
                 out.aura = resolveAllowedToken(rawAura, ALLOWED_SETS.aura, null, 'none');
+            }
+            if (Array.isArray(rawPinned)) {
+                out.pinnedBadges = rawPinned.slice(0, 3);
             }
             return out;
         }
@@ -721,12 +739,20 @@
             }
 
             if (accessory === 'golden-torch') {
-                const goldMat = new THREE.MeshStandardMaterial({ color: 0xD97706, roughness: 0.32, metalness: 0.75 });
+                const goldMat = new THREE.MeshStandardMaterial({ color: 0xD97706, emissive: 0x92400E, emissiveIntensity: 0.28, roughness: 0.28, metalness: 0.78 });
                 const flameMat = new THREE.MeshStandardMaterial({
                     color: 0xFEF08A,
                     emissive: 0xF97316,
-                    emissiveIntensity: 1.05,
-                    roughness: 0.2
+                    emissiveIntensity: 1.15,
+                    roughness: 0.18
+                });
+                const haloMat = new THREE.MeshStandardMaterial({
+                    color: 0xFDE047,
+                    emissive: 0xF59E0B,
+                    emissiveIntensity: 0.9,
+                    roughness: 0.2,
+                    transparent: true,
+                    opacity: 0.75
                 });
 
                 const torchRoot = new THREE.Group();
@@ -739,12 +765,78 @@
                 const cup = createMesh(THREE, new THREE.CylinderGeometry(0.068, 0.032, 0.09, 7), goldMat, options);
                 cup.position.set(0, 0.19, 0);
                 torchRoot.add(cup);
-                const flame = createMesh(THREE, new THREE.OctahedronGeometry(0.072, 0), flameMat, options);
+                const flame = createMesh(THREE, new THREE.OctahedronGeometry(0.075, 0), flameMat, options);
                 flame.position.set(0, 0.29, 0);
-                flame.scale.set(0.85, 1.35, 0.85);
+                flame.scale.set(0.88, 1.4, 0.88);
                 torchRoot.add(flame);
+                const crownRing = createMesh(THREE, new THREE.TorusGeometry(0.088, 0.01, 5, 14), haloMat, options);
+                crownRing.position.set(0, 0.25, 0);
+                crownRing.rotation.x = Math.PI * 0.5;
+                torchRoot.add(crownRing);
 
                 accessoryGroup.add(torchRoot);
+                return;
+            }
+
+            if (accessory === 'acoustic-ukulele') {
+                const bodyMat = new THREE.MeshStandardMaterial({ color: 0xE2A85A, roughness: 0.56, metalness: 0.06 });
+                const neckMat = new THREE.MeshStandardMaterial({ color: 0x5C3A21, roughness: 0.72, metalness: 0.04 });
+                const rosetteMat = new THREE.MeshStandardMaterial({ color: 0x0D9488, roughness: 0.55, metalness: 0.12 });
+
+                const ukeRoot = new THREE.Group();
+                ukeRoot.name = 'avatar-prop-acoustic-ukulele';
+                ukeRoot.position.set(0.27, 0.37, 0.18);
+                ukeRoot.rotation.z = -0.58;
+                ukeRoot.rotation.y = 0.28;
+
+                const lowerBout = createMesh(THREE, new THREE.CylinderGeometry(0.082, 0.082, 0.042, 10), bodyMat, options);
+                lowerBout.rotation.x = Math.PI * 0.5;
+                lowerBout.position.set(0, -0.042, 0);
+                ukeRoot.add(lowerBout);
+
+                const upperBout = createMesh(THREE, new THREE.CylinderGeometry(0.062, 0.062, 0.042, 10), bodyMat, options);
+                upperBout.rotation.x = Math.PI * 0.5;
+                upperBout.position.set(0, 0.042, 0);
+                ukeRoot.add(upperBout);
+
+                const soundHole = createMesh(THREE, new THREE.TorusGeometry(0.024, 0.006, 5, 10), rosetteMat, options);
+                soundHole.position.set(0, 0.01, 0.024);
+                ukeRoot.add(soundHole);
+
+                const neck = createMesh(THREE, new THREE.BoxGeometry(0.028, 0.19, 0.018), neckMat, options);
+                neck.position.set(0, 0.185, 0.005);
+                ukeRoot.add(neck);
+
+                const head = createMesh(THREE, new THREE.BoxGeometry(0.044, 0.055, 0.02), neckMat, options);
+                head.position.set(0, 0.30, 0.005);
+                ukeRoot.add(head);
+
+                accessoryGroup.add(ukeRoot);
+                return;
+            }
+
+            if (accessory === 'wooden-canteen') {
+                const oakMat = new THREE.MeshStandardMaterial({ color: 0x9A6B3F, roughness: 0.78, metalness: 0.06 });
+                const bandMat = new THREE.MeshStandardMaterial({ color: 0x0D9488, roughness: 0.48, metalness: 0.22 });
+                const corkMat = new THREE.MeshStandardMaterial({ color: 0xD97706, roughness: 0.4, metalness: 0.5 });
+
+                const canteenRoot = new THREE.Group();
+                canteenRoot.name = 'avatar-prop-wooden-canteen';
+                canteenRoot.position.set(0.25, 0.32, 0.15);
+                canteenRoot.rotation.z = 0.15;
+
+                const flask = createMesh(THREE, new THREE.CylinderGeometry(0.072, 0.072, 0.046, 10), oakMat, options);
+                flask.rotation.x = Math.PI * 0.5;
+                canteenRoot.add(flask);
+
+                const rim = createMesh(THREE, new THREE.TorusGeometry(0.073, 0.01, 6, 12), bandMat, options);
+                canteenRoot.add(rim);
+
+                const spout = createMesh(THREE, new THREE.CylinderGeometry(0.018, 0.022, 0.042, 7), corkMat, options);
+                spout.position.set(0, 0.088, 0);
+                canteenRoot.add(spout);
+
+                accessoryGroup.add(canteenRoot);
             }
         }
 
@@ -841,6 +933,52 @@
                 const shield = createMesh(THREE, new THREE.BoxGeometry(0.27, 0.075, 0.095), lensMat, options);
                 shield.position.set(0, 0.032, 0.155);
                 headwearGroup.add(shield);
+                return;
+            }
+
+            if (headwear === 'straw-sunhat') {
+                const strawMat = new THREE.MeshStandardMaterial({ color: 0xEAB308, roughness: 0.86, metalness: 0.02 });
+                const ribbonMat = new THREE.MeshStandardMaterial({ color: 0x0D9488, roughness: 0.65, metalness: 0.08 });
+
+                const hatRoot = new THREE.Group();
+                hatRoot.name = 'avatar-headwear-straw-sunhat';
+                const brim = createMesh(THREE, new THREE.CylinderGeometry(0.32, 0.34, 0.026, 14), strawMat, options);
+                brim.position.set(0, 0.105, 0);
+                hatRoot.add(brim);
+
+                const crown = createMesh(THREE, new THREE.CylinderGeometry(0.155, 0.185, 0.115, 12), strawMat, options);
+                crown.position.set(0, 0.17, 0);
+                hatRoot.add(crown);
+
+                const band = createMesh(THREE, new THREE.TorusGeometry(0.184, 0.018, 6, 14), ribbonMat, options);
+                band.position.set(0, 0.125, 0);
+                band.rotation.x = Math.PI * 0.5;
+                hatRoot.add(band);
+
+                headwearGroup.add(hatRoot);
+                return;
+            }
+
+            if (headwear === 'bucket-hat') {
+                const clothMat = new THREE.MeshStandardMaterial({ color: 0x0EA5E9, roughness: 0.8, metalness: 0.04 });
+                const trimMat = new THREE.MeshStandardMaterial({ color: 0xFAF8F5, roughness: 0.78, metalness: 0.04 });
+
+                const hatRoot = new THREE.Group();
+                hatRoot.name = 'avatar-headwear-bucket-hat';
+                const crown = createMesh(THREE, new THREE.CylinderGeometry(0.165, 0.192, 0.125, 12), clothMat, options);
+                crown.position.set(0, 0.155, 0);
+                hatRoot.add(crown);
+
+                const brim = createMesh(THREE, new THREE.CylinderGeometry(0.19, 0.27, 0.055, 12), clothMat, options);
+                brim.position.set(0, 0.088, 0);
+                hatRoot.add(brim);
+
+                const stripe = createMesh(THREE, new THREE.TorusGeometry(0.188, 0.014, 6, 14), trimMat, options);
+                stripe.position.set(0, 0.118, 0);
+                stripe.rotation.x = Math.PI * 0.5;
+                hatRoot.add(stripe);
+
+                headwearGroup.add(hatRoot);
             }
         }
 
@@ -1008,31 +1146,133 @@
                 capeRoot.add(claspR);
 
                 backGearGroup.add(capeRoot);
+                return;
             }
+
+            if (backGear === 'daypack-canvas') {
+                const canvasMat = new THREE.MeshStandardMaterial({ color: 0xE7DCC8, roughness: 0.85, metalness: 0.02 });
+                const tealMat = new THREE.MeshStandardMaterial({ color: 0x0D9488, roughness: 0.72, metalness: 0.08 });
+                const leatherMat = new THREE.MeshStandardMaterial({ color: 0x92400E, roughness: 0.75, metalness: 0.08 });
+
+                const packRoot = new THREE.Group();
+                packRoot.name = 'avatar-back-daypack-canvas';
+                packRoot.position.set(0, 0.44, -0.235);
+
+                const body = createMesh(THREE, new THREE.BoxGeometry(0.22, 0.27, 0.11), canvasMat, options);
+                packRoot.add(body);
+
+                const pocket = createMesh(THREE, new THREE.BoxGeometry(0.17, 0.11, 0.035), tealMat, options);
+                pocket.position.set(0, -0.055, -0.068);
+                packRoot.add(pocket);
+
+                const strapL = createMesh(THREE, new THREE.BoxGeometry(0.032, 0.22, 0.02), leatherMat, options);
+                strapL.position.set(-0.072, 0.01, 0.06);
+                packRoot.add(strapL);
+
+                const strapR = createMesh(THREE, new THREE.BoxGeometry(0.032, 0.22, 0.02), leatherMat, options);
+                strapR.position.set(0.072, 0.01, 0.06);
+                packRoot.add(strapR);
+
+                backGearGroup.add(packRoot);
+                return;
+            }
+
+            if (backGear === 'ribbon-streamer') {
+                const goldMat = new THREE.MeshStandardMaterial({ color: 0xF59E0B, roughness: 0.5, metalness: 0.18 });
+                const tealMat = new THREE.MeshStandardMaterial({ color: 0x2DD4BF, roughness: 0.55, metalness: 0.12 });
+
+                const ribbonRoot = new THREE.Group();
+                ribbonRoot.name = 'avatar-back-ribbon-streamer';
+
+                const knot = createMesh(THREE, new THREE.OctahedronGeometry(0.055, 0), goldMat, options);
+                knot.position.set(0, 0.52, -0.22);
+                ribbonRoot.add(knot);
+
+                const tailL = createMesh(THREE, new THREE.BoxGeometry(0.055, 0.34, 0.016), tealMat, options);
+                tailL.position.set(-0.065, 0.34, -0.25);
+                tailL.rotation.z = -0.24;
+                tailL.rotation.x = 0.2;
+                ribbonRoot.add(tailL);
+
+                const tailR = createMesh(THREE, new THREE.BoxGeometry(0.055, 0.34, 0.016), goldMat, options);
+                tailR.position.set(0.065, 0.34, -0.25);
+                tailR.rotation.z = 0.24;
+                tailR.rotation.x = 0.2;
+                ribbonRoot.add(tailR);
+
+                backGearGroup.add(ribbonRoot);
+            }
+        }
+
+        function populateChestCrestGroup(THREE, crestGroup, pinnedBadges, options) {
+            const count = Array.isArray(pinnedBadges) ? Math.min(3, pinnedBadges.length) : 0;
+            if (count <= 0) return;
+
+            const goldMat = new THREE.MeshStandardMaterial({
+                color: 0xF59E0B,
+                emissive: 0xEA580C,
+                emissiveIntensity: 0.45,
+                roughness: 0.28,
+                metalness: 0.72
+            });
+            const tealMat = count > 1
+                ? new THREE.MeshStandardMaterial({
+                    color: 0x0EA5E9,
+                    emissive: 0x0284C7,
+                    emissiveIntensity: 0.38,
+                    roughness: 0.3,
+                    metalness: 0.65
+                })
+                : null;
+
+            const crestRoot = new THREE.Group();
+            crestRoot.name = 'avatar-chest-crest-pins';
+            for (let i = 0; i < count; i += 1) {
+                const offsetX = (i - (count - 1) * 0.5) * 0.058;
+                const pin = createMesh(
+                    THREE,
+                    new THREE.OctahedronGeometry(0.028, 0),
+                    i === 0 ? goldMat : tealMat,
+                    options
+                );
+                pin.position.set(0.055 + offsetX, 0.495, 0.195);
+                pin.scale.set(1, 1, 0.45);
+                crestRoot.add(pin);
+            }
+            crestGroup.add(crestRoot);
         }
 
         function populateAuraGroup(THREE, auraGroup, aura, materials, options) {
             if (!aura || aura === 'none') return;
 
+            const addOrbitMote = (mat, radius, ang, baseY, size, speed) => {
+                const mote = createMesh(THREE, new THREE.OctahedronGeometry(size, 0), mat, options);
+                mote.position.set(Math.cos(ang) * radius, baseY, Math.sin(ang) * radius);
+                mote.userData.isAuraMote = true;
+                mote.userData.orbitRadius = radius;
+                mote.userData.orbitAngle = ang;
+                mote.userData.baseY = baseY;
+                mote.userData.orbitSpeed = speed;
+                auraGroup.add(mote);
+            };
+
             if (aura === 'soft-ember') {
                 const ringMat = new THREE.MeshStandardMaterial({
                     color: 0xFB923C,
                     emissive: 0xEA580C,
-                    emissiveIntensity: 0.75,
-                    roughness: 0.3,
+                    emissiveIntensity: 0.85,
+                    roughness: 0.28,
                     transparent: true,
-                    opacity: 0.72
+                    opacity: 0.78
                 });
-                const ring = createMesh(THREE, new THREE.TorusGeometry(0.36, 0.018, 6, 20), ringMat, options);
+                const ring = createMesh(THREE, new THREE.TorusGeometry(0.37, 0.02, 6, 22), ringMat, options);
                 ring.position.set(0, 0.035, 0);
                 ring.rotation.x = Math.PI * 0.5;
                 auraGroup.add(ring);
 
-                for (let i = 0; i < 4; i += 1) {
-                    const ang = (i / 4) * Math.PI * 2;
-                    const spark = createMesh(THREE, new THREE.OctahedronGeometry(0.026, 0), ringMat, options);
-                    spark.position.set(Math.cos(ang) * 0.34, 0.10 + (i % 2) * 0.05, Math.sin(ang) * 0.34);
-                    auraGroup.add(spark);
+                for (let i = 0; i < 5; i += 1) {
+                    const ang = (i / 5) * Math.PI * 2;
+                    addOrbitMote(ringMat, 0.35, ang, 0.12 + (i % 3) * 0.08, 0.028, 0.85);
                 }
                 return;
             }
@@ -1041,22 +1281,20 @@
                 const starMat = new THREE.MeshStandardMaterial({
                     color: 0xFEF08A,
                     emissive: 0x38BDF8,
-                    emissiveIntensity: 0.85,
+                    emissiveIntensity: 0.92,
                     roughness: 0.2,
-                    metalness: 0.4,
+                    metalness: 0.45,
                     transparent: true,
-                    opacity: 0.8
+                    opacity: 0.84
                 });
-                const ring = createMesh(THREE, new THREE.TorusGeometry(0.40, 0.016, 6, 24), starMat, options);
+                const ring = createMesh(THREE, new THREE.TorusGeometry(0.41, 0.018, 6, 24), starMat, options);
                 ring.position.set(0, 0.04, 0);
                 ring.rotation.x = Math.PI * 0.5;
                 auraGroup.add(ring);
 
                 for (let i = 0; i < 6; i += 1) {
                     const ang = (i / 6) * Math.PI * 2;
-                    const star = createMesh(THREE, new THREE.OctahedronGeometry(0.03, 0), starMat, options);
-                    star.position.set(Math.cos(ang) * 0.40, 0.12 + (i % 2) * 0.06, Math.sin(ang) * 0.40);
-                    auraGroup.add(star);
+                    addOrbitMote(starMat, 0.41, ang, 0.14 + (i % 2) * 0.1, 0.032, 1.15);
                 }
                 return;
             }
@@ -1065,37 +1303,111 @@
                 const outerMat = new THREE.MeshStandardMaterial({
                     color: 0xF59E0B,
                     emissive: 0xEA580C,
-                    emissiveIntensity: 0.9,
-                    roughness: 0.22,
-                    metalness: 0.45,
+                    emissiveIntensity: 0.96,
+                    roughness: 0.2,
+                    metalness: 0.48,
                     transparent: true,
-                    opacity: 0.82
+                    opacity: 0.86
                 });
                 const innerMat = new THREE.MeshStandardMaterial({
                     color: 0xFEF9C3,
                     emissive: 0xFACC15,
-                    emissiveIntensity: 1.0,
-                    roughness: 0.18,
+                    emissiveIntensity: 1.05,
+                    roughness: 0.16,
                     transparent: true,
-                    opacity: 0.85
+                    opacity: 0.88
                 });
-                const outer = createMesh(THREE, new THREE.TorusGeometry(0.44, 0.02, 6, 24), outerMat, options);
+                const outer = createMesh(THREE, new THREE.TorusGeometry(0.45, 0.022, 6, 24), outerMat, options);
                 outer.position.set(0, 0.035, 0);
                 outer.rotation.x = Math.PI * 0.5;
                 auraGroup.add(outer);
 
-                const inner = createMesh(THREE, new THREE.TorusGeometry(0.32, 0.014, 6, 20), innerMat, options);
-                inner.position.set(0, 0.05, 0);
+                const inner = createMesh(THREE, new THREE.TorusGeometry(0.32, 0.015, 6, 20), innerMat, options);
+                inner.position.set(0, 0.055, 0);
                 inner.rotation.x = Math.PI * 0.5;
                 auraGroup.add(inner);
 
                 for (let i = 0; i < 6; i += 1) {
                     const ang = (i / 6) * Math.PI * 2;
-                    const ray = createMesh(THREE, new THREE.OctahedronGeometry(0.032, 0), innerMat, options);
-                    ray.position.set(Math.cos(ang) * 0.42, 0.16 + (i % 3) * 0.04, Math.sin(ang) * 0.42);
-                    auraGroup.add(ray);
+                    addOrbitMote(innerMat, 0.43, ang, 0.18 + (i % 3) * 0.09, 0.034, 1.3);
                 }
             }
+        }
+
+        function animateAvatarFlair(group, elapsedSec = 0, ecoMode = false) {
+            if (!group || !group.userData || !group.userData.koinoniaAvatar) return;
+            const refs = group.userData.koinoniaAvatar.refs;
+            const auraGroup = refs && refs.auraGroup;
+            if (!auraGroup || !Array.isArray(auraGroup.children) || auraGroup.children.length === 0) return;
+            const t = Number(elapsedSec) || 0;
+            const stepScale = ecoMode ? 0.5 : 1.0;
+            for (let i = 0; i < auraGroup.children.length; i += 1) {
+                const node = auraGroup.children[i];
+                if (!node || !node.userData || !node.userData.isAuraMote) continue;
+                const rad = Number(node.userData.orbitRadius) || 0.36;
+                const ang = (Number(node.userData.orbitAngle) || 0) + t * (Number(node.userData.orbitSpeed) || 0.9) * stepScale;
+                const baseY = Number(node.userData.baseY) || 0.14;
+                node.position.set(
+                    Math.cos(ang) * rad,
+                    baseY + Math.sin(t * 2.4 + i * 1.1) * 0.06,
+                    Math.sin(ang) * rad
+                );
+                node.rotation.y = ang * 1.5;
+            }
+        }
+
+        function buildShowcasePedestal(THREE, options = {}) {
+            if (!THREE || typeof THREE.Group !== 'function') {
+                throw new TypeError('buildShowcasePedestal requires a Three.js namespace.');
+            }
+            const pedestal = new THREE.Group();
+            pedestal.name = 'koinonia-showcase-pedestal';
+            pedestal.userData.isShowcasePedestal = true;
+
+            const stoneMat = new THREE.MeshStandardMaterial({ color: 0xD6D3CD, roughness: 0.9, metalness: 0.04 });
+            const capMat = new THREE.MeshStandardMaterial({ color: 0xE7E2D9, roughness: 0.84, metalness: 0.05 });
+            const mossMat = new THREE.MeshStandardMaterial({ color: 0x2E8B57, roughness: 0.86, metalness: 0.02 });
+            const goldRimMat = new THREE.MeshStandardMaterial({
+                color: 0xF59E0B,
+                emissive: 0xD97706,
+                emissiveIntensity: 0.35,
+                roughness: 0.35,
+                metalness: 0.45
+            });
+
+            const baseCyl = createMesh(THREE, new THREE.CylinderGeometry(0.84, 0.98, 0.24, 10), stoneMat, options);
+            baseCyl.position.set(0, -0.14, 0);
+            pedestal.add(baseCyl);
+
+            const topSlab = createMesh(THREE, new THREE.CylinderGeometry(0.76, 0.82, 0.09, 10), capMat, options);
+            topSlab.position.set(0, -0.01, 0);
+            pedestal.add(topSlab);
+
+            const goldRim = createMesh(THREE, new THREE.TorusGeometry(0.76, 0.018, 6, 20), goldRimMat, options);
+            goldRim.position.set(0, 0.032, 0);
+            goldRim.rotation.x = Math.PI * 0.5;
+            pedestal.add(goldRim);
+
+            const mossCoords = [
+                [-0.62, 0.01, 0.42, 0.14],
+                [0.58, 0.005, 0.46, 0.12],
+                [0.64, -0.02, -0.34, 0.15],
+                [-0.55, -0.02, -0.48, 0.13]
+            ];
+            for (let i = 0; i < mossCoords.length; i += 1) {
+                const mc = mossCoords[i];
+                const tuft = createMesh(THREE, new THREE.DodecahedronGeometry(mc[3], 0), mossMat, options);
+                tuft.position.set(mc[0], mc[1], mc[2]);
+                tuft.scale.set(1.25, 0.58, 1.15);
+                pedestal.add(tuft);
+            }
+
+            return pedestal;
+        }
+
+        function disposeShowcasePedestal(pedestal) {
+            if (!pedestal) return;
+            disposeSubtreeResources(pedestal, null);
         }
 
         function buildAvatarParts(THREE, config, options = {}) {
@@ -1236,6 +1548,13 @@
             populateAuraGroup(THREE, auraGroup, initialAura, materials, options);
             rootGroup.add(auraGroup);
 
+            // v235 — Visible chest crest pins when pinned badges are equipped
+            const chestCrestGroup = new THREE.Group();
+            chestCrestGroup.name = 'avatar-chest-crest';
+            const initialPinned = Array.isArray(clean.pinnedBadges) ? clean.pinnedBadges.slice(0, 3) : [];
+            populateChestCrestGroup(THREE, chestCrestGroup, initialPinned, options);
+            rootGroup.add(chestCrestGroup);
+
             if (typeof options.scale === 'number' && Number.isFinite(options.scale) && options.scale > 0) {
                 rootGroup.scale.setScalar(options.scale);
             }
@@ -1245,7 +1564,8 @@
                     ...clean,
                     headwear: initialHeadwear,
                     backGear: initialBackGear,
-                    aura: initialAura
+                    aura: initialAura,
+                    pinnedBadges: initialPinned
                 },
                 options: {
                     castShadow: Boolean(options.castShadow),
@@ -1261,6 +1581,7 @@
                     accessoryGroup,
                     backGearGroup,
                     auraGroup,
+                    chestCrestGroup,
                     robeMesh
                 }
             };
@@ -1319,11 +1640,24 @@
                 populateAuraGroup(THREE, state.refs.auraGroup, nextAura, state.materials, state.options);
             }
 
+            // Rebuild chest crest pins when pinnedBadges count/list changes
+            const prevPinned = Array.isArray(prev.pinnedBadges) ? prev.pinnedBadges : [];
+            const nextPinned = Array.isArray(next.pinnedBadges)
+                ? next.pinnedBadges.slice(0, 3)
+                : prevPinned;
+            const prevPinKey = prevPinned.map((p) => (typeof p === 'string' ? p : (p && p.slug) || '')).join('|');
+            const nextPinKey = nextPinned.map((p) => (typeof p === 'string' ? p : (p && p.slug) || '')).join('|');
+            if (THREE && state.refs.chestCrestGroup && prevPinKey !== nextPinKey) {
+                disposeSubtreeResources(state.refs.chestCrestGroup, state.sharedMaterialsSet);
+                populateChestCrestGroup(THREE, state.refs.chestCrestGroup, nextPinned, state.options);
+            }
+
             state.config = {
                 ...next,
                 headwear: nextHeadwear,
                 backGear: nextBackGear,
-                aura: nextAura
+                aura: nextAura,
+                pinnedBadges: nextPinned
             };
             return next;
         }
@@ -1351,6 +1685,7 @@
 
         return Object.freeze({
             AVATAR_HEX_PALETTE,
+            AVATAR_SPARK_SHOP_ROBE_HEX,
             AVATAR_EXTENDED_ROBE_HEX,
             KOINONIA_AVATAR_OPTIONS,
             AVATAR_EXTENDED_OPTIONS,
@@ -1373,6 +1708,9 @@
             buildAvatarParts,
             buildAvatarMesh: buildAvatarParts,
             applyAvatarAppearance,
+            animateAvatarFlair,
+            buildShowcasePedestal,
+            disposeShowcasePedestal,
             disposeAvatarParts
         });
     }

@@ -3,7 +3,7 @@
 /**
  * FOG Portal v231 — Server-Authoritative Real-Life + Digital 5-Tier Claimable Unlocks,
  * Expanded Avatar Wardrobe ("Try On" + Claim), Tappable Avatar Showcase Cards,
- * Exact 31 Koinonia Tables & fog-portal-v234 Parity
+ * Exact 31 Koinonia Tables & fog-portal-v235 Parity
  * test/v231-real-life-unlocks-tiered-avatar-and-showcase.test.js
  */
 
@@ -679,6 +679,9 @@ test('v231 — Real-Life Unlocks, 5-Tier Value Ladder, Expanded Wardrobe & Avata
         ]);
         assert.equal(seenIds.has(memberIncog.youthId), false, 'Matthew 6 incognito member must stay excluded from presence');
 
+        // Enable Leader Badge Visibility Policy (v235 default OFF) before testing Member A hideBadges: true humility toggle
+        await runSql(ctx.db, `UPDATE koinonia_screentime_settings SET allow_hide_badges = 1 WHERE id = 1`);
+
         // Member A enables hideBadges: true humility toggle -> showcase clears immediately in presence
         const hideRes = await ctx.request('/api/koinonia/avatar', {
             method: 'PUT',
@@ -790,12 +793,12 @@ test('v231 — Real-Life Unlocks, 5-Tier Value Ladder, Expanded Wardrobe & Avata
         assert.equal(/\bon(?:click|change|input|submit)=/i.test(ehJs), false, 'ember-haven-3d.js must have zero inline handlers');
 
         // SW & Asset v231 Parity
-        assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v234';"), 'public/sw.js must use fog-portal-v234');
+        assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v235';"), 'public/sw.js must use fog-portal-v235');
         assert.equal(sw.includes('?v=230'), false, 'public/sw.js must have zero stale ?v=230 refs');
         assert.equal(indexHtml.includes('?v=230'), false, 'public/index.html must have zero stale ?v=230 refs');
         assert.equal(playHtml.includes('?v=230'), false, 'public/play.html must have zero stale ?v=230 refs');
         assert.equal(playJoinHtml.includes('?v=230'), false, 'public/play-join.html must have zero stale ?v=230 refs');
-        assert.ok(indexHtml.includes('/js/koinonia-avatar.js?v=234'), 'index.html must reference koinonia-avatar.js?v=234');
+        assert.ok(indexHtml.includes('/js/koinonia-avatar.js?v=235'), 'index.html must reference koinonia-avatar.js?v=235');
 
         const jsDir = path.join(ROOT, 'public', 'js');
         for (const f of fs.readdirSync(jsDir).filter((n) => n.endsWith('.js'))) {
@@ -804,9 +807,9 @@ test('v231 — Real-Life Unlocks, 5-Tier Value Ladder, Expanded Wardrobe & Avata
         }
 
         // FAQ v231 parity + Clean Copy Rule (zero unnecessary "3D" labels in new v231 FAQ guide)
-        assert.equal(FAQ_ASSET_VERSION, '234', 'FAQ_ASSET_VERSION must be 231');
-        assert.ok(faqJs.includes('?v=234'), 'public/faq/faq.js must reference ?v=234');
-        assert.ok(faqHtml.includes('Synced · v234'), 'public/faq/index.html must show Synced · v234');
+        assert.equal(FAQ_ASSET_VERSION, '235', 'FAQ_ASSET_VERSION must be 231');
+        assert.ok(faqJs.includes('?v=235'), 'public/faq/faq.js must reference ?v=235');
+        assert.ok(faqHtml.includes('Synced · v235'), 'public/faq/index.html must show Synced · v235');
         assert.ok(faqHtml.includes('growth-koinonia-real-life-unlocks-and-showcase'), 'FAQ must include Real-Life Unlocks & Showcase guide');
         assert.equal(faqHtml, renderFaqPageHtml({ authenticated: false }), 'public/faq/index.html must match renderFaqPageHtml() byte-for-byte');
 

@@ -92,8 +92,12 @@ const {
 } = require('../lib/koinonia-coop-chat');
 
 const {
+    SPARK_SHOP_CATALOG,
+    loadAllowHideBadgesPolicy,
     computeMemberUnlockState,
     claimMemberUnlocks,
+    claimDailyVisitSparks,
+    purchaseSparkShopItem,
     verifyAvatarSelectionUnlocked,
     buildPublicShowcase,
     serializeUnlockStateForClient,
@@ -965,6 +969,9 @@ function serializeScreenTimeSettingsRow(row) {
     const squadChatMinEvents = Number.isFinite(rawSquadMin)
         ? Math.max(SQUAD_CHAT_MIN_EVENTS_MIN, Math.min(SQUAD_CHAT_MIN_EVENTS_MAX, Math.floor(rawSquadMin)))
         : 1;
+    const allowHideBadges = row && row.allow_hide_badges !== undefined
+        ? Boolean(Number(row.allow_hide_badges))
+        : false;
     return {
         enabled,
         publicTimeLimitEnabled,
@@ -987,6 +994,8 @@ function serializeScreenTimeSettingsRow(row) {
         squad_chat_mode: squadChatMode,
         squadChatMinEvents,
         squad_chat_min_events: squadChatMinEvents,
+        allowHideBadges,
+        allow_hide_badges: allowHideBadges ? 1 : 0,
         updatedAt: row && row.updated_at ? String(row.updated_at) : null
     };
 }
@@ -1240,19 +1249,23 @@ function mountKoinoniaRoutes(app, deps = {}) {
         };
     }
 
-    async function getCachedMemberShowcase(youthId, auth = null, { forceRefresh = false } = {}) {
+    async function getCachedMemberShowcase(youthId, auth = null, { forceRefresh = false, allowHideBadges = undefined } = {}) {
         const yId = Number(youthId);
         if (!Number.isInteger(yId) || yId <= 0) return { showcase: null, avatarExtras: { headwear: 'none', backGear: 'none', aura: 'none' } };
+        const policyAllowsHide = typeof allowHideBadges === 'boolean'
+            ? allowHideBadges
+            : await loadAllowHideBadgesPolicy(db).catch(() => false);
         const nowMs = Date.now();
         const cached = memberShowcaseCache.get(yId);
-        if (!forceRefresh && cached && (nowMs - cached.cachedAt) < SHOWCASE_CACHE_TTL_MS) {
+        if (!forceRefresh && cached && cached.allowHideBadges === policyAllowsHide && (nowMs - cached.cachedAt) < SHOWCASE_CACHE_TTL_MS) {
             return cached;
         }
-        const unlockState = await computeMemberUnlockState(db, yId, auth).catch(() => null);
-        const showcase = buildPublicShowcase(unlockState);
+        const unlockState = await computeMemberUnlockState(db, yId, auth, { allowHideBadges: policyAllowsHide }).catch(() => null);
+        const showcase = buildPublicShowcase(unlockState, { allowHideBadges: policyAllowsHide });
         const extras = (unlockState && unlockState.extras) || DEFAULT_AVATAR_EXTRAS;
         const entry = {
             showcase,
+            allowHideBadges: policyAllowsHide,
             avatarExtras: {
                 headwear: extras.headwear || 'none',
                 backGear: extras.backGear || 'none',
@@ -1269,6 +1282,32 @@ function mountKoinoniaRoutes(app, deps = {}) {
         return entry;
     }
 
+    async function syncLivePresenceShowcasesForPolicy(allowHideBadges) {
+        const policyFlag = Boolean(allowHideBadges);
+        const refreshIds = [];
+        for (const [yId, entry] of livePresenceMap.entries()) {
+            if (!entry || !Number.isInteger(yId) || yId <= 0) continue;
+            if (!entry.showcase || entry.showcase.allowHideBadges !== policyFlag) {
+                refreshIds.push(yId);
+            }
+        }
+        if (refreshIds.length === 0) return;
+        await Promise.all(refreshIds.map(async (yId) => {
+            const info = await getCachedMemberShowcase(yId, null, { forceRefresh: true, allowHideBadges: policyFlag }).catch(() => null);
+            if (!info) return;
+            const liveEntry = livePresenceMap.get(yId);
+            if (liveEntry) {
+                liveEntry.showcase = info.showcase;
+                liveEntry.avatarExtras = info.avatarExtras;
+            }
+            const uEntry = unifiedPresenceMap.get(deriveMemberOpaqueKey('member', yId));
+            if (uEntry) {
+                uEntry.showcase = info.showcase;
+                uEntry.avatarExtras = info.avatarExtras;
+            }
+        }));
+    }
+
     function refreshLivePresenceShowcase(youthId, avatar, extras, showcase) {
         const yId = Number(youthId);
         const avatarExtras = {
@@ -1276,7 +1315,8 @@ function mountKoinoniaRoutes(app, deps = {}) {
             backGear: (extras && extras.backGear) || 'none',
             aura: (extras && extras.aura) || 'none'
         };
-        memberShowcaseCache.set(yId, { showcase, avatarExtras, cachedAt: Date.now() });
+        const policyFlag = Boolean(showcase && showcase.allowHideBadges);
+        memberShowcaseCache.set(yId, { showcase, allowHideBadges: policyFlag, avatarExtras, cachedAt: Date.now() });
         const existingPresence = livePresenceMap.get(yId);
         if (existingPresence) {
             if (avatar) existingPresence.avatar = { ...avatar };
@@ -2442,8 +2482,9 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 }
                 : null;
 
-            const unlockState = await computeMemberUnlockState(db, youthId, req.auth).catch(() => null);
-            const showcase = buildPublicShowcase(unlockState);
+            const allowHideBadges = Boolean(snapshot.screenTime && snapshot.screenTime.allowHideBadges);
+            const unlockState = await computeMemberUnlockState(db, youthId, req.auth, { allowHideBadges }).catch(() => null);
+            const showcase = buildPublicShowcase(unlockState, { allowHideBadges });
 
             return res.status(200).json({
                 ok: true,
@@ -2464,6 +2505,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 preferences,
                 recentCheers,
                 nextInviteEvent,
+                allowHideBadges,
                 extras: (unlockState && unlockState.extras) || DEFAULT_AVATAR_EXTRAS,
                 showcase,
                 unclaimedUnlocksCount: unlockState && Array.isArray(unlockState.unclaimedSlugs) ? unlockState.unclaimedSlugs.length : 0,
@@ -3188,10 +3230,12 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 policy: {
                     squadChatMode: settings.squadChatMode,
                     squadChatMinEvents: settings.squadChatMinEvents,
+                    allowHideBadges: settings.allowHideBadges,
                     updatedAt: settings.updatedAt
                 },
                 squadChatMode: settings.squadChatMode,
                 squadChatMinEvents: settings.squadChatMinEvents,
+                allowHideBadges: settings.allowHideBadges,
                 canManagePolicy
             });
         } catch (err) {
@@ -3246,18 +3290,35 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 nextSquadChatMinEvents = parsedMin;
             }
 
+            let nextAllowHideBadges = current.allowHideBadges;
+            const rawAllowHide = body.allowHideBadges !== undefined ? body.allowHideBadges : body.allow_hide_badges;
+            if (rawAllowHide !== undefined) {
+                if (typeof rawAllowHide !== 'boolean' && rawAllowHide !== 0 && rawAllowHide !== 1) {
+                    return res.status(400).json({
+                        ok: false,
+                        error: 'allowHideBadges must be a boolean (true or false).'
+                    });
+                }
+                nextAllowHideBadges = Boolean(rawAllowHide);
+            }
+
             const updatedBy = parsePositiveInt(req.auth && (req.auth.userId || req.auth.youthId));
             await dbRun(
                 db,
                 `UPDATE koinonia_screentime_settings
                  SET squad_chat_mode = ?,
                      squad_chat_min_events = ?,
+                     allow_hide_badges = ?,
                      updated_by = ?,
                      updated_at = ?
                  WHERE id = 1`,
-                [nextSquadChatMode, nextSquadChatMinEvents, updatedBy, nowTs]
+                [nextSquadChatMode, nextSquadChatMinEvents, nextAllowHideBadges ? 1 : 0, updatedBy, nowTs]
             );
             invalidateSquadChatPolicyCache(db);
+            if (nextAllowHideBadges !== current.allowHideBadges) {
+                memberShowcaseCache.clear();
+                await syncLivePresenceShowcasesForPolicy(nextAllowHideBadges);
+            }
 
             const refreshedRow = await ensureScreenTimeSettingsRow(db, nowTs);
             const refreshed = serializeScreenTimeSettingsRow(refreshedRow);
@@ -3267,7 +3328,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 logActivity(
                     actor,
                     'KOINONIA_SQUAD_CHAT_POLICY',
-                    `Updated Co-Op Squad Chat policy: mode=${refreshed.squadChatMode}, minEvents=${refreshed.squadChatMinEvents}`
+                    `Updated Koinonia policy: squadChat=${refreshed.squadChatMode}, minEvents=${refreshed.squadChatMinEvents}, allowHideBadges=${refreshed.allowHideBadges}`
                 );
             }
 
@@ -3276,10 +3337,12 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 policy: {
                     squadChatMode: refreshed.squadChatMode,
                     squadChatMinEvents: refreshed.squadChatMinEvents,
+                    allowHideBadges: refreshed.allowHideBadges,
                     updatedAt: refreshed.updatedAt
                 },
                 squadChatMode: refreshed.squadChatMode,
                 squadChatMinEvents: refreshed.squadChatMinEvents,
+                allowHideBadges: refreshed.allowHideBadges,
                 canManagePolicy: true
             });
         } catch (err) {
@@ -4666,17 +4729,20 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 return res.status(404).json({ ok: false, error: 'Member profile not found.' });
             }
 
-            const [incognitoSet, viewerAffinitySet] = await Promise.all([
+            const [incognitoSet, viewerAffinitySet, allowHideBadges] = await Promise.all([
                 loadIncognitoYouthIdSet(),
                 loadMemberAffinityKeys(youthId),
+                loadAllowHideBadgesPolicy(db).catch(() => false),
                 hydrateMissingPresenceAvatars()
             ]);
+            await syncLivePresenceShowcasesForPolicy(allowHideBadges);
             const viewerIncognito = incognitoSet.has(youthId);
             if (viewerIncognito) {
                 livePresenceMap.delete(youthId);
             }
 
             const snapshot = buildLivePresenceSnapshot(youthId, viewerIncognito, viewerAffinitySet, incognitoSet);
+            snapshot.allowHideBadges = allowHideBadges;
             return res.status(200).json(snapshot);
         } catch (err) {
             console.error('[KOINONIA] GET /presence failed:', err && err.message ? err.message : err);
@@ -6140,18 +6206,25 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 return res.status(404).json({ ok: false, error: 'Member profile not found.' });
             }
 
-            const [{ row, avatar, extras }, unlockState] = await Promise.all([
+            const [{ row, avatar, extras }, unlockState, allowHideBadges] = await Promise.all([
                 loadMemberAvatar(youthId),
-                computeMemberUnlockState(db, youthId, req.auth).catch(() => null)
+                computeMemberUnlockState(db, youthId, req.auth).catch(() => null),
+                loadAllowHideBadgesPolicy(db).catch(() => false)
             ]);
             const resolvedExtras = (unlockState && unlockState.extras) || extras;
-            const showcase = buildPublicShowcase(unlockState);
+            const showcase = buildPublicShowcase(unlockState, { allowHideBadges, avatar });
 
             return res.status(200).json({
                 ok: true,
                 avatar,
                 extras: resolvedExtras,
                 showcase,
+                allowHideBadges,
+                sparkBalance: unlockState ? Number(unlockState.sparkBalance) || 0 : 0,
+                canClaimDailySparks: unlockState ? Boolean(unlockState.canClaimDailySparks) : true,
+                dailyStreak: unlockState ? Number(unlockState.dailyStreak) || 0 : 0,
+                purchasedItemIds: unlockState && Array.isArray(unlockState.purchasedItemIds) ? unlockState.purchasedItemIds : [],
+                shopCatalog: unlockState && Array.isArray(unlockState.shopCatalog) ? unlockState.shopCatalog : SPARK_SHOP_CATALOG,
                 unclaimedSlugs: unlockState ? unlockState.unclaimedSlugs : [],
                 isDefault: !row,
                 updatedAt: row && row.updated_at ? row.updated_at : null,
@@ -6242,8 +6315,9 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 ]
             );
 
-            const nextUnlockState = { ...unlockState, extras: savedExtras };
-            const showcase = buildPublicShowcase(nextUnlockState);
+            const nextUnlockState = { ...unlockState, extras: savedExtras, activeAvatar: savedAvatar };
+            const allowHideBadges = Boolean(unlockState && unlockState.allowHideBadges);
+            const showcase = buildPublicShowcase(nextUnlockState, { allowHideBadges, avatar: savedAvatar });
 
             // Immediately reflect the updated outfit & showcase in livePresenceMap & unifiedPresenceMap (if online & visible)
             refreshLivePresenceShowcase(youthId, savedAvatar, savedExtras, showcase);
@@ -6253,6 +6327,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
                 avatar: savedAvatar,
                 extras: savedExtras,
                 showcase,
+                allowHideBadges,
                 updatedAt: nowTs,
                 options: KOINONIA_AVATAR_OPTIONS,
                 extendedOptions: AVATAR_EXTENDED_OPTIONS,
@@ -6267,6 +6342,94 @@ function mountKoinoniaRoutes(app, deps = {}) {
 
     app.get('/api/koinonia/avatar', requireAuth, requireKoinoniaBetaAccess, handleGetAvatar);
     app.put('/api/koinonia/avatar', requireAuth, requireKoinoniaBetaAccess, idempotencyGuard, handlePutAvatar);
+
+    // -----------------------------------------------------------------------
+    // v235 — Daily Visit Sparks (+20/day, 0 Life Points) & Everyday Spark Shop
+    //        (Strict REAL_LIFE_ONLY_UNBUYABLE Guard on Real-Life Gatherer/Steward/Legend Perks)
+    // -----------------------------------------------------------------------
+    app.post('/api/koinonia/daily-sparks/claim', requireAuth, requireKoinoniaBetaAccess, idempotencyGuard, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const youthId = resolveAuthenticatedYouthId(req);
+            if (!youthId) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'A linked FOG member profile is required to claim Daily Visit Sparks.'
+                });
+            }
+            const memberRow = await dbGet(db, `SELECT id FROM youth WHERE id = ?`, [youthId]);
+            if (!memberRow) {
+                return res.status(404).json({ ok: false, error: 'Member profile not found.' });
+            }
+            const result = await claimDailyVisitSparks(db, youthId, { nowTs: getNowTs() });
+            const unlockState = await computeMemberUnlockState(db, youthId, req.auth).catch(() => null);
+            return res.status(result.status || 200).json({
+                ok: true,
+                alreadyClaimedToday: result.alreadyClaimedToday,
+                sparksAwarded: result.sparksAwarded,
+                baseSparks: result.baseSparks,
+                streakBonus: result.streakBonus,
+                lifePointsAwarded: 0,
+                sparkBalance: result.sparkBalance,
+                dailyStreak: result.dailyStreak,
+                lastDailyClaimDate: result.lastDailyClaimDate,
+                canClaimDailySparks: result.canClaimDailySparks,
+                purchasedItemIds: result.purchasedItemIds,
+                unlocks: unlockState ? serializeUnlockStateForClient(unlockState) : null
+            });
+        } catch (err) {
+            console.error('[KOINONIA] POST /daily-sparks/claim failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to claim Daily Visit Sparks right now.' });
+        }
+    });
+
+    app.post('/api/koinonia/shop/buy', requireAuth, requireKoinoniaBetaAccess, idempotencyGuard, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const youthId = resolveAuthenticatedYouthId(req);
+            if (!youthId) {
+                return res.status(403).json({
+                    ok: false,
+                    error: 'A linked FOG member profile is required to unlock Everyday Spark Shop items.'
+                });
+            }
+            const memberRow = await dbGet(db, `SELECT id FROM youth WHERE id = ?`, [youthId]);
+            if (!memberRow) {
+                return res.status(404).json({ ok: false, error: 'Member profile not found.' });
+            }
+            const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
+            const itemId = typeof body.itemId === 'string'
+                ? body.itemId
+                : (typeof body.item_id === 'string' ? body.item_id : '');
+            const result = await purchaseSparkShopItem(db, youthId, req.auth, {
+                itemId,
+                nowTs: getNowTs()
+            });
+            if (!result.ok) {
+                return res.status(result.status || 400).json({
+                    ok: false,
+                    error: result.error,
+                    code: result.error,
+                    itemId: result.itemId,
+                    required: result.required,
+                    sparkBalance: result.sparkBalance,
+                    message: result.message
+                });
+            }
+            return res.status(200).json({
+                ok: true,
+                alreadyOwned: result.alreadyOwned,
+                item: result.item,
+                sparkBalance: result.sparkBalance,
+                dailyStreak: result.dailyStreak,
+                purchasedItemIds: result.purchasedItemIds,
+                unlocks: result.unlocks
+            });
+        } catch (err) {
+            console.error('[KOINONIA] POST /shop/buy failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to complete Spark Shop unlock right now.' });
+        }
+    });
 
     // -----------------------------------------------------------------------
     // v232 — Ember Gallery & Wall of Faith + Welcome-Back Grace Report APIs
