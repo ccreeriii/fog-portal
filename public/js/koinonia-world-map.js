@@ -406,14 +406,16 @@ function disposeMaterial(mat, seenMat = null, seenTex = null) {
     const texProps = ['map', 'alphaMap', 'emissiveMap', 'roughnessMap', 'metalnessMap', 'normalMap', 'bumpMap'];
     for (let i = 0; i < texProps.length; i += 1) {
         const tex = mat[texProps[i]];
-        if (tex && typeof tex.dispose === 'function') {
+        if (tex && !tex.__fogDisposed && typeof tex.dispose === 'function') {
             if (!seenTex || !seenTex.has(tex)) {
                 if (seenTex) seenTex.add(tex);
+                tex.__fogDisposed = true;
                 tex.dispose();
             }
         }
     }
-    if (typeof mat.dispose === 'function') {
+    if (typeof mat.dispose === 'function' && !mat.__fogDisposed) {
+        mat.__fogDisposed = true;
         mat.dispose();
     }
 }
@@ -424,8 +426,9 @@ export function disposeObjectTree(root) {
     const seenMat = new Set();
     const seenTex = new Set();
     root.traverse((obj) => {
-        if (obj.geometry && typeof obj.geometry.dispose === 'function' && !seenGeo.has(obj.geometry)) {
+        if (obj.geometry && !obj.geometry.__fogDisposed && typeof obj.geometry.dispose === 'function' && !seenGeo.has(obj.geometry)) {
             seenGeo.add(obj.geometry);
+            obj.geometry.__fogDisposed = true;
             obj.geometry.dispose();
         }
         if (obj.material) {
@@ -582,6 +585,23 @@ function buildWoodenFootbridge(startVec, endVec, width = 1.65, timberMap = null)
         flatShading: true
     });
     const postInst = new THREE.InstancedMesh(postGeo, postMat, postCount);
+    postInst.castShadow = true;
+
+    // v238 Clean beveled stone abutment plinths at both bridge entrances
+    const abutmentMat = new THREE.MeshStandardMaterial({
+        color: 0xd9c8ae,
+        roughness: 0.84,
+        flatShading: true
+    });
+    const abutmentGeo = new THREE.BoxGeometry(width + 0.46, 0.38, 0.62);
+    const startAbutment = new THREE.Mesh(abutmentGeo, abutmentMat);
+    startAbutment.position.set(startVec.x, startVec.y - 0.08, startVec.z);
+    startAbutment.rotation.y = angle;
+    startAbutment.receiveShadow = true;
+    const endAbutment = new THREE.Mesh(abutmentGeo, abutmentMat);
+    endAbutment.position.set(endVec.x, endVec.y - 0.08, endVec.z);
+    endAbutment.rotation.y = angle;
+    endAbutment.receiveShadow = true;
 
     const dummy = new THREE.Object3D();
     for (let i = 0; i < plankCount; i += 1) {
@@ -618,7 +638,7 @@ function buildWoodenFootbridge(startVec, endVec, width = 1.65, timberMap = null)
     }
     postInst.instanceMatrix.needsUpdate = true;
 
-    group.add(plankInst, postInst);
+    group.add(plankInst, postInst, startAbutment, endAbutment);
     return group;
 }
 
@@ -645,7 +665,10 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
         : (surfacePbr && surfacePbr.terrainMap ? surfacePbr.terrainMap : null);
     const sandMap = storybookMaps && storybookMaps.warmSandMap ? storybookMaps.warmSandMap : null;
     const streamFoamMap = storybookMaps && storybookMaps.streamWaterMap ? storybookMaps.streamWaterMap : null;
-    const cobblestoneMap = surfacePbr && surfacePbr.cobblestoneMap ? surfacePbr.cobblestoneMap : null;
+    const cliffMap = storybookMaps && storybookMaps.painterlyCliffMap ? storybookMaps.painterlyCliffMap : null;
+    const cobblestoneMap = (storybookMaps && storybookMaps.cobblestonePlazaMap)
+        ? storybookMaps.cobblestonePlazaMap
+        : (surfacePbr && surfacePbr.cobblestoneMap ? surfacePbr.cobblestoneMap : null);
     const timberMap = surfacePbr && surfacePbr.timberMap ? surfacePbr.timberMap : null;
 
     // 1. Fallback ocean disc (hidden when v185 Living Ocean Scenic Horizon is mounted; ZERO concentric circle lines!)
@@ -683,11 +706,13 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
         }
     }
     rockGeo.computeVertexNormals();
-    const rockMat = new THREE.MeshStandardMaterial({
-        color: 0x6b5647,
-        roughness: 0.92,
-        flatShading: true
-    });
+    const rockMatOpts = {
+        color: cliffMap ? 0xFFF7EE : 0xB87A4B,
+        roughness: 0.88,
+        flatShading: !cliffMap
+    };
+    if (cliffMap) rockMatOpts.map = cliffMap;
+    const rockMat = new THREE.MeshStandardMaterial(rockMatOpts);
     const rockBase = new THREE.Mesh(rockGeo, rockMat);
     rockBase.rotation.x = Math.PI;
     rockBase.position.y = -4.75;
@@ -737,20 +762,62 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
     mound.receiveShadow = true;
     islandGroup.add(mound);
 
-    // Subtle warm sandstone/cobblestone plaza paving disc inside the 12-seat campfire circle
+    // v238 Crisp procedural cobblestone circular central plaza bordered by a beveled warm-sandstone curb
+    // Radius ~5.6 sits cleanly beneath the 12 Apostles benches (r = 4.45, y = 0.85) with zero z-fighting
+    // and zero interference with seatHitMeshes or walking bounds.
+    const plazaCurbGroup = new THREE.Group();
+    plazaCurbGroup.name = 'CobblestonePlazaCurb';
+    plazaCurbGroup.userData.isCobblestonePlaza = true;
+
     const plazaDiscMatOpts = {
-        color: cobblestoneMap ? 0xfaf5ef : 0xe7ddd1,
-        roughness: 0.84,
+        color: cobblestoneMap ? 0xFFFBF5 : 0xEAE0D2,
+        roughness: 0.80,
         flatShading: !cobblestoneMap
     };
     if (cobblestoneMap) plazaDiscMatOpts.map = cobblestoneMap;
     const plazaDisc = new THREE.Mesh(
-        new THREE.CylinderGeometry(5.12, 5.26, 0.06, 32),
+        new THREE.CylinderGeometry(5.52, 5.62, 0.06, ecoGraphics ? 28 : 40),
         new THREE.MeshStandardMaterial(plazaDiscMatOpts)
     );
-    plazaDisc.position.y = 0.82;
+    plazaDisc.name = 'CentralCobblestonePlazaDisc';
+    plazaDisc.position.y = 0.815;
     plazaDisc.receiveShadow = true;
-    islandGroup.add(plazaDisc);
+    plazaCurbGroup.add(plazaDisc);
+
+    const sandstoneCurbMat = new THREE.MeshStandardMaterial({
+        color: 0xE6D3B3,
+        roughness: 0.78,
+        metalness: 0.04,
+        flatShading: true
+    });
+    const sandstoneApronMat = new THREE.MeshStandardMaterial({
+        color: 0xD4BC96,
+        roughness: 0.84,
+        metalness: 0.03,
+        flatShading: true
+    });
+    const plazaCurbRing = new THREE.Mesh(
+        new THREE.TorusGeometry(5.60, 0.155, 8, ecoGraphics ? 28 : 44),
+        sandstoneCurbMat
+    );
+    plazaCurbRing.name = 'PlazaBeveledSandstoneCurb';
+    plazaCurbRing.rotation.x = Math.PI * 0.5;
+    plazaCurbRing.scale.set(1, 1, 0.58);
+    plazaCurbRing.position.y = 0.84;
+    plazaCurbRing.castShadow = !ecoGraphics;
+    plazaCurbRing.receiveShadow = true;
+    plazaCurbGroup.add(plazaCurbRing);
+
+    const plazaCurbApron = new THREE.Mesh(
+        new THREE.CylinderGeometry(5.76, 5.92, 0.12, ecoGraphics ? 24 : 36),
+        sandstoneApronMat
+    );
+    plazaCurbApron.name = 'PlazaCurbApron';
+    plazaCurbApron.position.y = 0.77;
+    plazaCurbApron.receiveShadow = true;
+    plazaCurbGroup.add(plazaCurbApron);
+
+    islandGroup.add(plazaCurbGroup);
 
     // Gently sculpted ridge terraces for Alpha Youth Day (North) & Fire Circle Ridge (SE)
     const ridgeMatOpts = {
@@ -1311,7 +1378,176 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
         stoneInst.setMatrixAt(idx, dummy.matrix);
     });
     stoneInst.instanceMatrix.needsUpdate = true;
+    stoneInst.receiveShadow = true;
     islandGroup.add(stoneInst);
+
+    // 7b. v238 Curbed Stone-Flagged Radial Walkway Edging (InstancedMesh flanking each spoke path)
+    const curbEdgeEntries = [];
+    for (let s = 0; s < spokeTargets.length; s += 1) {
+        const [tx, tz] = spokeTargets[s];
+        const spokeLen = Math.hypot(tx, tz) || 1;
+        const dirX = tx / spokeLen;
+        const dirZ = tz / spokeLen;
+        const perpX = -dirZ;
+        const perpZ = dirX;
+        const yaw = Math.atan2(dirX, dirZ);
+        const segs = ecoGraphics ? 5 : 7;
+        for (let k = 1; k <= segs; k += 1) {
+            const dist = 6.2 + ((k - 0.5) / segs) * Math.max(2.5, spokeLen - 7.8);
+            const cx = dirX * dist;
+            const cz = dirZ * dist;
+            curbEdgeEntries.push(
+                { x: cx + perpX * 0.96, z: cz + perpZ * 0.96, yaw },
+                { x: cx - perpX * 0.96, z: cz - perpZ * 0.96, yaw }
+            );
+        }
+    }
+    const curbEdgeGeo = new THREE.BoxGeometry(0.24, 0.14, 0.86);
+    const curbEdgeMat = new THREE.MeshStandardMaterial({
+        color: 0xDFCFAF,
+        roughness: 0.82,
+        flatShading: true
+    });
+    const curbedWalkwaysInst = new THREE.InstancedMesh(curbEdgeGeo, curbEdgeMat, Math.max(1, curbEdgeEntries.length));
+    curbedWalkwaysInst.name = 'CurbedWalkwayEdging';
+    curbedWalkwaysInst.receiveShadow = true;
+    curbedWalkwaysInst.castShadow = !ecoGraphics;
+    for (let ci = 0; ci < curbEdgeEntries.length; ci += 1) {
+        const ce = curbEdgeEntries[ci];
+        dummy.position.set(ce.x, 0.54, ce.z);
+        dummy.rotation.set(0, ce.yaw, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        curbedWalkwaysInst.setMatrixAt(ci, dummy.matrix);
+    }
+    curbedWalkwaysInst.instanceMatrix.needsUpdate = true;
+    islandGroup.add(curbedWalkwaysInst);
+
+    // 7c. v238 InstancedMesh Miniature Coastal Plaza Street Lamps & Potted Colorful Flower Planters
+    const plazaLampsGroup = new THREE.Group();
+    plazaLampsGroup.name = 'CoastalPlazaStreetLamps';
+    const lampAngles = [-1.18, -0.35, 0.52, 1.38, 2.25, -2.18];
+    const lampCount = lampAngles.length;
+    const lampPostGeo = new THREE.CylinderGeometry(0.055, 0.092, 2.32, 6);
+    const lampPostMat = new THREE.MeshStandardMaterial({
+        color: 0x2F3B4C,
+        roughness: 0.55,
+        metalness: 0.42
+    });
+    const plazaLampPostsInst = new THREE.InstancedMesh(lampPostGeo, lampPostMat, lampCount);
+    plazaLampPostsInst.name = 'PlazaStreetLampPosts';
+    plazaLampPostsInst.castShadow = !ecoGraphics;
+    plazaLampPostsInst.receiveShadow = true;
+
+    const lampCapGeo = new THREE.ConeGeometry(0.24, 0.22, 6);
+    const plazaLampCapsInst = new THREE.InstancedMesh(lampCapGeo, lampPostMat, lampCount);
+    plazaLampCapsInst.name = 'PlazaStreetLampCaps';
+
+    const lampGlobeGeo = new THREE.OctahedronGeometry(0.165, 0);
+    const initialWarmLamp = Boolean(isRestMode || timePhase === 'night' || timePhase === 'sunset');
+    const plazaLampMat = new THREE.MeshStandardMaterial({
+        color: 0xFFF7D6,
+        emissive: 0xFBBF24,
+        emissiveIntensity: isRestMode ? 2.35 : (timePhase === 'sunset' ? 1.95 : 1.05),
+        roughness: 0.2
+    });
+    const plazaLampGlobesInst = new THREE.InstancedMesh(lampGlobeGeo, plazaLampMat, lampCount);
+    plazaLampGlobesInst.name = 'PlazaStreetLampGlobes';
+
+    for (let li = 0; li < lampCount; li += 1) {
+        const ang = lampAngles[li];
+        const lx = Math.cos(ang) * 5.96;
+        const lz = Math.sin(ang) * 5.96;
+
+        dummy.position.set(lx, 1.88, lz);
+        dummy.rotation.set(0, ang, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        plazaLampPostsInst.setMatrixAt(li, dummy.matrix);
+
+        dummy.position.set(lx, 3.24, lz);
+        dummy.rotation.set(0, ang, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        plazaLampCapsInst.setMatrixAt(li, dummy.matrix);
+
+        dummy.position.set(lx, 3.02, lz);
+        dummy.rotation.set(0, ang + 0.4, 0);
+        dummy.scale.set(1, 1.18, 1);
+        dummy.updateMatrix();
+        plazaLampGlobesInst.setMatrixAt(li, dummy.matrix);
+    }
+    plazaLampPostsInst.instanceMatrix.needsUpdate = true;
+    plazaLampCapsInst.instanceMatrix.needsUpdate = true;
+    plazaLampGlobesInst.instanceMatrix.needsUpdate = true;
+    plazaLampsGroup.add(plazaLampPostsInst, plazaLampCapsInst, plazaLampGlobesInst);
+    islandGroup.add(plazaLampsGroup);
+
+    // Potted colorful flower planters tucked beside the plaza curb & main walkway approaches
+    const flowerPlantersGroup = new THREE.Group();
+    flowerPlantersGroup.name = 'PlazaFlowerPlanters';
+    const planterCoords = [
+        [Math.cos(-1.02) * 5.95, 0.80, Math.sin(-1.02) * 5.95],
+        [Math.cos(-0.20) * 5.95, 0.80, Math.sin(-0.20) * 5.95],
+        [Math.cos(0.68) * 5.95, 0.80, Math.sin(0.68) * 5.95],
+        [Math.cos(1.55) * 5.95, 0.80, Math.sin(1.55) * 5.95],
+        [Math.cos(2.42) * 5.95, 0.80, Math.sin(2.42) * 5.95],
+        [Math.cos(-2.02) * 5.95, 0.80, Math.sin(-2.02) * 5.95],
+        [-2.05, 0.56, -6.45],
+        [2.05, 0.56, -6.45],
+        [10.9 * S, 0.56, -9.8 * S],
+        [-9.8 * S, 0.56, -7.8 * S]
+    ];
+    const planterCount = ecoGraphics ? 6 : planterCoords.length;
+    const potGeo = new THREE.CylinderGeometry(0.24, 0.17, 0.36, 8);
+    const potMat = new THREE.MeshStandardMaterial({ color: 0xC86A42, roughness: 0.82, flatShading: true });
+    const planterPotsInst = new THREE.InstancedMesh(potGeo, potMat, planterCount);
+    planterPotsInst.name = 'FlowerPlanterPots';
+    planterPotsInst.castShadow = !ecoGraphics;
+    planterPotsInst.receiveShadow = true;
+
+    const bushGeo = new THREE.DodecahedronGeometry(0.24, 0);
+    const bushMat = new THREE.MeshStandardMaterial({ color: 0x2F9E54, roughness: 0.78, flatShading: true });
+    const planterFoliageInst = new THREE.InstancedMesh(bushGeo, bushMat, planterCount);
+    planterFoliageInst.name = 'FlowerPlanterFoliage';
+
+    const bloomGeo = new THREE.DodecahedronGeometry(0.16, 0);
+    const bloomMat = new THREE.MeshStandardMaterial({ color: 0xFFFFFF, roughness: 0.65, flatShading: true });
+    const planterBloomsInst = new THREE.InstancedMesh(bloomGeo, bloomMat, planterCount);
+    planterBloomsInst.name = 'FlowerPlanterBlooms';
+
+    const bloomColors = [0xFB7185, 0xFBBF24, 0xC084FC, 0x38BDF8, 0xF43F5E, 0xFDE047];
+    const planterColorTmp = new THREE.Color();
+    for (let pi = 0; pi < planterCount; pi += 1) {
+        const [px, py, pz] = planterCoords[pi];
+        dummy.position.set(px, py + 0.18, pz);
+        dummy.rotation.set(0, pi * 0.7, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        planterPotsInst.setMatrixAt(pi, dummy.matrix);
+
+        dummy.position.set(px, py + 0.44, pz);
+        dummy.rotation.set(0, pi * 1.1, 0);
+        dummy.scale.set(1.15, 0.78, 1.15);
+        dummy.updateMatrix();
+        planterFoliageInst.setMatrixAt(pi, dummy.matrix);
+
+        dummy.position.set(px, py + 0.58, pz);
+        dummy.rotation.set(0.2, pi * 1.4, 0);
+        dummy.scale.set(1.05, 0.72, 1.05);
+        dummy.updateMatrix();
+        planterBloomsInst.setMatrixAt(pi, dummy.matrix);
+        if (typeof planterBloomsInst.setColorAt === 'function') {
+            planterColorTmp.setHex(bloomColors[pi % bloomColors.length]);
+            planterBloomsInst.setColorAt(pi, planterColorTmp);
+        }
+    }
+    planterPotsInst.instanceMatrix.needsUpdate = true;
+    planterFoliageInst.instanceMatrix.needsUpdate = true;
+    planterBloomsInst.instanceMatrix.needsUpdate = true;
+    if (planterBloomsInst.instanceColor) planterBloomsInst.instanceColor.needsUpdate = true;
+    flowerPlantersGroup.add(planterPotsInst, planterFoliageInst, planterBloomsInst);
+    islandGroup.add(flowerPlantersGroup);
 
     // 8. Instanced Pathway Lanterns linking Home & Districts (20 lanterns)
     const lanternSlots = [
@@ -1432,6 +1668,8 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
         }
     };
 
+    let plazaLampBaseGlow = initialWarmLamp ? (isRestMode ? 2.35 : 1.95) : 1.05;
+
     const worldCtx = {
         scene,
         islandGroup,
@@ -1440,6 +1678,26 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
         waterfall,
         storybookMaps,
         storybookTrim,
+        plazaCurbGroup,
+        plazaDisc,
+        plazaCurbRing,
+        curbedWalkwaysInst,
+        plazaLampsGroup,
+        plazaLampPostsInst,
+        plazaLampGlobesInst,
+        plazaLampMat,
+        flowerPlantersGroup,
+        planterPotsInst,
+        planterBloomsInst,
+        getPlazaLampBaseGlow() { return plazaLampBaseGlow; },
+        setTimeOfDay({ isRestMode: nextRest, timePhase: nextPhase } = {}) {
+            const rest = Boolean(nextRest);
+            const phase = String(nextPhase || (rest ? 'night' : 'day')).toLowerCase();
+            plazaLampBaseGlow = rest ? 2.35 : (phase === 'sunset' ? 1.95 : 1.05);
+            if (plazaLampMat) {
+                plazaLampMat.emissiveIntensity = plazaLampBaseGlow;
+            }
+        },
         torchLabsAssets,
         pineCrowns,
         pineCoords,
@@ -1482,6 +1740,9 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
             if (this.storybookMaps && typeof this.storybookMaps.dispose === 'function') {
                 try { this.storybookMaps.dispose(); } catch (_e) {}
                 this.storybookMaps = null;
+            }
+            if (surfacePbr && typeof surfacePbr.dispose === 'function') {
+                try { surfacePbr.dispose(); } catch (_e) {}
             }
             for (let si = 0; si < filipinoStarLanterns.length; si += 1) {
                 if (filipinoStarLanterns[si] && typeof filipinoStarLanterns[si].dispose === 'function') {
@@ -3106,6 +3367,12 @@ export function updateArchipelagoWorld(worldCtx, dt, t, activePlaceSlug = null) 
         }
     }
 
+    // v238 Gentle warm glow breathing on miniature coastal plaza street lamps
+    if (worldCtx.plazaLampMat && typeof worldCtx.getPlazaLampBaseGlow === 'function') {
+        const baseGlow = worldCtx.getPlazaLampBaseGlow();
+        worldCtx.plazaLampMat.emissiveIntensity = baseGlow + Math.sin(t * 2.6) * 0.14;
+    }
+
     // Subtle selection pulse on the active district halo
     for (const [slug, ring] of worldCtx.selectionRingsBySlug.entries()) {
         if (activePlaceSlug && slug === activePlaceSlug) {
@@ -4450,11 +4717,198 @@ export function setAvatarPreviewYawOffset(walkerCtx, rad = 0, { immediate = fals
     return safeRad;
 }
 
-export function createPlayerWalkerController({ avatar, seat0, parentGroup }) {
+export const DUST_PUFF_POOL_SIZE = 14;
+
+/**
+ * v238 — Lightweight Pooled Cartoon Running Dust Puff System.
+ * Reuses a fixed pool of 14 low-poly icosahedron/sphere puff meshes with zero
+ * per-frame allocations, automatically disabled in Eco Mode, and 100% GPU-disposed
+ * on teardown.
+ */
+export function createRunningDustPuffPool(threeRef = THREE, parentGroup = null, opts = {}) {
+    const T = (threeRef && typeof threeRef.Group === 'function') ? threeRef : THREE;
+    const cfg = opts && typeof opts === 'object' ? opts : {};
+    const poolSize = DUST_PUFF_POOL_SIZE;
+    let ecoMode = Boolean(cfg.ecoGraphics || cfg.ecoMode || String(cfg.graphicsMode || '') === 'eco');
+    let disposed = false;
+    let cursor = 0;
+    let totalEmitted = 0;
+
+    const group = new T.Group();
+    group.name = 'RunningDustPuffPool';
+    group.userData.isRunningDustPuffPool = true;
+    if (parentGroup && typeof parentGroup.add === 'function') {
+        parentGroup.add(group);
+    }
+
+    const puffGeo = typeof T.IcosahedronGeometry === 'function'
+        ? new T.IcosahedronGeometry(0.145, 0)
+        : (typeof T.DodecahedronGeometry === 'function'
+            ? new T.DodecahedronGeometry(0.145, 0)
+            : new T.SphereGeometry(0.145, 6, 5));
+
+    const slots = new Array(poolSize);
+    const meshes = new Array(poolSize);
+    const mats = new Array(poolSize);
+
+    const MatCtor = typeof T.MeshStandardMaterial === 'function' ? T.MeshStandardMaterial : T.MeshBasicMaterial;
+    for (let i = 0; i < poolSize; i += 1) {
+        const mat = new MatCtor({
+            color: 0xFFFDF8,
+            emissive: 0xFFF7ED,
+            emissiveIntensity: 0.14,
+            roughness: 0.92,
+            metalness: 0.0,
+            flatShading: true,
+            transparent: true,
+            opacity: 0,
+            depthWrite: false
+        });
+        const mesh = new T.Mesh(puffGeo, mat);
+        mesh.name = `RunningDustPuff_${i}`;
+        mesh.visible = false;
+        mesh.scale.set(0.01, 0.01, 0.01);
+        group.add(mesh);
+        mats[i] = mat;
+        meshes[i] = mesh;
+        slots[i] = {
+            active: false,
+            age: 0,
+            duration: 0.5,
+            vx: 0,
+            vy: 0,
+            vz: 0,
+            spinY: 0,
+            baseScale: 0.45
+        };
+    }
+
+    function emit(x, y, z, dirX = 0, dirZ = 0) {
+        if (disposed || ecoMode) return false;
+        const idx = cursor;
+        cursor = (cursor + 1) % poolSize;
+        totalEmitted += 1;
+
+        const slot = slots[idx];
+        const mesh = meshes[idx];
+        const mat = mats[idx];
+
+        const sideSign = (totalEmitted & 1) === 0 ? 1 : -1;
+        const perpX = -dirZ * sideSign * 0.12;
+        const perpZ = dirX * sideSign * 0.12;
+
+        mesh.position.set(
+            (Number(x) || 0) - dirX * 0.24 + perpX,
+            (Number(y) || 0) + 0.12,
+            (Number(z) || 0) - dirZ * 0.24 + perpZ
+        );
+        mesh.rotation.set(0.2 * (idx % 3), idx * 0.85, 0.15 * sideSign);
+        slot.baseScale = 0.42 + (idx % 3) * 0.08;
+        mesh.scale.set(slot.baseScale, slot.baseScale * 0.86, slot.baseScale);
+        mesh.visible = true;
+        mat.opacity = 0.84;
+
+        slot.active = true;
+        slot.age = 0;
+        slot.duration = 0.46 + (idx % 4) * 0.04;
+        slot.vx = -dirX * 0.45 + perpX * 1.4;
+        slot.vy = 0.48 + (idx % 3) * 0.09;
+        slot.vz = -dirZ * 0.45 + perpZ * 1.4;
+        slot.spinY = sideSign * (1.8 + (idx % 3) * 0.5);
+        return true;
+    }
+
+    function update(dt = 0.016) {
+        if (disposed) return 0;
+        const stepDt = Math.max(0, Math.min(0.1, Number(dt) || 0));
+        let activeCount = 0;
+        for (let i = 0; i < poolSize; i += 1) {
+            const slot = slots[i];
+            if (!slot.active) continue;
+            slot.age += stepDt;
+            const u = slot.age / slot.duration;
+            const mesh = meshes[i];
+            const mat = mats[i];
+            if (u >= 1 || ecoMode) {
+                slot.active = false;
+                mesh.visible = false;
+                mat.opacity = 0;
+                continue;
+            }
+            activeCount += 1;
+            const damp = Math.max(0.2, 1 - u * 0.65);
+            mesh.position.x += slot.vx * damp * stepDt;
+            mesh.position.y += slot.vy * damp * stepDt;
+            mesh.position.z += slot.vz * damp * stepDt;
+            mesh.rotation.y += slot.spinY * stepDt;
+
+            const grow = slot.baseScale + u * 0.96;
+            mesh.scale.set(grow, grow * (0.86 + u * 0.14), grow);
+            mat.opacity = Math.max(0, (1 - u) * (1 - u * 0.28) * 0.84);
+        }
+        return activeCount;
+    }
+
+    function setEcoMode(nextEco) {
+        ecoMode = Boolean(nextEco);
+        if (ecoMode) {
+            for (let i = 0; i < poolSize; i += 1) {
+                slots[i].active = false;
+                meshes[i].visible = false;
+                mats[i].opacity = 0;
+            }
+        }
+        return ecoMode;
+    }
+
+    function getActiveCount() {
+        let count = 0;
+        for (let i = 0; i < poolSize; i += 1) {
+            if (slots[i].active) count += 1;
+        }
+        return count;
+    }
+
+    function dispose() {
+        if (disposed) return;
+        disposed = true;
+        if (group.parent && typeof group.parent.remove === 'function') {
+            group.parent.remove(group);
+        }
+        if (puffGeo && typeof puffGeo.dispose === 'function') {
+            puffGeo.dispose();
+        }
+        for (let i = 0; i < mats.length; i += 1) {
+            if (mats[i] && typeof mats[i].dispose === 'function') {
+                mats[i].dispose();
+            }
+        }
+        if (Array.isArray(group.children)) {
+            group.children.length = 0;
+        }
+    }
+
+    return {
+        poolSize,
+        group,
+        meshes,
+        slots,
+        isEcoMode: () => ecoMode,
+        getTotalEmitted: () => totalEmitted,
+        getActiveCount,
+        setEcoMode,
+        emit,
+        update,
+        dispose
+    };
+}
+
+export function createPlayerWalkerController({ avatar, seat0, parentGroup, ecoGraphics = false }) {
     const sparkleGroup = new THREE.Group();
     if (parentGroup) {
         parentGroup.add(sparkleGroup);
     }
+    const dustPuffs = createRunningDustPuffPool(THREE, parentGroup, { ecoGraphics: Boolean(ecoGraphics) });
 
     if (avatar && seat0) {
         avatar.group.position.set(seat0.x, seat0.y, seat0.z);
@@ -4466,15 +4920,22 @@ export function createPlayerWalkerController({ avatar, seat0, parentGroup }) {
         avatar,
         seat0,
         sparkleGroup,
+        dustPuffs,
         sparkles: [],
         state: 'seated', // 'seated' | 'walking' | 'standing'
         currentSeatIndex: seat0 ? Number(seat0.index) || 0 : 0,
         currentSlug: 'home_sanctuary',
         activeWalk: null,
         footstepCooldown: 0,
+        dustPuffCooldown: 0,
         previewYawOffset: 0,
         currentPreviewYaw: 0,
         avatarPreviewActive: false,
+        setEcoMode(isEco) {
+            if (dustPuffs && typeof dustPuffs.setEcoMode === 'function') {
+                dustPuffs.setEcoMode(Boolean(isEco));
+            }
+        },
         previewLocalAvatar(config) {
             return previewLocalAvatar(this, config);
         },
@@ -4482,6 +4943,9 @@ export function createPlayerWalkerController({ avatar, seat0, parentGroup }) {
             return setAvatarPreviewYawOffset(this, rad, opts);
         },
         dispose() {
+            if (dustPuffs && typeof dustPuffs.dispose === 'function') {
+                dustPuffs.dispose();
+            }
             while (sparkleGroup.children.length > 0) {
                 const c = sparkleGroup.children[0];
                 sparkleGroup.remove(c);
@@ -4915,6 +5379,14 @@ export function stepFreeRoamWalker(walkerCtx, moveX, moveZ, dt, t, speed = 5.4) 
         walkerCtx.footstepCooldown = 0.22;
         spawnWalkerSparkle(walkerCtx, next.x, next.y, next.z, { isArrival: false });
     }
+    if (walkerCtx.dustPuffs) {
+        walkerCtx.dustPuffCooldown = (walkerCtx.dustPuffCooldown || 0) - stepDt;
+        if (walkerCtx.dustPuffCooldown <= 0) {
+            walkerCtx.dustPuffCooldown = 0.14;
+            walkerCtx.dustPuffs.emit(next.x, next.y, next.z, nx, nz);
+        }
+        walkerCtx.dustPuffs.update(stepDt);
+    }
     return true;
 }
 
@@ -5122,6 +5594,10 @@ export function updatePlayerWalk(walkerCtx, dt, t) {
     if (!walkerCtx || !walkerCtx.avatar) return;
     const stepDt = Math.max(0, Math.min(0.1, Number(dt) || 0));
 
+    if (walkerCtx.dustPuffs && typeof walkerCtx.dustPuffs.update === 'function') {
+        walkerCtx.dustPuffs.update(stepDt);
+    }
+
     // Update & dispose footstep / arrival sparkles
     for (let i = walkerCtx.sparkles.length - 1; i >= 0; i -= 1) {
         const sp = walkerCtx.sparkles[i];
@@ -5209,6 +5685,14 @@ export function updatePlayerWalk(walkerCtx, dt, t) {
         if (walkerCtx.footstepCooldown <= 0) {
             walkerCtx.footstepCooldown = 0.22;
             spawnWalkerSparkle(walkerCtx, nx, ny, nz, { isArrival: false, isFootstepRing: true });
+        }
+        if (walkerCtx.dustPuffs) {
+            walkerCtx.dustPuffCooldown = (walkerCtx.dustPuffCooldown || 0) - stepDt;
+            if (walkerCtx.dustPuffCooldown <= 0) {
+                walkerCtx.dustPuffCooldown = 0.15;
+                const dLen = Math.hypot(dirX, dirZ) || 1;
+                walkerCtx.dustPuffs.emit(nx, ny, nz, dirX / dLen, dirZ / dLen);
+            }
         }
         return;
     }

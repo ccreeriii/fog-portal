@@ -100,10 +100,10 @@ test('v218 — 2. Backend Route Gates, Always-Visible Floating Lab Button, Conte
     assert.equal(css.slice(landIdx).includes('margin-left: auto'), false, 'v189 CSS rule preserved');
 });
 
-test('v218 — 3. Service Worker fog-portal-v237, FAQ & ESM Precache Parity', () => {
+test('v218 — 3. Service Worker fog-portal-v238, FAQ & ESM Precache Parity', () => {
     const sw = fs.readFileSync('public/sw.js', 'utf8');
-    assert.match(sw, /const CACHE_NAME = 'fog-portal-v237';/);
-    assert.equal(FAQ_ASSET_VERSION, '237');
+    assert.match(sw, /const CACHE_NAME = 'fog-portal-v238';/);
+    assert.equal(FAQ_ASSET_VERSION, '238');
     assert.equal(sw.includes('?v=219'), false, 'Zero stale ?v=219 in sw.js');
     const eh3d = fs.readFileSync('public/js/ember-haven-3d.js', 'utf8');
     assert.equal(eh3d.includes('?v=219'), false, 'Zero stale ?v=219 in ember-haven-3d.js');

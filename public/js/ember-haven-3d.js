@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=237';
+} from './ember-haven-chapters.js?v=238';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -63,38 +63,38 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=237';
+} from './koinonia-world-map.js?v=238';
 import {
     loadTorchLabsLandmark
-} from './koinonia-glb-loader.js?v=237';
+} from './koinonia-glb-loader.js?v=238';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=237';
+} from './koinonia-postcard.js?v=238';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=237';
+} from './koinonia-sports.js?v=238';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=237';
+} from './koinonia-story-rescue.js?v=238';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=237';
+} from './koinonia-obby-core.js?v=238';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=237';
+} from './koinonia-alpha-session1.js?v=238';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=237';
+} from './koinonia-alpha-session2.js?v=238';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=237';
+} from './koinonia-scenic-horizon.js?v=238';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=237';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=237';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=237';
-import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=237';
+} from './koinonia-alpha-hub.js?v=238';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=238';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=238';
+import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=238';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -1847,6 +1847,9 @@ const EmberHavenEngine = {
             if (ctx.worldCtx && ctx.worldCtx.storybookTrim && typeof ctx.worldCtx.storybookTrim.setTimeOfDay === 'function') {
                 ctx.worldCtx.storybookTrim.setTimeOfDay({ isEco });
             }
+            if (ctx.playerWalker && typeof ctx.playerWalker.setEcoMode === 'function') {
+                ctx.playerWalker.setEcoMode(isEco);
+            }
             if (ctx.worldCtx && ctx.worldCtx.emberPoints && ctx.worldCtx.emberPoints.material) {
                 ctx.worldCtx.emberPoints.material.opacity = isEco ? 0.32 : 0.78;
             }
@@ -2928,9 +2931,13 @@ const EmberHavenEngine = {
             renderer.setSize(window.innerWidth, window.innerHeight);
             renderer.shadowMap.enabled = true;
             renderer.shadowMap.type = THREE.PCFShadowMap;
-            renderer.toneMapping = THREE.ACESFilmicToneMapping;
-            renderer.toneMappingExposure = 1.12;
-            renderer.outputColorSpace = THREE.SRGBColorSpace;
+            if (THREE.ACESFilmicToneMapping !== undefined) {
+                renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            }
+            renderer.toneMappingExposure = 1.08;
+            if (THREE.SRGBColorSpace !== undefined) {
+                renderer.outputColorSpace = THREE.SRGBColorSpace;
+            }
 
             this.canvasHostEl.innerHTML = '';
             this.canvasHostEl.appendChild(renderer.domElement);
@@ -3459,12 +3466,16 @@ const EmberHavenEngine = {
         sun.shadow.mapSize.width = 1024;
         sun.shadow.mapSize.height = 1024;
         sun.shadow.camera.near = 2;
-        sun.shadow.camera.far = 128;
-        sun.shadow.camera.left = -38;
-        sun.shadow.camera.right = 38;
-        sun.shadow.camera.top = 38;
-        sun.shadow.camera.bottom = -38;
+        sun.shadow.camera.far = 72;
+        sun.shadow.camera.left = -24;
+        sun.shadow.camera.right = 24;
+        sun.shadow.camera.top = 24;
+        sun.shadow.camera.bottom = -24;
         sun.shadow.bias = -0.0005;
+        sun.shadow.normalBias = 0.035;
+        if (typeof sun.shadow.camera.updateProjectionMatrix === 'function') {
+            sun.shadow.camera.updateProjectionMatrix();
+        }
         scene.add(sun);
 
         const fillLight = new THREE.DirectionalLight(
@@ -3508,6 +3519,7 @@ const EmberHavenEngine = {
                     graphicsMode: ecoGraphics ? 'eco' : 'standard',
                     isRestMode: initialRest,
                     timePhase: rtSkyPhase || (initialRest ? 'night' : 'day'),
+                    renderer: this.renderer,
                     existingLights: { hemiLight: hemi, sunLight: sun, fillLight, rimLight },
                     sunbeamParent: islandGroup,
                     includeSunbeams: !trimHasBeams
@@ -3596,7 +3608,8 @@ const EmberHavenEngine = {
         const playerWalker = createPlayerWalkerController({
             avatar: playerAvatar,
             seat0,
-            parentGroup: islandGroup
+            parentGroup: islandGroup,
+            ecoGraphics
         });
 
         // Transient VFX group (water arcs, bloom shockwave, blessing comets, tap-to-walk ripple)
@@ -3743,6 +3756,18 @@ const EmberHavenEngine = {
                 timePhase: activePhase,
                 isEco: Boolean(this.uiPrefs && this.uiPrefs.graphicsMode === 'eco')
             });
+        }
+        if (ctx.worldCtx && typeof ctx.worldCtx.setTimeOfDay === 'function') {
+            ctx.worldCtx.setTimeOfDay({
+                isRestMode: ctx.restModeActive,
+                timePhase: activePhase
+            });
+        }
+        if (this.renderer) {
+            const nextExp = (pbrApi && typeof pbrApi.getCrispRendererExposure === 'function')
+                ? pbrApi.getCrispRendererExposure(activePhase, ctx.restModeActive)
+                : (ctx.restModeActive ? 0.96 : (activePhase === 'sunset' ? 1.05 : 1.08));
+            this.renderer.toneMappingExposure = nextExp;
         }
     },
 
@@ -11761,7 +11786,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=237');
+                const mod = await import('./koinonia-sports-fest.js?v=238');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -12010,7 +12035,7 @@ const EmberHavenEngine = {
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=237');
+                const mod = await import('./koinonia-builders-bay.js?v=238');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -12596,7 +12621,7 @@ const EmberHavenEngine = {
             : null;
         if (!dbApi) {
             try {
-                const mod = await import('./koinonia-dawnbreak-3d.js?v=237');
+                const mod = await import('./koinonia-dawnbreak-3d.js?v=238');
                 dbApi = (mod && (mod.default || mod.KoinoniaDawnbreak3D))
                     || (typeof window !== 'undefined' ? window.KoinoniaDawnbreak3D : null);
             } catch (_err) {
@@ -12642,7 +12667,7 @@ const EmberHavenEngine = {
             : null;
         if (!campApi) {
             try {
-                const mod = await import('./koinonia-campaigns.js?v=237');
+                const mod = await import('./koinonia-campaigns.js?v=238');
                 campApi = (mod && (mod.default || mod.KoinoniaCampaigns))
                     || (typeof window !== 'undefined' ? window.KoinoniaCampaigns : null);
             } catch (_err) {

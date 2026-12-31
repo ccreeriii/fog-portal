@@ -406,17 +406,19 @@
             const seenMat = new Set();
             const visit = (node) => {
                 if (!node) return;
-                if (node.geometry && typeof node.geometry.dispose === 'function' && !seenGeo.has(node.geometry)) {
+                if (node.geometry && !node.geometry.__fogDisposed && typeof node.geometry.dispose === 'function' && !seenGeo.has(node.geometry)) {
                     seenGeo.add(node.geometry);
+                    node.geometry.__fogDisposed = true;
                     node.geometry.dispose();
                 }
                 if (node.material) {
                     const mats = Array.isArray(node.material) ? node.material : [node.material];
                     for (let i = 0; i < mats.length; i += 1) {
                         const m = mats[i];
-                        if (m && typeof m.dispose === 'function' && !seenMat.has(m)) {
+                        if (m && !m.__fogDisposed && typeof m.dispose === 'function' && !seenMat.has(m)) {
                             if (!sharedMaterialsSet || !sharedMaterialsSet.has(m)) {
                                 seenMat.add(m);
+                                m.__fogDisposed = true;
                                 m.dispose();
                             }
                         }
@@ -1718,7 +1720,29 @@
             });
             const eyeMat = new THREE.MeshStandardMaterial({
                 color: 0x1E1B18,
-                roughness: 0.4,
+                roughness: 0.25,
+                metalness: 0.08
+            });
+            const catchlightMat = new THREE.MeshStandardMaterial({
+                color: 0xFFFFFF,
+                emissive: 0xFFFFFF,
+                emissiveIntensity: 0.65,
+                roughness: 0.12,
+                metalness: 0.0
+            });
+            const blushMat = new THREE.MeshStandardMaterial({
+                color: 0xF48B8B,
+                roughness: 0.78,
+                metalness: 0.0
+            });
+            const smileMat = new THREE.MeshStandardMaterial({
+                color: 0x7A4234,
+                roughness: 0.65,
+                metalness: 0.02
+            });
+            const shoeMat = new THREE.MeshStandardMaterial({
+                color: 0x5C3A21,
+                roughness: 0.78,
                 metalness: 0.05
             });
 
@@ -1728,63 +1752,148 @@
                 skin: skinMat,
                 hair: hairMat,
                 sash: sashMat,
-                eye: eyeMat
+                eye: eyeMat,
+                catchlight: catchlightMat,
+                blush: blushMat,
+                smile: smileMat,
+                shoe: shoeMat
             };
-            const sharedMaterialsSet = new Set([robeMat, accentMat, skinMat, hairMat, sashMat, eyeMat]);
+            const sharedMaterialsSet = new Set([
+                robeMat, accentMat, skinMat, hairMat, sashMat,
+                eyeMat, catchlightMat, blushMat, smileMat, shoeMat
+            ]);
 
-            // Low-poly robe torso + capelet + waist sash
+            // v238 Stylized chibi-lite tapered tunic torso + collar trim + waist sash + shoes
             const bodyGroup = new THREE.Group();
             bodyGroup.name = 'avatar-body';
 
-            const robeMesh = createMesh(THREE, new THREE.CylinderGeometry(0.155, 0.265, 0.62, 8), robeMat, options);
-            robeMesh.position.set(0, 0.31, 0);
+            const robeMesh = createMesh(THREE, new THREE.CylinderGeometry(0.154, 0.256, 0.59, 10), robeMat, options);
+            robeMesh.position.set(0, 0.325, 0);
             bodyGroup.add(robeMesh);
 
-            const collarMesh = createMesh(THREE, new THREE.CylinderGeometry(0.185, 0.215, 0.11, 8), accentMat, options);
-            collarMesh.position.set(0, 0.56, 0);
+            const collarMesh = createMesh(THREE, new THREE.CylinderGeometry(0.182, 0.212, 0.105, 10), accentMat, options);
+            collarMesh.position.set(0, 0.562, 0);
             bodyGroup.add(collarMesh);
 
-            const sashMesh = createMesh(THREE, new THREE.TorusGeometry(0.188, 0.022, 6, 12), sashMat, options);
+            const collarTrim = createMesh(THREE, new THREE.TorusGeometry(0.132, 0.015, 6, 12), sashMat, options);
+            collarTrim.name = 'avatar-collar-trim';
+            collarTrim.position.set(0, 0.608, 0);
+            collarTrim.rotation.x = Math.PI * 0.5;
+            bodyGroup.add(collarTrim);
+
+            const sashMesh = createMesh(THREE, new THREE.TorusGeometry(0.188, 0.022, 6, 14), sashMat, options);
             sashMesh.position.set(0, 0.36, 0);
             sashMesh.rotation.x = Math.PI * 0.5;
             bodyGroup.add(sashMesh);
 
-            // Low-poly sleeves & hands
-            const leftArm = createMesh(THREE, new THREE.CylinderGeometry(0.052, 0.062, 0.28, 6), robeMat, options);
+            // Stylized rounded shoes peeking neatly below the tunic hem
+            const leftShoe = createMesh(THREE, new THREE.SphereGeometry(0.056, 8, 6), shoeMat, options);
+            leftShoe.name = 'avatar-shoe-left';
+            leftShoe.position.set(-0.088, 0.034, 0.034);
+            leftShoe.scale.set(0.88, 0.62, 1.32);
+            bodyGroup.add(leftShoe);
+
+            const rightShoe = createMesh(THREE, new THREE.SphereGeometry(0.056, 8, 6), shoeMat, options);
+            rightShoe.name = 'avatar-shoe-right';
+            rightShoe.position.set(0.088, 0.034, 0.034);
+            rightShoe.scale.set(0.88, 0.62, 1.32);
+            bodyGroup.add(rightShoe);
+
+            // Clean tapered sleeves & rounded hands (aligned with v237 wrist cuffs & hand-held props)
+            const leftArm = createMesh(THREE, new THREE.CylinderGeometry(0.052, 0.060, 0.27, 8), robeMat, options);
             leftArm.position.set(-0.225, 0.44, 0.02);
             leftArm.rotation.z = 0.26;
             bodyGroup.add(leftArm);
 
-            const rightArm = createMesh(THREE, new THREE.CylinderGeometry(0.052, 0.062, 0.28, 6), robeMat, options);
+            const rightArm = createMesh(THREE, new THREE.CylinderGeometry(0.052, 0.060, 0.27, 8), robeMat, options);
             rightArm.position.set(0.225, 0.44, 0.02);
             rightArm.rotation.z = -0.26;
             bodyGroup.add(rightArm);
 
-            const leftHand = createMesh(THREE, new THREE.SphereGeometry(0.044, 6, 5), skinMat, options);
+            const leftHand = createMesh(THREE, new THREE.SphereGeometry(0.046, 8, 6), skinMat, options);
             leftHand.position.set(-0.265, 0.30, 0.04);
             bodyGroup.add(leftHand);
 
-            const rightHand = createMesh(THREE, new THREE.SphereGeometry(0.044, 6, 5), skinMat, options);
+            const rightHand = createMesh(THREE, new THREE.SphereGeometry(0.046, 8, 6), skinMat, options);
             rightHand.position.set(0.265, 0.30, 0.04);
             bodyGroup.add(rightHand);
 
             rootGroup.add(bodyGroup);
 
-            // Low-poly head + eyes + swappable hair group
+            // v238 Expressive chibi-lite rounded head + catchlight eyes + blush + brows + smile + swappable hair
             const headGroup = new THREE.Group();
             headGroup.name = 'avatar-head';
-            headGroup.position.set(0, 0.78, 0);
+            headGroup.position.set(0, 0.785, 0);
 
-            const headMesh = createMesh(THREE, new THREE.SphereGeometry(0.172, 10, 8), skinMat, options);
+            const headMesh = createMesh(THREE, new THREE.SphereGeometry(0.178, 12, 10), skinMat, options);
+            headMesh.scale.set(1.01, 0.99, 1.0);
             headGroup.add(headMesh);
 
-            const leftEye = createMesh(THREE, new THREE.SphereGeometry(0.017, 6, 5), eyeMat, options);
-            leftEye.position.set(-0.055, 0.015, 0.155);
+            const leftEye = createMesh(THREE, new THREE.SphereGeometry(0.022, 8, 6), eyeMat, options);
+            leftEye.name = 'avatar-eye-left';
+            leftEye.position.set(-0.058, 0.012, 0.166);
+            leftEye.scale.set(0.95, 1.18, 0.65);
             headGroup.add(leftEye);
 
-            const rightEye = createMesh(THREE, new THREE.SphereGeometry(0.017, 6, 5), eyeMat, options);
-            rightEye.position.set(0.055, 0.015, 0.155);
+            const rightEye = createMesh(THREE, new THREE.SphereGeometry(0.022, 8, 6), eyeMat, options);
+            rightEye.name = 'avatar-eye-right';
+            rightEye.position.set(0.058, 0.012, 0.166);
+            rightEye.scale.set(0.95, 1.18, 0.65);
             headGroup.add(rightEye);
+
+            // Bright white specular eye catchlight dots (clearly visible in Spotlight & Studio!)
+            const leftCatchlight = createMesh(THREE, new THREE.SphereGeometry(0.0085, 6, 5), catchlightMat, options);
+            leftCatchlight.name = 'avatar-eye-catchlight-left';
+            leftCatchlight.position.set(-0.051, 0.022, 0.178);
+            headGroup.add(leftCatchlight);
+
+            const rightCatchlight = createMesh(THREE, new THREE.SphereGeometry(0.0085, 6, 5), catchlightMat, options);
+            rightCatchlight.name = 'avatar-eye-catchlight-right';
+            rightCatchlight.position.set(0.065, 0.022, 0.178);
+            headGroup.add(rightCatchlight);
+
+            const leftSparkle = createMesh(THREE, new THREE.SphereGeometry(0.0045, 5, 4), catchlightMat, options);
+            leftSparkle.name = 'avatar-eye-sparkle-left';
+            leftSparkle.position.set(-0.063, 0.004, 0.177);
+            headGroup.add(leftSparkle);
+
+            const rightSparkle = createMesh(THREE, new THREE.SphereGeometry(0.0045, 5, 4), catchlightMat, options);
+            rightSparkle.name = 'avatar-eye-sparkle-right';
+            rightSparkle.position.set(0.053, 0.004, 0.177);
+            headGroup.add(rightSparkle);
+
+            // Subtle friendly eyebrows matching hair color
+            const leftBrow = createMesh(THREE, new THREE.BoxGeometry(0.036, 0.009, 0.012), hairMat, options);
+            leftBrow.name = 'avatar-brow-left';
+            leftBrow.position.set(-0.058, 0.048, 0.166);
+            leftBrow.rotation.z = 0.08;
+            headGroup.add(leftBrow);
+
+            const rightBrow = createMesh(THREE, new THREE.BoxGeometry(0.036, 0.009, 0.012), hairMat, options);
+            rightBrow.name = 'avatar-brow-right';
+            rightBrow.position.set(0.058, 0.048, 0.166);
+            rightBrow.rotation.z = -0.08;
+            headGroup.add(rightBrow);
+
+            // Warm cheek blush dots
+            const leftBlush = createMesh(THREE, new THREE.SphereGeometry(0.024, 7, 5), blushMat, options);
+            leftBlush.name = 'avatar-cheek-blush-left';
+            leftBlush.position.set(-0.095, -0.018, 0.148);
+            leftBlush.scale.set(1.18, 0.68, 0.4);
+            headGroup.add(leftBlush);
+
+            const rightBlush = createMesh(THREE, new THREE.SphereGeometry(0.024, 7, 5), blushMat, options);
+            rightBlush.name = 'avatar-cheek-blush-right';
+            rightBlush.position.set(0.095, -0.018, 0.148);
+            rightBlush.scale.set(1.18, 0.68, 0.4);
+            headGroup.add(rightBlush);
+
+            // Warm friendly smile curve
+            const smileMesh = createMesh(THREE, new THREE.TorusGeometry(0.022, 0.0045, 5, 10, Math.PI), smileMat, options);
+            smileMesh.name = 'avatar-smile';
+            smileMesh.position.set(0, -0.036, 0.168);
+            smileMesh.rotation.z = Math.PI;
+            headGroup.add(smileMesh);
 
             const hairGroup = new THREE.Group();
             hairGroup.name = 'avatar-hair';
@@ -1976,6 +2085,7 @@
         }
 
         return Object.freeze({
+            STYLIZED_AVATAR_VERSION: 238,
             AVATAR_HEX_PALETTE,
             AVATAR_SPARK_SHOP_ROBE_HEX,
             AVATAR_EXTENDED_ROBE_HEX,

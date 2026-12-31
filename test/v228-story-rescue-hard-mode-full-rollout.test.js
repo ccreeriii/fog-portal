@@ -4,7 +4,7 @@
  * FOG Portal v228 — Full 7-Story / 35-Diorama Hard-Mode Story Rescue Rollout
  * (Loaves & Fishes, Road to Emmaus, Parable of the Sower, Daniel's Steady Light,
  * David & the Smooth Stones joining Good Samaritan & Lost Sheep) + Client Sync,
- * Hub Badges, Backend Scholar Bonus API, Exact 31 Tables & fog-portal-v237 Parity
+ * Hub Badges, Backend Scholar Bonus API, Exact 31 Tables & fog-portal-v238 Parity
  * test/v228-story-rescue-hard-mode-full-rollout.test.js
  */
 
@@ -738,7 +738,7 @@ test('v228 Full Hard-Mode Rollout — 2. Node VM Runtime Across All 5 Upgraded S
 // =========================================================================
 // 3. BACKEND SCHOLAR BONUS API (WAVE 1B & WAVE 2), 31 TABLES & v228 PARITY
 // =========================================================================
-test('v228 Full Hard-Mode Rollout — 3. Backend Scholar Bonus API on Loaves & David, Anti-Spoof Clamping, 403 Archived, Exact 31 Tables, CSS Guardrail & fog-portal-v237 Parity', async () => {
+test('v228 Full Hard-Mode Rollout — 3. Backend Scholar Bonus API on Loaves & David, Anti-Spoof Clamping, 403 Archived, Exact 31 Tables, CSS Guardrail & fog-portal-v238 Parity', async () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fog-v228-api-'));
     const db = new sqlite3.Database(path.join(tmpDir, 'v228.sqlite'));
 
@@ -869,7 +869,7 @@ test('v228 Full Hard-Mode Rollout — 3. Backend Scholar Bonus API on Loaves & D
         fs.rmSync(tmpDir, { recursive: true, force: true });
     }
 
-    // 3d. fog-portal-v237 SW parity, FAQ sync, zero stale ?v=227 & v189 CSS guardrail
+    // 3d. fog-portal-v238 SW parity, FAQ sync, zero stale ?v=227 & v189 CSS guardrail
     const sw = fs.readFileSync(path.join(ROOT, 'public', 'sw.js'), 'utf8');
     const indexHtml = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
     const playHtml = fs.readFileSync(path.join(ROOT, 'public', 'play.html'), 'utf8');
@@ -878,8 +878,8 @@ test('v228 Full Hard-Mode Rollout — 3. Backend Scholar Bonus API on Loaves & D
     const faqJs = fs.readFileSync(path.join(ROOT, 'public', 'faq', 'faq.js'), 'utf8');
     const ehCss = fs.readFileSync(path.join(ROOT, 'public', 'css', 'ember-haven-3d.css'), 'utf8');
 
-    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v237';"), 'SW must use fog-portal-v237');
-    assert.ok(sw.includes("'/js/koinonia-story-rescue.js?v=237'"));
+    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v238';"), 'SW must use fog-portal-v238');
+    assert.ok(sw.includes("'/js/koinonia-story-rescue.js?v=238'"));
     assert.equal(sw.includes('?v=227'), false, 'SW must have zero stale ?v=227 refs');
     assert.equal(indexHtml.includes('?v=227'), false, 'index.html must have zero stale ?v=227 refs');
     assert.equal(playHtml.includes('?v=227'), false, 'play.html must have zero stale ?v=227 refs');
@@ -891,9 +891,9 @@ test('v228 Full Hard-Mode Rollout — 3. Backend Scholar Bonus API on Loaves & D
         assert.equal(src.includes('?v=227'), false, `public/js/${f} must not contain stale ?v=227`);
     }
 
-    assert.equal(FAQ_ASSET_VERSION, '237');
-    assert.ok(faqJs.includes('?v=237'));
-    assert.ok(faqHtml.includes('Synced · v237'));
+    assert.equal(FAQ_ASSET_VERSION, '238');
+    assert.ok(faqJs.includes('?v=238'));
+    assert.ok(faqHtml.includes('Synced · v238'));
     assert.ok(faqHtml.includes('All 7 Playable Stories · 35 Dioramas'));
     assert.equal(faqHtml, renderFaqPageHtml({ authenticated: false }), 'public/faq/index.html must stay byte-synced with renderFaqPageHtml()');
 

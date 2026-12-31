@@ -39,6 +39,97 @@ export const BUILD_SHOWCASE_PBR_VERSION = 217;
 export const STORYBOOK_PROTOTYPE_VERSION = 219;
 export const STORYBOOK_ROLLOUT_VERSION = 225;
 export const SUNLIT_ATMOSPHERE_VERSION = 236;
+export const CRISP_WORLD_VERSION = 238;
+
+export const CRISP_RENDERER_EXPOSURE = Object.freeze({
+    day: 1.08,
+    morning: 1.07,
+    sunset: 1.05,
+    night: 0.96
+});
+
+export const CRISP_SHADOW_CONFIG = Object.freeze({
+    frustumBound: 24,
+    near: 2,
+    far: 72,
+    bias: -0.0005,
+    normalBias: 0.035,
+    mapSize: 1024
+});
+
+export function getCrispRendererExposure(timePhase = 'day', isRestMode = false) {
+    if (isRestMode) return CRISP_RENDERER_EXPOSURE.night;
+    const key = String(timePhase || 'day').toLowerCase();
+    return CRISP_RENDERER_EXPOSURE[key] !== undefined ? CRISP_RENDERER_EXPOSURE[key] : CRISP_RENDERER_EXPOSURE.day;
+}
+
+/**
+ * v238 — Studio-Crisp Renderer & Tight-Frustum Directional Shadow Configurator.
+ * Calibrates ACESFilmicToneMapping + SRGBColorSpace + time-of-day exposure
+ * (daylight ~1.08, sunset ~1.05, Starry Rest Mode ~0.96) and tightens the sun
+ * shadow frustum around the active Main Island (±24 bounds, near 2, far 72,
+ * bias -0.0005, normalBias 0.035, 1024x1024 PCFSoftShadowMap in Standard Mode;
+ * shadows disabled cleanly in Eco Mode). Guarded cleanly for Node VM mocks.
+ */
+export function configureCrispRendererAndShadows(THREE, renderer, sunLight, opts = {}) {
+    const T = THREE || {};
+    const cfg = opts && typeof opts === 'object' ? opts : {};
+    const isEco = String(cfg.graphicsMode || (cfg.ecoGraphics ? 'eco' : 'standard')) === 'eco';
+    const isRestMode = Boolean(cfg.isRestMode);
+    const timePhase = String(cfg.timePhase || (isRestMode ? 'night' : 'day')).toLowerCase();
+    const exposure = getCrispRendererExposure(timePhase, isRestMode);
+
+    if (renderer && typeof renderer === 'object') {
+        if (T.ACESFilmicToneMapping !== undefined) {
+            renderer.toneMapping = T.ACESFilmicToneMapping;
+        }
+        renderer.toneMappingExposure = exposure;
+        if (T.SRGBColorSpace !== undefined) {
+            renderer.outputColorSpace = T.SRGBColorSpace;
+        }
+        if (renderer.shadowMap && typeof renderer.shadowMap === 'object') {
+            renderer.shadowMap.enabled = !isEco;
+            if (T.PCFSoftShadowMap !== undefined) {
+                renderer.shadowMap.type = T.PCFSoftShadowMap;
+            } else if (T.PCFShadowMap !== undefined) {
+                renderer.shadowMap.type = T.PCFShadowMap;
+            }
+        }
+    }
+
+    if (sunLight && typeof sunLight === 'object') {
+        sunLight.castShadow = !isEco;
+        if (sunLight.shadow && typeof sunLight.shadow === 'object') {
+            if (sunLight.shadow.mapSize && typeof sunLight.shadow.mapSize === 'object') {
+                sunLight.shadow.mapSize.width = CRISP_SHADOW_CONFIG.mapSize;
+                sunLight.shadow.mapSize.height = CRISP_SHADOW_CONFIG.mapSize;
+            }
+            if (sunLight.shadow.camera && typeof sunLight.shadow.camera === 'object') {
+                const b = CRISP_SHADOW_CONFIG.frustumBound;
+                sunLight.shadow.camera.left = -b;
+                sunLight.shadow.camera.right = b;
+                sunLight.shadow.camera.top = b;
+                sunLight.shadow.camera.bottom = -b;
+                sunLight.shadow.camera.near = CRISP_SHADOW_CONFIG.near;
+                sunLight.shadow.camera.far = CRISP_SHADOW_CONFIG.far;
+                if (typeof sunLight.shadow.camera.updateProjectionMatrix === 'function') {
+                    sunLight.shadow.camera.updateProjectionMatrix();
+                }
+            }
+            sunLight.shadow.bias = CRISP_SHADOW_CONFIG.bias;
+            sunLight.shadow.normalBias = CRISP_SHADOW_CONFIG.normalBias;
+        }
+    }
+
+    return {
+        version: CRISP_WORLD_VERSION,
+        exposure,
+        isEco,
+        isRestMode,
+        timePhase,
+        shadowConfig: CRISP_SHADOW_CONFIG
+    };
+}
 
 export const SUNLIT_ATMOSPHERE_PALETTES = Object.freeze({
     day: Object.freeze({
@@ -2107,7 +2198,8 @@ export function createWorldSurfacePBRMaps(THREE, opts = {}) {
             if (disposed) return;
             disposed = true;
             for (const tex of [cobblestoneMap, terrainMap, timberMap]) {
-                if (tex && typeof tex.dispose === 'function') {
+                if (tex && !tex.__fogDisposed && typeof tex.dispose === 'function') {
+                    tex.__fogDisposed = true;
                     try { tex.dispose(); } catch (_e) {}
                 }
             }
@@ -2661,12 +2753,14 @@ export function buildCapizStarLantern(THREE, pbrSet, opts = {}) {
             if (disposed) return;
             disposed = true;
             for (const mat of [goldFrameMat, starMat, accentMat]) {
-                if (mat && typeof mat.dispose === 'function') {
+                if (mat && !mat.__fogDisposed && typeof mat.dispose === 'function') {
+                    mat.__fogDisposed = true;
                     try { mat.dispose(); } catch (_e) {}
                 }
             }
             for (const geo of [haloGeo, coreGeo, rayGeo, tailGeo]) {
-                if (geo && typeof geo.dispose === 'function') {
+                if (geo && !geo.__fogDisposed && typeof geo.dispose === 'function') {
+                    geo.__fogDisposed = true;
                     try { geo.dispose(); } catch (_e) {}
                 }
             }
@@ -3475,7 +3569,7 @@ export function buildInteractiveCommunityProject(THREE, pbrSet, projectDef, opts
 export function createStorybookSurfaceMaps(THREE, opts = {}) {
     const isEco = String(opts.graphicsMode || (opts.ecoGraphics ? 'eco' : 'standard')) === 'eco';
     const texSize = isEco ? 128 : 256;
-    const aniso = isEco ? 4 : 8;
+    const aniso = isEco ? 2 : 4;
     const rand = createSeededPrng(opts.seed || 219001);
     const textures = [];
     let proceduralCanvasActive = false;
@@ -3486,7 +3580,7 @@ export function createStorybookSurfaceMaps(THREE, opts = {}) {
         return tex;
     };
 
-    // 1. Sunlit Emerald-to-Meadow-Lime Painterly Grass
+    // 1. Sunlit Emerald-to-Meadow-Lime Painterly Grass (v238 sharpened with dappled wildflowers)
     let sunlitGrassMap = null;
     const grassPair = createSafeCanvas2D(texSize);
     if (grassPair) {
@@ -3494,33 +3588,38 @@ export function createStorybookSurfaceMaps(THREE, opts = {}) {
         const c = grassPair.ctx;
         if (typeof c.createLinearGradient === 'function') {
             const g = c.createLinearGradient(0, 0, texSize, texSize);
-            g.addColorStop(0, '#3FA85B');
-            g.addColorStop(0.5, '#58C168');
-            g.addColorStop(1, '#7CD65D');
+            g.addColorStop(0, '#3AA858');
+            g.addColorStop(0.5, '#55C467');
+            g.addColorStop(1, '#7FDA5C');
             c.fillStyle = g;
         } else {
             c.fillStyle = '#52B963';
         }
         c.fillRect(0, 0, texSize, texSize);
         const brushPalette = [
-            'rgba(148, 224, 96, 0.36)',
-            'rgba(62, 168, 84, 0.32)',
-            'rgba(34, 134, 68, 0.24)',
-            'rgba(220, 245, 138, 0.22)'
+            'rgba(154, 232, 102, 0.42)',
+            'rgba(58, 168, 84, 0.36)',
+            'rgba(28, 128, 64, 0.26)',
+            'rgba(226, 248, 146, 0.28)'
         ];
-        const strokes = isEco ? 120 : 240;
+        const strokes = isEco ? 130 : 280;
         for (let i = 0; i < strokes; i += 1) {
             c.fillStyle = brushPalette[i % brushPalette.length];
             const bx = rand() * texSize;
             const by = rand() * texSize;
-            const bw = 3 + rand() * (texSize * 0.055);
-            const bh = 2 + rand() * (texSize * 0.032);
+            const bw = 2.5 + rand() * (texSize * 0.05);
+            const bh = 1.8 + rand() * (texSize * 0.028);
             c.fillRect(bx, by, bw, bh);
         }
-        // Subtle sunlit wildflower flecks
-        const flowers = isEco ? 10 : 22;
+        // Crisp sunlit wildflower specks (cream, buttercup yellow & soft coral)
+        const flowers = isEco ? 14 : 32;
+        const flowerColors = [
+            'rgba(255, 251, 235, 0.88)',
+            'rgba(253, 224, 71, 0.82)',
+            'rgba(251, 146, 162, 0.72)'
+        ];
         for (let i = 0; i < flowers; i += 1) {
-            c.fillStyle = i % 2 === 0 ? 'rgba(254, 243, 199, 0.72)' : 'rgba(253, 224, 71, 0.65)';
+            c.fillStyle = flowerColors[i % flowerColors.length];
             c.fillRect(rand() * texSize, rand() * texSize, 2.5, 2.5);
         }
         sunlitGrassMap = registerTex(grassPair.canvas, {
@@ -3530,7 +3629,7 @@ export function createStorybookSurfaceMaps(THREE, opts = {}) {
         });
     }
 
-    // 2. Warm Golden-Cream Beach Sand
+    // 2. Warm Golden-Cream Beach Sand (v238 sharpened with coastal grain & wind ripples)
     let warmSandMap = null;
     const sandPair = createSafeCanvas2D(texSize);
     if (sandPair) {
@@ -3538,26 +3637,26 @@ export function createStorybookSurfaceMaps(THREE, opts = {}) {
         const c = sandPair.ctx;
         if (typeof c.createLinearGradient === 'function') {
             const g = c.createLinearGradient(0, 0, 0, texSize);
-            g.addColorStop(0, '#F7E6C4');
-            g.addColorStop(0.55, '#EED6A5');
-            g.addColorStop(1, '#F3DFB8');
+            g.addColorStop(0, '#FAEBCA');
+            g.addColorStop(0.55, '#F0D7A2');
+            g.addColorStop(1, '#F6E2B7');
             c.fillStyle = g;
         } else {
             c.fillStyle = '#EED6A5';
         }
         c.fillRect(0, 0, texSize, texSize);
-        // Soft sunlit wind ripples
-        const bands = isEco ? 8 : 14;
+        // Soft sunlit coastal wind ripples
+        const bands = isEco ? 10 : 16;
         for (let b = 0; b < bands; b += 1) {
             const by = (b / bands) * texSize;
-            c.fillStyle = b % 2 === 0 ? 'rgba(255, 250, 235, 0.28)' : 'rgba(202, 165, 108, 0.18)';
+            c.fillStyle = b % 2 === 0 ? 'rgba(255, 252, 240, 0.36)' : 'rgba(196, 152, 92, 0.22)';
             for (let x = 0; x < texSize; x += 8) {
-                c.fillRect(x, by + Math.sin(x * 0.06 + b) * 2.4, 8, 2.2);
+                c.fillRect(x, by + Math.sin(x * 0.065 + b) * 2.2, 8, 2.0);
             }
         }
-        const specks = isEco ? 90 : 180;
+        const specks = isEco ? 110 : 220;
         for (let i = 0; i < specks; i += 1) {
-            c.fillStyle = i % 3 === 0 ? 'rgba(255, 255, 255, 0.35)' : 'rgba(180, 138, 84, 0.22)';
+            c.fillStyle = i % 3 === 0 ? 'rgba(255, 255, 255, 0.45)' : 'rgba(176, 130, 74, 0.26)';
             c.fillRect(rand() * texSize, rand() * texSize, 2, 2);
         }
         warmSandMap = registerTex(sandPair.canvas, {
@@ -3703,9 +3802,141 @@ export function createStorybookSurfaceMaps(THREE, opts = {}) {
         });
     }
 
+    // 7. v238 Painterly Layered Ochre-Terracotta Cliff Strata with Chisel Facets & Mossy Rim Highlights
+    let painterlyCliffMap = null;
+    const cliffPair = createSafeCanvas2D(texSize);
+    if (cliffPair) {
+        proceduralCanvasActive = true;
+        const c = cliffPair.ctx;
+        if (typeof c.createLinearGradient === 'function') {
+            const g = c.createLinearGradient(0, 0, 0, texSize);
+            g.addColorStop(0, '#D49E62');
+            g.addColorStop(0.45, '#BA7A45');
+            g.addColorStop(0.85, '#965A31');
+            g.addColorStop(1, '#7D4726');
+            c.fillStyle = g;
+        } else {
+            c.fillStyle = '#BA7A45';
+        }
+        c.fillRect(0, 0, texSize, texSize);
+        const strataBands = isEco ? 7 : 11;
+        const bandH = texSize / strataBands;
+        const strataColors = ['#D9A468', '#C6854B', '#B06C3A', '#DFB47A', '#9E5D33'];
+        for (let b = 0; b < strataBands; b += 1) {
+            const by = b * bandH;
+            c.fillStyle = strataColors[b % strataColors.length];
+            c.fillRect(0, by, texSize, bandH + 1);
+            // Hand-painted chisel facets & sunlit top ledge highlight + umber shadow crease
+            const facets = isEco ? 5 : 8;
+            const fw = texSize / facets;
+            for (let f = 0; f < facets; f += 1) {
+                const fx = f * fw + (b % 2) * (fw * 0.35) - fw * 0.2;
+                const jag = Math.sin(f * 1.9 + b * 2.3) * 3.2;
+                c.fillStyle = 'rgba(255, 236, 198, 0.26)';
+                c.fillRect(fx, by + jag, fw * 0.88, Math.max(2, bandH * 0.22));
+                c.fillStyle = 'rgba(72, 34, 14, 0.32)';
+                c.fillRect(fx, by + bandH - Math.max(2.5, bandH * 0.18) + jag * 0.6, fw * 0.92, Math.max(2.5, bandH * 0.18));
+            }
+        }
+        // Sunlit emerald moss-capped rim highlights near top of cliff ledges
+        const mossPads = isEco ? 10 : 20;
+        for (let m = 0; m < mossPads; m += 1) {
+            const mx = rand() * texSize;
+            const my = (m < mossPads * 0.65 ? rand() * (texSize * 0.24) : rand() * (texSize * 0.65));
+            const mw = 8 + rand() * (texSize * 0.14);
+            const mh = 3 + rand() * 5;
+            c.fillStyle = m % 2 === 0 ? 'rgba(74, 178, 92, 0.54)' : 'rgba(134, 212, 104, 0.42)';
+            c.fillRect(mx, my, mw, mh);
+        }
+        painterlyCliffMap = registerTex(cliffPair.canvas, {
+            repeatX: Number(opts.cliffRepeatX) || 3,
+            repeatY: Number(opts.cliffRepeatY) || 2,
+            srgb: true
+        });
+    }
+
+    // 8. v238 Crisp Sunlit Sandstone Cobblestone Plaza Paver Texture
+    let cobblestonePlazaMap = null;
+    const plazaPair = createSafeCanvas2D(texSize);
+    if (plazaPair) {
+        proceduralCanvasActive = true;
+        const c = plazaPair.ctx;
+        c.fillStyle = '#8F7F6D';
+        c.fillRect(0, 0, texSize, texSize);
+        const rows = isEco ? 7 : 10;
+        const cols = isEco ? 6 : 8;
+        const rh = texSize / rows;
+        const cw = texSize / cols;
+        const paverTones = ['#F4ECDD', '#E8DBC6', '#DFCFAF', '#F8F2E6', '#D7C5A8', '#EDE2CF'];
+        for (let r = 0; r < rows; r += 1) {
+            const shift = (r % 2) * (cw * 0.5);
+            for (let col = -1; col <= cols; col += 1) {
+                const pad = Math.max(1.5, texSize * 0.01);
+                const px = col * cw + shift + pad;
+                const py = r * rh + pad;
+                const pw = cw - pad * 2;
+                const ph = rh - pad * 2;
+                c.fillStyle = paverTones[Math.floor(rand() * paverTones.length)];
+                c.fillRect(px, py, pw, ph);
+                // Crisp beveled sunlit top edge & soft mortar bottom shadow
+                c.fillStyle = 'rgba(255, 255, 255, 0.34)';
+                c.fillRect(px, py, pw, Math.max(1.5, ph * 0.16));
+                c.fillStyle = 'rgba(92, 72, 50, 0.24)';
+                c.fillRect(px, py + ph - Math.max(1.5, ph * 0.16), pw, Math.max(1.5, ph * 0.16));
+            }
+        }
+        // Subtle warm stone grain
+        const grains = isEco ? 60 : 120;
+        for (let i = 0; i < grains; i += 1) {
+            c.fillStyle = i % 2 === 0 ? 'rgba(255, 252, 244, 0.22)' : 'rgba(110, 92, 70, 0.16)';
+            c.fillRect(rand() * texSize, rand() * texSize, 2, 2);
+        }
+        cobblestonePlazaMap = registerTex(plazaPair.canvas, {
+            repeatX: Number(opts.plazaRepeat) || 4,
+            repeatY: Number(opts.plazaRepeat) || 4,
+            srgb: true
+        });
+    }
+
+    // 9. v238 Shallow-to-Deep Turquoise Coastal Bay Water Radial Depth-Gradient Texture
+    let turquoiseBayWaterMap = null;
+    const bayPair = createSafeCanvas2D(texSize);
+    if (bayPair) {
+        proceduralCanvasActive = true;
+        const c = bayPair.ctx;
+        const half = texSize * 0.5;
+        if (typeof c.createRadialGradient === 'function') {
+            const rg = c.createRadialGradient(half, half, texSize * 0.06, half, half, half);
+            rg.addColorStop(0.0, '#6CE5DC');
+            rg.addColorStop(0.24, '#48D6D2');
+            rg.addColorStop(0.56, '#169AB8');
+            rg.addColorStop(1.0, '#0C5F87');
+            c.fillStyle = rg;
+        } else {
+            c.fillStyle = '#48D6D2';
+        }
+        c.fillRect(0, 0, texSize, texSize);
+        // Subtle painterly sunlit water caustic shimmer strokes
+        const ripples = isEco ? 26 : 54;
+        for (let i = 0; i < ripples; i += 1) {
+            const rx = rand() * texSize;
+            const ry = rand() * texSize;
+            const rw = 4 + rand() * (texSize * 0.08);
+            const rh = 1.5 + rand() * 2.2;
+            c.fillStyle = i % 3 === 0 ? 'rgba(224, 255, 252, 0.24)' : 'rgba(125, 240, 236, 0.16)';
+            c.fillRect(rx, ry, rw, rh);
+        }
+        turquoiseBayWaterMap = registerTex(bayPair.canvas, {
+            repeatX: 1,
+            repeatY: 1,
+            srgb: true
+        });
+    }
+
     let disposed = false;
     return {
         version: STORYBOOK_PROTOTYPE_VERSION,
+        crispWorldVersion: CRISP_WORLD_VERSION,
         graphicsMode: isEco ? 'eco' : 'standard',
         texSize,
         proceduralCanvasActive,
@@ -3715,13 +3946,17 @@ export function createStorybookSurfaceMaps(THREE, opts = {}) {
         terracottaRoofMap,
         streamWaterMap,
         contactShadowMap,
+        painterlyCliffMap,
+        cobblestonePlazaMap,
+        turquoiseBayWaterMap,
         textures,
         dispose() {
             if (disposed) return;
             disposed = true;
             for (let i = 0; i < textures.length; i += 1) {
                 const t = textures[i];
-                if (t && typeof t.dispose === 'function') {
+                if (t && !t.__fogDisposed && typeof t.dispose === 'function') {
+                    t.__fogDisposed = true;
                     try { t.dispose(); } catch (_e) {}
                 }
             }
@@ -4619,20 +4854,23 @@ export function buildStorybookIslandPrototype(THREE, opts = {}) {
         const seenMat = new Set();
         const seenTex = new Set();
         const disposeTex = (tx) => {
-            if (tx && typeof tx.dispose === 'function' && !seenTex.has(tx)) {
+            if (tx && !tx.__fogDisposed && typeof tx.dispose === 'function' && !seenTex.has(tx)) {
                 seenTex.add(tx);
+                tx.__fogDisposed = true;
                 try { tx.dispose(); } catch (_e) {}
             }
         };
         const disposeGeo = (g) => {
-            if (g && typeof g.dispose === 'function' && !seenGeo.has(g)) {
+            if (g && !g.__fogDisposed && typeof g.dispose === 'function' && !seenGeo.has(g)) {
                 seenGeo.add(g);
+                g.__fogDisposed = true;
                 try { g.dispose(); } catch (_e) {}
             }
         };
         const disposeMat = (m) => {
-            if (m && typeof m.dispose === 'function' && !seenMat.has(m)) {
+            if (m && !m.__fogDisposed && typeof m.dispose === 'function' && !seenMat.has(m)) {
                 seenMat.add(m);
+                m.__fogDisposed = true;
                 if (m.map) disposeTex(m.map);
                 if (m.bumpMap) disposeTex(m.bumpMap);
                 try { m.dispose(); } catch (_e) {}
@@ -4789,7 +5027,13 @@ export function applyStorybookIslandAtmosphereAndTrim(THREE, scene, opts = {}) {
         roughness: 0.74,
         metalness: 0.05
     });
-    const cliffWarmMat = makeStdMat({ color: 0x9C7E62, roughness: 0.9, metalness: 0.03, flatShading: true });
+    const cliffWarmMat = makeStdMat({
+        color: surfaceMaps.painterlyCliffMap ? 0xFFFFFF : 0xBA804B,
+        map: surfaceMaps.painterlyCliffMap,
+        roughness: 0.88,
+        metalness: 0.03,
+        flatShading: !surfaceMaps.painterlyCliffMap
+    });
     const mossyBoulderMat = makeStdMat({ color: 0x6B8E6E, roughness: 0.88, metalness: 0.03, flatShading: true });
     const timberMat = makeStdMat({ color: 0x9C6235, roughness: 0.82, metalness: 0.04 });
     const darkTimberMat = makeStdMat({ color: 0x5B361A, roughness: 0.86, metalness: 0.04 });
@@ -5523,20 +5767,23 @@ export function applyStorybookIslandAtmosphereAndTrim(THREE, scene, opts = {}) {
         const seenMat = new Set();
         const seenTex = new Set();
         const disposeTex = (tx) => {
-            if (tx && typeof tx.dispose === 'function' && !seenTex.has(tx)) {
+            if (tx && !tx.__fogDisposed && typeof tx.dispose === 'function' && !seenTex.has(tx)) {
                 seenTex.add(tx);
+                tx.__fogDisposed = true;
                 try { tx.dispose(); } catch (_e) {}
             }
         };
         const disposeGeo = (g) => {
-            if (g && typeof g.dispose === 'function' && !seenGeo.has(g)) {
+            if (g && !g.__fogDisposed && typeof g.dispose === 'function' && !seenGeo.has(g)) {
                 seenGeo.add(g);
+                g.__fogDisposed = true;
                 try { g.dispose(); } catch (_e) {}
             }
         };
         const disposeMat = (m) => {
-            if (m && typeof m.dispose === 'function' && !seenMat.has(m)) {
+            if (m && !m.__fogDisposed && typeof m.dispose === 'function' && !seenMat.has(m)) {
                 seenMat.add(m);
+                m.__fogDisposed = true;
                 if (m.map) disposeTex(m.map);
                 if (m.bumpMap) disposeTex(m.bumpMap);
                 try { m.dispose(); } catch (_e) {}
@@ -5628,6 +5875,7 @@ export function applyMainIslandSunlitAtmosphere(THREE, scene, opts = {}) {
     const ownedMats = [];
 
     const existing = cfg.existingLights && typeof cfg.existingLights === 'object' ? cfg.existingLights : {};
+    const targetRenderer = cfg.renderer && typeof cfg.renderer === 'object' ? cfg.renderer : null;
 
     // 1. Sky-to-Lagoon HemisphereLight
     let hemiLight = existing.hemiLight || null;
@@ -5769,6 +6017,11 @@ export function applyMainIslandSunlitAtmosphere(THREE, scene, opts = {}) {
             applyColorHex(scene.fog, 'color', activePalette.fogHex);
             if ('density' in scene.fog) scene.fog.density = activePalette.fogDensity;
         }
+        configureCrispRendererAndShadows(T, targetRenderer, sunLight, {
+            graphicsMode: isEco ? 'eco' : 'standard',
+            isRestMode,
+            timePhase
+        });
         const beamsOn = Boolean(!isEco && activePalette.sunbeamsEnabled && beamEntries.length > 0);
         sunbeamsGroup.visible = beamsOn;
         for (let i = 0; i < beamEntries.length; i += 1) {
@@ -5863,6 +6116,7 @@ export function applyMainIslandSunlitAtmosphere(THREE, scene, opts = {}) {
 
     return {
         version: SUNLIT_ATMOSPHERE_VERSION,
+        crispWorldVersion: CRISP_WORLD_VERSION,
         graphicsMode: isEco ? 'eco' : 'standard',
         group: rootGroup,
         sunbeamsGroup,
@@ -5895,6 +6149,11 @@ export const KoinoniaVisualPBR = {
     STORYBOOK_PROTOTYPE_VERSION,
     STORYBOOK_ROLLOUT_VERSION,
     SUNLIT_ATMOSPHERE_VERSION,
+    CRISP_WORLD_VERSION,
+    CRISP_RENDERER_EXPOSURE,
+    CRISP_SHADOW_CONFIG,
+    getCrispRendererExposure,
+    configureCrispRendererAndShadows,
     SUNLIT_ATMOSPHERE_PALETTES,
     getSunlitAtmospherePalette,
     applyMainIslandSunlitAtmosphere,

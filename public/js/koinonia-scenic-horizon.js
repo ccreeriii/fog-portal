@@ -180,17 +180,21 @@ function buildSubdividedOceanGeometry(T, oceanRadius, segs, islandRadius, initia
     const restColors = new Float32Array(vCount * 3);
     const activeColors = new Float32Array(vCount * 3);
 
-    // Day gradient: sunlit coastal turquoise -> vibrant cerulean -> deep ocean blue
-    const dayShallow = [0.22, 0.78, 0.84];
-    const dayMid = [0.11, 0.44, 0.68];
-    const dayDeep = [0.06, 0.19, 0.36];
+    // v238 Crisp Shallow-to-Deep Coastal Bay Gradient:
+    // luminous shallow turquoise (#6CE5DC -> #48D6D2) hugging beach ->
+    // rich mid-lagoon teal (#169AB8) -> deep coastal azure (#0C5F87) farther out
+    const dayShore = [0.424, 0.898, 0.863];
+    const dayShallow = [0.282, 0.839, 0.824];
+    const dayMid = [0.086, 0.604, 0.722];
+    const dayDeep = [0.047, 0.373, 0.529];
 
     // Starry Rest Mode gradient: moonlit silver-teal -> indigo -> midnight ocean
     const restShallow = [0.16, 0.33, 0.52];
     const restMid = [0.08, 0.16, 0.32];
     const restDeep = [0.04, 0.07, 0.16];
 
-    const shallowBand = islandRadius + 24;
+    const shoreBand = islandRadius + 10;
+    const shallowBand = islandRadius + 30;
     const deepBand = islandRadius + 115;
 
     for (let i = 0; i < vCount; i += 1) {
@@ -201,15 +205,24 @@ function buildSubdividedOceanGeometry(T, oceanRadius, segs, islandRadius, initia
 
         const dist = Math.hypot(vx, vz);
         let rD, gD, bD, rR, gR, bR;
-        if (dist <= shallowBand) {
-            const u = Math.max(0, Math.min(1, (dist - islandRadius * 0.65) / Math.max(8, shallowBand - islandRadius * 0.65)));
-            rD = dayShallow[0] + (dayMid[0] - dayShallow[0]) * u * 0.55;
-            gD = dayShallow[1] + (dayMid[1] - dayShallow[1]) * u * 0.55;
-            bD = dayShallow[2] + (dayMid[2] - dayShallow[2]) * u * 0.55;
+        if (dist <= shoreBand) {
+            const u = Math.max(0, Math.min(1, (dist - islandRadius * 0.75) / Math.max(6, shoreBand - islandRadius * 0.75)));
+            rD = dayShore[0] + (dayShallow[0] - dayShore[0]) * u;
+            gD = dayShore[1] + (dayShallow[1] - dayShore[1]) * u;
+            bD = dayShore[2] + (dayShallow[2] - dayShore[2]) * u;
 
-            rR = restShallow[0] + (restMid[0] - restShallow[0]) * u * 0.55;
-            gR = restShallow[1] + (restMid[1] - restShallow[1]) * u * 0.55;
-            bR = restShallow[2] + (restMid[2] - restShallow[2]) * u * 0.55;
+            rR = restShallow[0];
+            gR = restShallow[1];
+            bR = restShallow[2];
+        } else if (dist <= shallowBand) {
+            const u = Math.max(0, Math.min(1, (dist - shoreBand) / Math.max(8, shallowBand - shoreBand)));
+            rD = dayShallow[0] + (dayMid[0] - dayShallow[0]) * u;
+            gD = dayShallow[1] + (dayMid[1] - dayShallow[1]) * u;
+            bD = dayShallow[2] + (dayMid[2] - dayShallow[2]) * u;
+
+            rR = restShallow[0] + (restMid[0] - restShallow[0]) * u * 0.7;
+            gR = restShallow[1] + (restMid[1] - restShallow[1]) * u * 0.7;
+            bR = restShallow[2] + (restMid[2] - restShallow[2]) * u * 0.7;
         } else {
             const u = Math.max(0, Math.min(1, (dist - shallowBand) / Math.max(20, deepBand - shallowBand)));
             rD = dayMid[0] + (dayDeep[0] - dayMid[0]) * u;
@@ -562,38 +575,80 @@ export function buildScenicHorizonBackdrop(threeRef, scene, opts = {}) {
         waveScale: currentWaveScale
     };
     const oceanData = buildSubdividedOceanGeometry(T, oceanRadius, oceanSegments, islandRadius, initialRestMode);
-    const oceanMat = new T.MeshStandardMaterial({
+    let bayWaterTex = null;
+    if (typeof document !== 'undefined' && typeof document.createElement === 'function' && typeof T.CanvasTexture === 'function') {
+        try {
+            const sz = ecoGraphics ? 128 : 256;
+            const c = document.createElement('canvas');
+            if (c && typeof c.getContext === 'function') {
+                c.width = sz;
+                c.height = sz;
+                const ctx2d = c.getContext('2d');
+                if (ctx2d && typeof ctx2d.fillRect === 'function') {
+                    const half = sz * 0.5;
+                    if (typeof ctx2d.createRadialGradient === 'function') {
+                        const rg = ctx2d.createRadialGradient(half, half, sz * 0.04, half, half, half);
+                        rg.addColorStop(0.0, '#FFFFFF');
+                        rg.addColorStop(0.18, '#F2FFFE');
+                        rg.addColorStop(0.55, '#E4F8FC');
+                        rg.addColorStop(1.0, '#D4EEF7');
+                        ctx2d.fillStyle = rg;
+                    } else {
+                        ctx2d.fillStyle = '#F2FFFE';
+                    }
+                    ctx2d.fillRect(0, 0, sz, sz);
+                    const strokeCount = ecoGraphics ? 24 : 52;
+                    for (let si = 0; si < strokeCount; si += 1) {
+                        const sx = rand() * sz;
+                        const sy = rand() * sz;
+                        const sw = 4 + rand() * (sz * 0.06);
+                        ctx2d.fillStyle = si % 2 === 0 ? 'rgba(255, 255, 255, 0.22)' : 'rgba(180, 248, 244, 0.16)';
+                        ctx2d.fillRect(sx, sy, sw, 2);
+                    }
+                    bayWaterTex = new T.CanvasTexture(c);
+                    if (T.SRGBColorSpace !== undefined) bayWaterTex.colorSpace = T.SRGBColorSpace;
+                    bayWaterTex.needsUpdate = true;
+                }
+            }
+        } catch (_texErr) {
+            bayWaterTex = null;
+        }
+    }
+    const oceanMatOpts = {
         vertexColors: true,
         color: initialRestMode ? 0x93b4dc : 0xffffff,
-        emissive: initialRestMode ? 0x09162e : 0x0f3252,
-        emissiveIntensity: initialRestMode ? 0.38 : 0.32,
-        roughness: 0.26,
-        metalness: 0.24,
+        emissive: initialRestMode ? 0x09162e : 0x0e4f68,
+        emissiveIntensity: initialRestMode ? 0.36 : 0.26,
+        roughness: 0.22,
+        metalness: 0.18,
         flatShading: true
-    });
+    };
+    if (bayWaterTex) oceanMatOpts.map = bayWaterTex;
+    const oceanMat = new T.MeshStandardMaterial(oceanMatOpts);
     const oceanMesh = new T.Mesh(oceanData.geo, oceanMat);
     oceanMesh.name = 'ScenicLivingOcean';
     oceanMesh.position.y = oceanY;
     oceanMesh.receiveShadow = true;
     oceanMesh.userData.isScenicOcean = true;
     oceanMesh.userData.isAnimatedWaveOcean = true;
+    oceanMesh.userData.hasCrispTurquoiseBay = true;
     oceanMesh.userData.oceanSegments = oceanSegments;
     group.add(oceanMesh);
 
     // ---------------------------------------------------------------------
     // 3. Organic Scattered Shoreline Foam Clusters (Single InstancedMesh)
     // ---------------------------------------------------------------------
-    const foamCount = ecoGraphics ? 26 : 54;
+    const foamCount = ecoGraphics ? 30 : 62;
     const foamGeo = new T.DodecahedronGeometry(1, 0);
     const foamMat = new T.MeshStandardMaterial({
-        color: initialRestMode ? 0x93c5fd : 0xfef9ec,
-        emissive: initialRestMode ? 0x1e3a5f : 0xbae6fd,
-        emissiveIntensity: initialRestMode ? 0.22 : 0.28,
-        roughness: 0.85,
+        color: initialRestMode ? 0x93c5fd : 0xffffff,
+        emissive: initialRestMode ? 0x1e3a5f : 0xdffcf9,
+        emissiveIntensity: initialRestMode ? 0.22 : 0.36,
+        roughness: 0.78,
         metalness: 0.0,
         flatShading: true,
         transparent: true,
-        opacity: initialRestMode ? 0.36 : 0.62,
+        opacity: initialRestMode ? 0.40 : 0.78,
         depthWrite: false
     });
     const shoreFoamInst = new T.InstancedMesh(foamGeo, foamMat, foamCount);
@@ -601,17 +656,17 @@ export function buildScenicHorizonBackdrop(threeRef, scene, opts = {}) {
     shoreFoamInst.userData.isOrganicShoreFoam = true;
 
     const foamSpecs = new Array(foamCount);
-    const clusterAnchors = ecoGraphics ? 8 : 14;
+    const clusterAnchors = ecoGraphics ? 10 : 18;
     for (let i = 0; i < foamCount; i += 1) {
         const anchorIdx = i % clusterAnchors;
-        const anchorAngle = (anchorIdx / clusterAnchors) * Math.PI * 2 + (rand() - 0.5) * 0.28;
-        const ang = anchorAngle + (rand() - 0.5) * 0.22;
-        const rad = islandRadius + 0.55 + rand() * 2.85;
+        const anchorAngle = (anchorIdx / clusterAnchors) * Math.PI * 2 + (rand() - 0.5) * 0.24;
+        const ang = anchorAngle + (rand() - 0.5) * 0.18;
+        const rad = islandRadius + 0.34 + rand() * 2.15;
         const fx = Math.cos(ang) * rad;
         const fz = Math.sin(ang) * rad;
-        const sx = 0.72 + rand() * 1.18;
-        const sz = 0.58 + rand() * 0.96;
-        const sy = 0.08 + rand() * 0.06;
+        const sx = 0.74 + rand() * 1.15;
+        const sz = 0.56 + rand() * 0.92;
+        const sy = 0.09 + rand() * 0.06;
         const phase = rand() * Math.PI * 2;
         const yaw = rand() * Math.PI * 2;
         foamSpecs[i] = { fx, fz, sx, sy, sz, phase, yaw };
@@ -1013,16 +1068,16 @@ export function buildScenicHorizonBackdrop(threeRef, scene, opts = {}) {
         if (oceanMat && oceanMat.color && typeof oceanMat.color.setHex === 'function') {
             oceanMat.color.setHex(rest ? 0x93b4dc : 0xffffff);
             if (oceanMat.emissive && typeof oceanMat.emissive.setHex === 'function') {
-                oceanMat.emissive.setHex(rest ? 0x09162e : 0x0f3252);
+                oceanMat.emissive.setHex(rest ? 0x09162e : 0x0e4f68);
             }
-            oceanMat.emissiveIntensity = rest ? 0.38 : 0.32;
+            oceanMat.emissiveIntensity = rest ? 0.36 : 0.26;
         }
         if (foamMat && foamMat.color && typeof foamMat.color.setHex === 'function') {
-            foamMat.color.setHex(rest ? 0x93c5fd : 0xfef9ec);
+            foamMat.color.setHex(rest ? 0x93c5fd : 0xffffff);
             if (foamMat.emissive && typeof foamMat.emissive.setHex === 'function') {
-                foamMat.emissive.setHex(rest ? 0x1e3a5f : 0xbae6fd);
+                foamMat.emissive.setHex(rest ? 0x1e3a5f : 0xdffcf9);
             }
-            foamMat.opacity = rest ? 0.36 : 0.62;
+            foamMat.opacity = rest ? 0.40 : 0.78;
         }
         if (fishMat && fishMat.color && typeof fishMat.color.setHex === 'function') {
             fishMat.color.setHex(rest ? 0x93c5fd : 0xffffff);
