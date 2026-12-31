@@ -16,8 +16,8 @@
      100% delegated data-kst-* listeners, strict escapeHtml(), zero WebGL leaks.
    ========================================================================== */
 
-import { KoinoniaObbyEngine, formatSpeedrunMs } from './koinonia-obby-core.js?v=241';
-import { createMainMapCameraRig, resolveActivePlayerAvatarConfig, resolveActivePlayerDisplayName } from './koinonia-main-map-rig.js?v=241';
+import { KoinoniaObbyEngine, formatSpeedrunMs } from './koinonia-obby-core.js?v=242';
+import { createMainMapCameraRig, resolveActivePlayerAvatarConfig, resolveActivePlayerDisplayName } from './koinonia-main-map-rig.js?v=242';
 
 const OVERLAY_ID = 'koinoniaSummitTrialsOverlay';
 
@@ -491,6 +491,22 @@ export const KoinoniaSummitTrials = {
         this.mountOverlay();
         this.render();
         void this.fetchLeaderboard();
+        if (options && options.joinRoomCode) {
+            this.startSelectedCourse();
+            if (KoinoniaObbyEngine && typeof KoinoniaObbyEngine.connectSummitRaceWs === 'function') {
+                const internalCode = String(options.joinRoomCode).trim().toUpperCase();
+                if (options.isPartyHost) {
+                    KoinoniaObbyEngine.connectSummitRaceWs({
+                        type: 'create_room',
+                        courseSlug: this.state.selectedCourse,
+                        tier: this.state.selectedTier,
+                        roomCode: internalCode
+                    });
+                } else {
+                    KoinoniaObbyEngine.connectSummitRaceWs({ type: 'join_room', code: internalCode });
+                }
+            }
+        }
     },
 
     close() {
@@ -597,9 +613,13 @@ export const KoinoniaSummitTrials = {
                 void this.fetchLeaderboard();
                 return;
             }
-            if (target.closest('[data-kst-open-online-lobby]')) {
+            if (target.closest('[data-kst-open-online-lobby], [data-kst-open-party-room]')) {
                 const slug = (this.state && this.state.selectedCourse) || 'sky-ridge-run';
-                if (typeof window !== 'undefined' && window.EmberHaven3D && typeof window.EmberHaven3D.openOnlineLobbyModal === 'function') {
+                const tier = (this.state && this.state.selectedTier) || 'casual';
+                if (typeof window !== 'undefined' && window.EmberHaven3D && typeof window.EmberHaven3D.openGamePartyRoom === 'function') {
+                    this.close();
+                    void window.EmberHaven3D.openGamePartyRoom({ gameMode: 'summit_race', courseSlug: slug, subMode: tier });
+                } else if (typeof window !== 'undefined' && window.EmberHaven3D && typeof window.EmberHaven3D.openOnlineLobbyModal === 'function') {
                     this.close();
                     void window.EmberHaven3D.openOnlineLobbyModal({ mode: 'summit_race', subMode: slug });
                 }
@@ -882,7 +902,7 @@ export const KoinoniaSummitTrials = {
                     </div>
                     <div class="kst-sub-actions">
                         <button type="button" class="kst-btn kst-btn--ghost" data-kst-toggle-board="1">🏆 Top 15 ${this.state.showBoard ? '▴' : '▾'}</button>
-                        <button type="button" class="kst-btn kst-btn--ghost" data-kst-open-online-lobby="1">🎮 Invite Friends</button>
+                        <button type="button" class="kst-btn kst-btn--secondary" data-kst-open-party-room="1" data-kst-open-online-lobby="1">🤝 Play with Friends (Party Room)</button>
                         <button type="button" class="kst-btn kst-btn--ghost" data-kst-share="1">🔗 Share</button>
                     </div>
                     <div class="kst-board" ${this.state.showBoard ? '' : 'hidden'}>

@@ -6,7 +6,7 @@
  * Tight-Frustum PCFSoftShadowMap Shadows, Shallow-to-Deep Turquoise Bay Water,
  * Painterly Layered Ochre Cliff Strata, Sandstone-Curbed Cobblestone Plaza,
  * Miniature Street Lamps & Potted Flowers, Expressive Stylized Avatar Catchlights,
- * Pooled Cartoon Running Dust Puffs, and fog-portal-v241 Parity)
+ * Pooled Cartoon Running Dust Puffs, and fog-portal-v242 Parity)
  *
  * test/v238-crisp-stylized-island-world-and-avatar-polish.test.js
  */
@@ -871,8 +871,8 @@ test('3. Expressive Avatar Catchlights, All 10 Regalia + Guitar Compatibility & 
     const ehCss = fs.readFileSync(path.join(ROOT, 'public', 'css', 'ember-haven-3d.css'), 'utf8');
     const obbySrc = fs.readFileSync(path.join(ROOT, 'public', 'js', 'koinonia-obby-core.js'), 'utf8');
 
-    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v241';"));
-    assert.ok(sw.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v241';"));
+    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v242';"));
+    assert.ok(sw.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v242';"));
     for (const [label, src] of [
         ['sw.js', sw],
         ['index.html', indexHtml],
@@ -898,9 +898,9 @@ test('3. Expressive Avatar Catchlights, All 10 Regalia + Guitar Compatibility & 
     assert.equal(obbyImports.length, 3, `Expected exact 3 top-level static ESM imports in koinonia-obby-core.js, found ${obbyImports.length}`);
 
     // FAQ v238 parity & Clean Copy Rule (zero unnecessary "3D" labels in new v238 guide)
-    assert.equal(FAQ_ASSET_VERSION, '241');
+    assert.equal(FAQ_ASSET_VERSION, '242');
     assert.equal(faqHtml, renderFaqPageHtml({ authenticated: false }), 'public/faq/index.html must match renderFaqPageHtml() byte-for-byte');
-    assert.ok(faqHtml.includes('Synced · v241 / Current Portal Features'));
+    assert.ok(faqHtml.includes('Synced · v242 / Current Portal Features'));
     const v238GuideId = 'growth-koinonia-v238-crisp-stylized-island-world-and-expressive-avatars';
     const guideIdx = faqHtml.indexOf(`id="${v238GuideId}"`);
     assert.ok(guideIdx > 0, 'FAQ must include new v238 Crisp Stylized Main Island World & Expressive Avatars guide');

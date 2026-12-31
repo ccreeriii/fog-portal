@@ -33,8 +33,8 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=241';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=241';
+import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=242';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=242';
 
 const HUB_OVERLAY_ID = 'koinoniaAlphaHubOverlay';
 const MUTE_STORAGE_KEY = 'fog_ember_haven_muted';

@@ -29,9 +29,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=241';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=241';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading, getManilaTimeOfDayPalette, createLiveRoomSync } from './koinonia-main-map-rig.js?v=241';
+import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=242';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=242';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading, getManilaTimeOfDayPalette, createLiveRoomSync } from './koinonia-main-map-rig.js?v=242';
 import {
     createProceduralPBRTextureSet,
     applyHighContrastCitadelLighting,
@@ -63,7 +63,7 @@ import {
     createFriendlyIslandDogs,
     createStorybookSurfaceMaps,
     applyStorybookIslandAtmosphereAndTrim
-} from './koinonia-visual-pbr.js?v=241';
+} from './koinonia-visual-pbr.js?v=242';
 
 function _getPbrApi() {
     const winPbr = (typeof window !== 'undefined' && window.KoinoniaVisualPBR) ? window.KoinoniaVisualPBR : null;
@@ -8864,10 +8864,13 @@ export class DawnbreakMissionEngine {
                 }
                 return;
             }
-            if (target.closest('[data-kdb-open-online-lobby]')) {
+            if (target.closest('[data-kdb-open-online-lobby], [data-kdb-open-party-room]')) {
                 const mode = this.coopState && this.coopState.selectedMode === 'clash_2v2' ? 'dawnbreak_clash' : 'dawnbreak_coop';
                 const rc = this.coopState && this.coopState.code ? this.coopState.code : '';
-                if (typeof window !== 'undefined' && window.EmberHaven3D && typeof window.EmberHaven3D.openOnlineLobbyModal === 'function') {
+                if (typeof window !== 'undefined' && window.EmberHaven3D && typeof window.EmberHaven3D.openGamePartyRoom === 'function') {
+                    this.close();
+                    void window.EmberHaven3D.openGamePartyRoom({ gameMode: mode, subMode: `day_${this.layout.day}`, dayNumber: this.layout.day });
+                } else if (typeof window !== 'undefined' && window.EmberHaven3D && typeof window.EmberHaven3D.openOnlineLobbyModal === 'function') {
                     this.close();
                     void window.EmberHaven3D.openOnlineLobbyModal({ mode, subMode: `day_${this.layout.day}`, roomCode: rc });
                 }
@@ -10062,8 +10065,7 @@ export class DawnbreakMissionEngine {
                         <button type="button" class="kdb-btn-ghost" data-kdb-leave-coop="1">Leave</button>
                     </div>
                     <div class="kdb-lobby-room-code">
-                        <span>Room Code: <strong data-kdb-room-code-text="1">${escapeHtml(cs.roomCode)}</strong></span>
-                        <button type="button" class="kdb-btn-chip" data-kdb-copy-room-code="1">📋 Copy</button>
+                        <span>🤝 Live Party Squad Connected (${(cs.roomPlayers || []).length} ready)</span>
                     </div>
                     ${challengeBannerHtml}
                     <div class="kdb-lobby-roster">${rosterHtml}</div>
@@ -10089,19 +10091,14 @@ export class DawnbreakMissionEngine {
                     </div>
                 </div>
                 <button type="button" class="kdb-btn-primary kdb-btn-solo" data-kdb-play-solo="1">▶ Play Solo</button>
-                <div class="kdb-lobby-divider">OR PLAY TOGETHER (LIVE CO-OP)</div>
+                <div class="kdb-lobby-divider">OR PLAY TOGETHER (PARTY ROOM)</div>
                 <div class="kdb-lobby-modes">
                     <button type="button" class="kdb-mode-btn${!isClash ? ' is-active' : ''}" data-kdb-coop-mode="coop">🤝 Co-Op Squad (2–4P)</button>
                     <button type="button" class="kdb-mode-btn${isClash ? ' is-active' : ''}" data-kdb-coop-mode="clash_2v2">⚔️ 2v2 Partner Clash</button>
                 </div>
+                <button type="button" class="kdb-btn-primary" data-kdb-open-party-room="1" data-kdb-open-online-lobby="1" style="width:100%;">🤝 Play with Friends (Party Room)</button>
                 <div class="kdb-lobby-btn-row">
-                    <button type="button" class="kdb-btn-secondary" data-kdb-host-room="1">🏠 Host Squad</button>
-                    <button type="button" class="kdb-btn-secondary" data-kdb-quick-match="1">⚡ Quick Match</button>
-                </div>
-                <button type="button" class="kdb-btn-secondary" data-kdb-open-online-lobby="1" style="width:100%;">🎮 Invite Online Friends</button>
-                <div class="kdb-lobby-join-row">
-                    <input type="text" class="kdb-lobby-code-input" data-kdb-join-code="1" maxlength="4" placeholder="CODE" aria-label="4-letter squad room code" />
-                    <button type="button" class="kdb-btn-chip" data-kdb-join-room="1">Join Room</button>
+                    <button type="button" class="kdb-btn-secondary" data-kdb-quick-match="1" style="width:100%;">⚡ Quick Match</button>
                 </div>
                 <div class="kdb-lobby-join-row">
                     <input type="text" class="kdb-lobby-code-input" data-kdb-challenge-code="1" maxlength="4" placeholder="BEAT" aria-label="Optional 4-letter Squad Challenge Code" />
@@ -10645,6 +10642,22 @@ export const KoinoniaDawnbreak3D = {
             }
         });
         activeEngine.mountDom();
+        if (opts && opts.joinRoomCode && typeof activeEngine._connectCoopWs === 'function') {
+            const internalCode = String(opts.joinRoomCode).trim().toUpperCase();
+            if (opts.coopMode) activeEngine.coopState.selectedMode = opts.coopMode === 'clash_2v2' ? 'clash_2v2' : 'coop';
+            activeEngine._connectCoopWs(() => {
+                if (opts.isPartyHost) {
+                    activeEngine._sendCoopWs({
+                        type: 'create_room',
+                        mode: activeEngine.coopState.selectedMode || 'coop',
+                        dayNumber: activeEngine.layout.day,
+                        roomCode: internalCode
+                    });
+                } else {
+                    activeEngine._sendCoopWs({ type: 'join_room', code: internalCode });
+                }
+            });
+        }
         return activeEngine;
     },
     close() {

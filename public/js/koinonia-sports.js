@@ -18,7 +18,7 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=241';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=242';
 
 const SPORTS_OVERLAY_ID = 'koinoniaSportsOverlay';
 const MUTE_STORAGE_KEY = 'fog_ember_haven_muted';
@@ -2121,8 +2121,8 @@ const KoinoniaSportsEngine = {
             body.innerHTML = `
                 <div class="ksf-mp-room-code">
                     <div>
-                        <small style="display:block;color:#0F766E;font-weight:700;">ROOM CODE (3v3 HOOPS)</small>
-                        <strong style="font-size:1.35rem;letter-spacing:0.16em;">${escapeHtml(room.code)}</strong>
+                        <small style="display:block;color:#0F766E;font-weight:700;">LIVE PARTY SQUAD (3v3 HOOPS)</small>
+                        <strong style="font-size:1.05rem;">🤝 Match Room Connected</strong>
                     </div>
                     <span class="eh-sports-live-badge">${Number(room.playerCount)}/${Number(room.maxPlayers)} Players</span>
                 </div>
@@ -2143,13 +2143,9 @@ const KoinoniaSportsEngine = {
                 <button type="button" class="kst-btn kst-btn--primary" data-ks-action="close-mp" style="width:100%;">${soloLabel}</button>
             </div>
             <div class="ksf-mp-divider"><span>OR ⚔️ 3v3 HOOPS SHOWDOWN</span></div>
-            <div class="kst-actions">
-                <button type="button" class="kst-btn kst-btn--primary" data-ks-mp-host="1">🏠 Host Room</button>
-                <button type="button" class="kst-btn kst-btn--secondary" data-ks-mp-quick="1">⚡ Quick Match</button>
-            </div>
-            <div class="ksf-mp-join-row">
-                <input type="text" maxlength="4" class="ksf-mp-code-input" data-ks-mp-code-input="1" placeholder="ABCD" aria-label="4-letter Room Code">
-                <button type="button" class="kst-btn kst-btn--secondary" data-ks-mp-join="1">Join Code</button>
+            <button type="button" class="kst-btn kst-btn--primary" data-ks-open-party-room="1" style="width:100%;margin-top:4px;">🤝 Play with Friends (Party Room)</button>
+            <div class="kst-actions" style="margin-top:6px;">
+                <button type="button" class="kst-btn kst-btn--secondary" data-ks-mp-quick="1" style="width:100%;">⚡ Quick Match</button>
             </div>
             ${this.mpState.statusNote ? `<div class="kst-note">${escapeHtml(this.mpState.statusNote)}</div>` : ''}
             <button type="button" class="kst-btn kst-btn--ghost" data-ks-action="close">← Back to Play Sports</button>
@@ -2583,6 +2579,13 @@ const KoinoniaSportsEngine = {
                 if (inp) {
                     const sent = this.sendSquadChat(inp.value);
                     if (sent) inp.value = '';
+                }
+                return;
+            }
+            if (target.closest('[data-ks-open-party-room]')) {
+                if (typeof window !== 'undefined' && window.EmberHaven3D && typeof window.EmberHaven3D.openGamePartyRoom === 'function') {
+                    this.close();
+                    void window.EmberHaven3D.openGamePartyRoom({ gameMode: 'hoops_showdown', subMode: 'showdown_3v3' });
                 }
                 return;
             }

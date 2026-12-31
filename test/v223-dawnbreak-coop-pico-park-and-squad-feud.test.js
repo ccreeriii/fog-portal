@@ -3,7 +3,7 @@
 /**
  * FOG Portal v223 — Dawnbreak Co-Op WebSocket Engine (/ws/koinonia/dawnbreak),
  * "No One Left Behind" Pico Park Obstacles, Synced Squad Family Feud & 2v2 Partner Clash,
- * Async Squad Challenge Codes, Leader Online Roster Merge & fog-portal-v241 Parity
+ * Async Squad Challenge Codes, Leader Online Roster Merge & fog-portal-v242 Parity
  * test/v223-dawnbreak-coop-pico-park-and-squad-feud.test.js
  */
 
@@ -964,9 +964,9 @@ test('v223 — 3. Node VM 3D Dawnbreak Co-Op Runtime: Pre-Game Lobby Pause, All-
 
     // 3C. v223 SW precache parity, FAQ_ASSET_VERSION = '223', zero stale ?v=222 & v189 CSS guardrail
     const sw = fs.readFileSync(path.join(repoRoot, 'public', 'sw.js'), 'utf8');
-    assert.match(sw, /const CACHE_NAME = 'fog-portal-v241';/);
+    assert.match(sw, /const CACHE_NAME = 'fog-portal-v242';/);
     assert.equal(sw.includes('?v=222'), false, 'Zero stale ?v=222 in sw.js');
-    assert.equal(FAQ_ASSET_VERSION, '241');
+    assert.equal(FAQ_ASSET_VERSION, '242');
 
     const eh3d = fs.readFileSync(path.join(repoRoot, 'public', 'js', 'ember-haven-3d.js'), 'utf8');
     assert.equal(eh3d.includes('?v=222'), false, 'Zero stale ?v=222 in ember-haven-3d.js');

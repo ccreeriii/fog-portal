@@ -5039,15 +5039,16 @@ function mountKoinoniaRoutes(app, deps = {}) {
     // v240 — GOAL 1: LIVE ONLINE PARTY / CO-OP / DUEL INVITE LOBBY + VERIFIED LOBBY CHAT
     // =========================================================================
     const LIVE_LOBBY_MODE_CATALOG = Object.freeze({
-        dawnbreak_coop: Object.freeze({ mode: 'dawnbreak_coop', label: 'Dawnbreak Co-Op Quest', category: 'coop', icon: '⚓' }),
-        dawnbreak_clash: Object.freeze({ mode: 'dawnbreak_clash', label: 'Dawnbreak 2v2 Clash', category: 'coop', icon: '⚔️' }),
-        builders_bay: Object.freeze({ mode: 'builders_bay', label: 'Builders Bay Co-Op', category: 'coop', icon: '🏗️' }),
-        pickleball: Object.freeze({ mode: 'pickleball', label: 'Coastal Pickleball', category: 'sports', icon: '🏓' }),
-        beach_volley: Object.freeze({ mode: 'beach_volley', label: 'Beach Volley Rally', category: 'sports', icon: '🏐' }),
-        beach_tennis: Object.freeze({ mode: 'beach_tennis', label: 'Beach Tennis', category: 'sports', icon: '🎾' }),
-        hoops_showdown: Object.freeze({ mode: 'hoops_showdown', label: 'Hoops Showdown', category: 'sports', icon: '🏀' }),
-        penalty_showdown: Object.freeze({ mode: 'penalty_showdown', label: 'Penalty Showdown', category: 'sports', icon: '⚽' }),
-        summit_race: Object.freeze({ mode: 'summit_race', label: 'Summit Trials Race', category: 'race', icon: '🏔️' })
+        dawnbreak_coop: Object.freeze({ mode: 'dawnbreak_coop', label: 'Dawnbreak Co-Op Quest', category: 'coop', icon: '⚓', maxPlayers: 4 }),
+        dawnbreak_clash: Object.freeze({ mode: 'dawnbreak_clash', label: 'Dawnbreak 2v2 Clash', category: 'coop', icon: '⚔️', maxPlayers: 4 }),
+        builders_bay: Object.freeze({ mode: 'builders_bay', label: 'Builders Bay Co-Op', category: 'coop', icon: '🏗️', maxPlayers: 4 }),
+        pickleball: Object.freeze({ mode: 'pickleball', label: 'Coastal Pickleball', category: 'sports', icon: '🏓', maxPlayers: 4 }),
+        beach_volley: Object.freeze({ mode: 'beach_volley', label: 'Beach Volley Rally', category: 'sports', icon: '🏐', maxPlayers: 6 }),
+        beach_tennis: Object.freeze({ mode: 'beach_tennis', label: 'Beach Tennis', category: 'sports', icon: '🎾', maxPlayers: 4 }),
+        hoops_showdown: Object.freeze({ mode: 'hoops_showdown', label: 'Hoops Showdown', category: 'sports', icon: '🏀', maxPlayers: 6 }),
+        penalty_showdown: Object.freeze({ mode: 'penalty_showdown', label: 'Penalty Showdown', category: 'sports', icon: '⚽', maxPlayers: 6 }),
+        summit_race: Object.freeze({ mode: 'summit_race', label: 'Summit Trials Race', category: 'race', icon: '🏔️', maxPlayers: 4 }),
+        lantern_coop: Object.freeze({ mode: 'lantern_coop', label: 'Lantern Co-Op', category: 'coop', icon: '🏮', maxPlayers: 4 })
     });
     const LIVE_LOBBY_SUBMODE_RE = /^[A-Za-z0-9_-]{1,24}$/;
     const LIVE_LOBBY_ROOM_CODE_RE = /^[A-Z0-9_-]{2,16}$/;
@@ -5273,7 +5274,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
             const [pRows, yRows, aRows] = await Promise.all([
                 dbAll(db, `SELECT youth_id, koinonia_alias, COALESCE(incognito_mode, 0) AS incognito_mode FROM koinonia_preferences WHERE youth_id IN (${ph})`, idList).catch(() => []),
                 dbAll(db, `SELECT id, name FROM youth WHERE id IN (${ph})`, idList).catch(() => []),
-                dbAll(db, `SELECT youth_id, robe_color, hair_style, hair_color, skin_tone, accessory, avatar_extras_json FROM koinonia_avatars WHERE youth_id IN (${ph})`, idList).catch(() => [])
+                dbAll(db, `SELECT youth_id, robe_color, hair_style, hair_color, skin_tone, accessory, extras_json FROM koinonia_avatars WHERE youth_id IN (${ph})`, idList).catch(() => [])
             ]);
             for (const p of pRows) {
                 const yid = Number(p.youth_id);
@@ -5291,7 +5292,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
                     skinTone: a.skin_tone,
                     accessory: a.accessory
                 });
-                const extras = sanitizeAvatarExtras(a.avatar_extras_json);
+                const extras = sanitizeAvatarExtras(a.extras_json);
                 avatarMap.set(Number(a.youth_id), {
                     ...base,
                     headwear: extras.headwear || 'none',
@@ -5763,6 +5764,1296 @@ function mountKoinoniaRoutes(app, deps = {}) {
             liveLobbyChats.delete(rawRoom);
         }
         return res.status(200).json({ ok: true, cleared: Boolean(rawRoom) });
+    });
+
+    // =========================================================================
+    // v242 — GOAL 1: GAME-SPECIFIC LIVE PARTY ROOMS (ZERO VISIBLE ROOM CODES,
+    //        MINIMIZE & ROAM, AUTOMATIC HOST HANDOVER & SYNCHRONIZED LAUNCH)
+    // =========================================================================
+    const LIVE_PARTY_ROOM_TTL_MS = 20 * 60 * 1000;
+    const LIVE_PARTY_ROOM_MAX = 150;
+    const LIVE_PARTY_LAUNCH_POLL_TTL_MS = 60 * 1000;
+    const LIVE_PARTY_COURSE_SLUG_RE = /^[a-z0-9-]{2,48}$/;
+
+    const livePartyRooms = new Map();      // partyId -> party room record
+    const livePartyChats = new Map();      // partyId -> { messages: [], updatedAt: number }
+    const partyChatCooldowns = new Map();  // actorKey -> lastSentMs
+    const partyLaunchPollQueue = new Map(); // actorKey -> [{ partyId, payload, expiresAt }]
+
+    function pruneLivePartyRooms(nowMs = Date.now()) {
+        for (const [pid, party] of livePartyRooms.entries()) {
+            if (!party || (nowMs - (party.updatedAt || party.createdAt || 0)) > LIVE_PARTY_ROOM_TTL_MS) {
+                livePartyRooms.delete(pid);
+                livePartyChats.delete(pid);
+            } else if (party.status === 'starting' && party.launchAt && nowMs >= party.launchAt) {
+                party.status = 'launched';
+            }
+        }
+        if (livePartyRooms.size > LIVE_PARTY_ROOM_MAX) {
+            const oldest = Array.from(livePartyRooms.values()).sort((a, b) => (a.updatedAt || a.createdAt) - (b.updatedAt || b.createdAt));
+            const excess = livePartyRooms.size - LIVE_PARTY_ROOM_MAX;
+            for (let i = 0; i < excess; i += 1) {
+                livePartyRooms.delete(oldest[i].partyId);
+                livePartyChats.delete(oldest[i].partyId);
+            }
+        }
+        for (const [pid, buf] of livePartyChats.entries()) {
+            if (!livePartyRooms.has(pid) || !buf || (nowMs - buf.updatedAt) > LIVE_PARTY_ROOM_TTL_MS) {
+                livePartyChats.delete(pid);
+            }
+        }
+        for (const [ak, queue] of partyLaunchPollQueue.entries()) {
+            const kept = (Array.isArray(queue) ? queue : []).filter((item) => item && item.expiresAt > nowMs);
+            if (kept.length === 0) partyLaunchPollQueue.delete(ak);
+            else partyLaunchPollQueue.set(ak, kept);
+        }
+        if (partyChatCooldowns.size > 1000) {
+            for (const [k, ts] of partyChatCooldowns.entries()) {
+                if ((nowMs - ts) > SQUAD_CHAT_COOLDOWN_MS * 4) partyChatCooldowns.delete(k);
+            }
+        }
+    }
+
+    async function resolveCallerLobbyAvatar(reqAuth) {
+        const { youthId } = getCallerLobbyIdentity(reqAuth);
+        if (youthId) {
+            const aRow = await dbGet(
+                db,
+                'SELECT robe_color, hair_style, hair_color, skin_tone, accessory, extras_json FROM koinonia_avatars WHERE youth_id = ? LIMIT 1',
+                [youthId]
+            ).catch(() => null);
+            if (aRow) {
+                const base = sanitizeAvatarConfig({
+                    robeColor: aRow.robe_color,
+                    hairStyle: aRow.hair_style,
+                    hairColor: aRow.hair_color,
+                    skinTone: aRow.skin_tone,
+                    accessory: aRow.accessory
+                });
+                const extras = sanitizeAvatarExtras(aRow.extras_json);
+                return {
+                    ...base,
+                    headwear: extras.headwear || 'none',
+                    backGear: extras.backGear || 'none',
+                    aura: extras.aura || 'none'
+                };
+            }
+        }
+        return { ...DEFAULT_AVATAR_CONFIG, headwear: 'none', backGear: 'none', aura: 'none' };
+    }
+
+    function serializePartyRoomForClient(party) {
+        if (!party) return null;
+        return {
+            partyId: party.partyId,
+            gameMode: party.gameMode,
+            gameLabel: party.gameLabel,
+            gameIcon: party.gameIcon,
+            subMode: party.subMode || null,
+            courseSlug: party.courseSlug || null,
+            dayNumber: party.dayNumber || null,
+            hostActorKey: party.hostActorKey,
+            hostIgn: party.hostIgn,
+            status: party.status,
+            countdownSec: party.countdownSec || null,
+            launchAt: party.launchAt || null,
+            internalRoomCode: party.internalRoomCode,
+            maxPlayers: party.maxPlayers || 4,
+            createdAt: party.createdAt,
+            updatedAt: party.updatedAt,
+            members: (Array.isArray(party.members) ? party.members : []).map((m) => ({
+                actorKey: m.actorKey,
+                ign: m.ign,
+                avatar: m.avatar || { ...DEFAULT_AVATAR_CONFIG },
+                role: m.role,
+                state: m.state
+            }))
+        };
+    }
+
+    function pushPartySseToMembers(party, eventName, payload, { includeInvited = false, excludeActorKey = null } = {}) {
+        const hub = app.locals && app.locals.koinoniaPresenceHub;
+        if (!hub || typeof hub.pushEvent !== 'function' || !party) return 0;
+        let delivered = 0;
+        for (let i = 0; i < party.members.length; i += 1) {
+            const m = party.members[i];
+            if (!m || !m.actorKey) continue;
+            if (!includeInvited && m.state !== 'joined') continue;
+            if (excludeActorKey && m.actorKey === excludeActorKey) continue;
+            delivered += hub.pushEvent(m.actorKey, eventName, payload);
+        }
+        return delivered;
+    }
+
+    function leavePartyMemberInternal(party, actorKey, nowMs = Date.now()) {
+        if (!party || !actorKey) return { found: false, dissolved: false, hostHandover: false, party: null };
+        const idx = party.members.findIndex((m) => m.actorKey === actorKey);
+        if (idx < 0) return { found: false, dissolved: false, hostHandover: false, party };
+        const departing = party.members.splice(idx, 1)[0];
+        party.updatedAt = nowMs;
+
+        const remainingJoined = party.members.filter((m) => m.state === 'joined');
+        if (remainingJoined.length === 0) {
+            // Dissolve cleanly & notify any pending invitees
+            const pendingInvitees = party.members.filter((m) => m.state === 'invited');
+            livePartyRooms.delete(party.partyId);
+            livePartyChats.delete(party.partyId);
+            const hub = app.locals && app.locals.koinoniaPresenceHub;
+            if (hub && typeof hub.pushEvent === 'function') {
+                for (let i = 0; i < pendingInvitees.length; i += 1) {
+                    hub.pushEvent(pendingInvitees[i].actorKey, 'party_closed', {
+                        ok: true,
+                        partyId: party.partyId,
+                        gameMode: party.gameMode,
+                        gameLabel: party.gameLabel,
+                        reason: 'party_dissolved'
+                    });
+                }
+            }
+            return { found: true, dissolved: true, hostHandover: false, newHostActorKey: null, party: null };
+        }
+
+        let hostHandover = false;
+        let newHostActorKey = party.hostActorKey;
+        if (departing.role === 'host' || party.hostActorKey === actorKey) {
+            const nextHost = remainingJoined[0];
+            nextHost.role = 'host';
+            party.hostActorKey = nextHost.actorKey;
+            party.hostYouthId = nextHost.youthId || null;
+            party.hostIgn = nextHost.ign;
+            hostHandover = true;
+            newHostActorKey = nextHost.actorKey;
+        }
+
+        const serialized = serializePartyRoomForClient(party);
+        pushPartySseToMembers(party, 'party_update', {
+            ok: true,
+            party: serialized,
+            hostHandover,
+            previousHostIgn: hostHandover ? departing.ign : null,
+            newHostActorKey: hostHandover ? newHostActorKey : null,
+            newHostIgn: hostHandover ? party.hostIgn : null,
+            event: hostHandover ? 'host_handover' : 'member_left',
+            actorKey: departing.actorKey,
+            ign: departing.ign
+        }, { includeInvited: true });
+
+        return { found: true, dissolved: false, hostHandover, newHostActorKey, party: serialized };
+    }
+
+    function leaveAnyJoinedPartiesForActor(actorKey, nowMs = Date.now(), exceptPartyId = null) {
+        for (const party of Array.from(livePartyRooms.values())) {
+            if (!party || party.partyId === exceptPartyId) continue;
+            if (party.members.some((m) => m.actorKey === actorKey && m.state === 'joined')) {
+                leavePartyMemberInternal(party, actorKey, nowMs);
+            }
+        }
+    }
+
+    app.post('/api/koinonia/party/create', requireAuth, idempotencyGuard, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const nowMs = Date.now();
+            pruneLivePartyRooms(nowMs);
+            const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
+            const gameModeKey = String(body.gameMode || body.mode || '').trim().toLowerCase();
+            const modeMeta = LIVE_LOBBY_MODE_CATALOG[gameModeKey];
+            if (!modeMeta) {
+                return res.status(400).json({
+                    ok: false,
+                    code: 'INVALID_GAME_MODE',
+                    error: 'Choose a valid game mode to start a Party Room.'
+                });
+            }
+
+            const rawSubMode = body.subMode !== undefined && body.subMode !== null ? String(body.subMode).trim() : '';
+            if (rawSubMode && !LIVE_LOBBY_SUBMODE_RE.test(rawSubMode)) {
+                return res.status(400).json({ ok: false, code: 'INVALID_SUBMODE', error: 'Invalid sub-mode token.' });
+            }
+            const rawCourseSlug = body.courseSlug !== undefined && body.courseSlug !== null ? String(body.courseSlug).trim().toLowerCase() : '';
+            if (rawCourseSlug && !LIVE_PARTY_COURSE_SLUG_RE.test(rawCourseSlug)) {
+                return res.status(400).json({ ok: false, code: 'INVALID_COURSE_SLUG', error: 'Invalid course slug.' });
+            }
+            let dayNumber = null;
+            if (body.dayNumber !== undefined && body.dayNumber !== null && body.dayNumber !== '') {
+                const dn = Number(body.dayNumber);
+                if (!Number.isInteger(dn) || dn < 1 || dn > 30) {
+                    return res.status(400).json({ ok: false, code: 'INVALID_DAY_NUMBER', error: 'Day number must be 1–30.' });
+                }
+                dayNumber = dn;
+            }
+
+            const { youthId: callerYouthId, actorKey: callerActorKey } = getCallerLobbyIdentity(req.auth);
+            leaveAnyJoinedPartiesForActor(callerActorKey, nowMs);
+
+            const [hostIgn, hostAvatar] = await Promise.all([
+                resolveCallerLobbyIgn(req.auth),
+                resolveCallerLobbyAvatar(req.auth)
+            ]);
+
+            const partyId = `pty_${nowMs.toString(36)}_${crypto.randomBytes(4).toString('hex')}`;
+            const internalRoomCode = generateLobbyRoomCode();
+            const partyRecord = {
+                partyId,
+                gameMode: modeMeta.mode,
+                gameLabel: modeMeta.label,
+                gameIcon: modeMeta.icon,
+                subMode: rawSubMode || null,
+                courseSlug: rawCourseSlug || null,
+                dayNumber,
+                hostActorKey: callerActorKey,
+                hostYouthId: callerYouthId,
+                hostIgn,
+                status: 'waiting',
+                countdownSec: null,
+                launchAt: null,
+                internalRoomCode,
+                maxPlayers: modeMeta.maxPlayers || 4,
+                createdAt: nowMs,
+                updatedAt: nowMs,
+                members: [
+                    {
+                        actorKey: callerActorKey,
+                        youthId: callerYouthId,
+                        ign: hostIgn,
+                        avatar: hostAvatar,
+                        role: 'host',
+                        state: 'joined'
+                    }
+                ]
+            };
+            livePartyRooms.set(partyId, partyRecord);
+
+            return res.status(200).json({
+                ok: true,
+                party: serializePartyRoomForClient(partyRecord)
+            });
+        } catch (err) {
+            console.error('[KOINONIA] POST /party/create failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to create Party Room.' });
+        }
+    });
+
+    app.get('/api/koinonia/party/active', requireAuth, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const nowMs = Date.now();
+            pruneLivePartyRooms(nowMs);
+            const { youthId: callerYouthId, actorKey: callerActorKey } = getCallerLobbyIdentity(req.auth);
+            const { players: onlinePlayers } = await collectOnlineNonIncognitoLobbyPlayers({
+                excludeActorKey: callerActorKey,
+                excludeYouthId: callerYouthId
+            });
+
+            let activeParty = null;
+            const pendingInvites = [];
+            for (const party of livePartyRooms.values()) {
+                const me = party.members.find((m) => m.actorKey === callerActorKey || (callerYouthId && m.youthId && Number(m.youthId) === callerYouthId));
+                if (!me) continue;
+                if (me.state === 'joined' && (!activeParty || party.updatedAt > activeParty.updatedAt)) {
+                    activeParty = serializePartyRoomForClient(party);
+                } else if (me.state === 'invited' && party.status === 'waiting') {
+                    pendingInvites.push({
+                        partyId: party.partyId,
+                        hostActorKey: party.hostActorKey,
+                        hostIgn: party.hostIgn,
+                        gameMode: party.gameMode,
+                        gameLabel: party.gameLabel,
+                        gameIcon: party.gameIcon,
+                        subMode: party.subMode || null,
+                        courseSlug: party.courseSlug || null,
+                        dayNumber: party.dayNumber || null,
+                        createdAt: party.createdAt
+                    });
+                }
+            }
+
+            const queuedLaunches = partyLaunchPollQueue.get(callerActorKey) || [];
+            const pendingLaunch = queuedLaunches.length > 0 ? queuedLaunches[queuedLaunches.length - 1].payload : null;
+
+            return res.status(200).json({
+                ok: true,
+                selfActorKey: callerActorKey,
+                activeParty,
+                pendingInvites,
+                pendingLaunch,
+                onlinePlayers,
+                onlineCount: onlinePlayers.length
+            });
+        } catch (err) {
+            console.error('[KOINONIA] GET /party/active failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to load active Party Room state.' });
+        }
+    });
+
+    app.post('/api/koinonia/party/:partyId/invite', requireAuth, idempotencyGuard, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const nowMs = Date.now();
+            pruneLivePartyRooms(nowMs);
+            const partyId = String(req.params.partyId || '').trim();
+            const party = livePartyRooms.get(partyId);
+            if (!party) {
+                return res.status(404).json({ ok: false, code: 'PARTY_NOT_FOUND', error: 'That Party Room is no longer active.' });
+            }
+            const { youthId: callerYouthId, actorKey: callerActorKey } = getCallerLobbyIdentity(req.auth);
+            if (party.hostActorKey !== callerActorKey) {
+                return res.status(403).json({ ok: false, code: 'HOST_ONLY', error: 'Only the Party Host can invite friends.' });
+            }
+            if (party.status !== 'waiting') {
+                return res.status(400).json({ ok: false, code: 'PARTY_ALREADY_STARTED', error: 'This party is already launching.' });
+            }
+
+            const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
+            const rawActorKeys = Array.isArray(body.targetActorKeys) ? body.targetActorKeys : [];
+            const rawYouthIds = Array.isArray(body.targetYouthIds) ? body.targetYouthIds : [];
+            const requestedKeys = [];
+            const seenKeys = new Set();
+            for (let i = 0; i < rawActorKeys.length; i += 1) {
+                const ak = String(rawActorKeys[i] || '').trim();
+                if (ak && !seenKeys.has(ak)) { seenKeys.add(ak); requestedKeys.push(ak); }
+            }
+            for (let i = 0; i < rawYouthIds.length; i += 1) {
+                const yid = Number(rawYouthIds[i]);
+                if (!Number.isInteger(yid) || yid <= 0) {
+                    return res.status(400).json({ ok: false, code: 'INVALID_TARGET', error: 'Invalid player target.' });
+                }
+                const ak = deriveMemberOpaqueKey('member', yid);
+                if (!seenKeys.has(ak)) { seenKeys.add(ak); requestedKeys.push(ak); }
+            }
+
+            if (requestedKeys.length < 1 || requestedKeys.length > 5) {
+                return res.status(400).json({ ok: false, code: 'INVALID_TARGET_COUNT', error: 'Select between 1 and 5 online friends to invite.' });
+            }
+
+            for (let i = 0; i < requestedKeys.length; i += 1) {
+                if (requestedKeys[i] === callerActorKey) {
+                    return res.status(400).json({ ok: false, code: 'CANNOT_INVITE_SELF', error: 'You cannot invite yourself.' });
+                }
+            }
+            for (let i = 0; i < rawYouthIds.length; i += 1) {
+                const yid = Number(rawYouthIds[i]);
+                if (callerYouthId && yid === callerYouthId) {
+                    return res.status(400).json({ ok: false, code: 'CANNOT_INVITE_SELF', error: 'You cannot invite yourself.' });
+                }
+                const pref = await dbGet(db, 'SELECT COALESCE(incognito_mode, 0) AS incognito_mode FROM koinonia_preferences WHERE youth_id = ? LIMIT 1', [yid]).catch(() => null);
+                if (pref && Number(pref.incognito_mode) === 1) {
+                    return res.status(400).json({ ok: false, code: 'TARGET_INCOGNITO', error: 'Cannot invite a player who is in Incognito mode.' });
+                }
+            }
+
+            const { players: onlineVisible, incogSet, byActorKey } = await collectOnlineNonIncognitoLobbyPlayers({
+                excludeActorKey: callerActorKey,
+                excludeYouthId: callerYouthId
+            });
+            const visibleByKey = new Map(onlineVisible.map((p) => [p.actorKey, p]));
+
+            const newlyInvited = [];
+            for (let i = 0; i < requestedKeys.length; i += 1) {
+                const ak = requestedKeys[i];
+                const rawOnline = byActorKey.get(ak);
+                if (rawOnline && rawOnline.youthId && incogSet.has(rawOnline.youthId)) {
+                    return res.status(400).json({ ok: false, code: 'TARGET_INCOGNITO', error: 'Cannot invite a player who is in Incognito mode.' });
+                }
+                const vis = visibleByKey.get(ak);
+                if (!vis) {
+                    return res.status(400).json({ ok: false, code: 'TARGET_OFFLINE', error: 'One of the selected friends is no longer online.' });
+                }
+                const existing = party.members.find((m) => m.actorKey === vis.actorKey);
+                if (!existing) {
+                    const entry = {
+                        actorKey: vis.actorKey,
+                        youthId: vis.youthId || null,
+                        ign: vis.ign,
+                        avatar: vis.avatar || { ...DEFAULT_AVATAR_CONFIG },
+                        role: 'member',
+                        state: 'invited'
+                    };
+                    party.members.push(entry);
+                    newlyInvited.push(entry);
+                } else if (existing.state === 'invited') {
+                    newlyInvited.push(existing);
+                }
+            }
+            party.updatedAt = nowMs;
+
+            const hub = app.locals && app.locals.koinoniaPresenceHub;
+            let sseDelivered = 0;
+            const invitePayload = {
+                ok: true,
+                partyId: party.partyId,
+                hostActorKey: party.hostActorKey,
+                hostIgn: party.hostIgn,
+                gameMode: party.gameMode,
+                gameLabel: party.gameLabel,
+                gameIcon: party.gameIcon,
+                subMode: party.subMode || null,
+                courseSlug: party.courseSlug || null,
+                dayNumber: party.dayNumber || null,
+                createdAt: nowMs,
+                invite: {
+                    partyId: party.partyId,
+                    inviteId: party.partyId,
+                    hostActorKey: party.hostActorKey,
+                    hostIgn: party.hostIgn,
+                    gameMode: party.gameMode,
+                    gameLabel: party.gameLabel,
+                    mode: party.gameMode,
+                    modeLabel: party.gameLabel,
+                    modeIcon: party.gameIcon,
+                    subMode: party.subMode || null,
+                    courseSlug: party.courseSlug || null,
+                    dayNumber: party.dayNumber || null,
+                    createdAt: nowMs
+                }
+            };
+            for (let i = 0; i < newlyInvited.length; i += 1) {
+                if (hub && typeof hub.pushEvent === 'function') {
+                    sseDelivered += hub.pushEvent(newlyInvited[i].actorKey, 'party_invite', invitePayload);
+                }
+            }
+
+            const serialized = serializePartyRoomForClient(party);
+            pushPartySseToMembers(party, 'party_update', {
+                ok: true,
+                party: serialized,
+                event: 'members_invited'
+            }, { includeInvited: true });
+
+            return res.status(200).json({
+                ok: true,
+                party: serialized,
+                invitedCount: newlyInvited.length,
+                sseDelivered
+            });
+        } catch (err) {
+            console.error('[KOINONIA] POST /party/:partyId/invite failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to send party invites.' });
+        }
+    });
+
+    app.post('/api/koinonia/party/:partyId/respond', requireAuth, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const nowMs = Date.now();
+            pruneLivePartyRooms(nowMs);
+            const partyId = String(req.params.partyId || '').trim();
+            const party = livePartyRooms.get(partyId);
+            if (!party) {
+                return res.status(404).json({ ok: false, code: 'PARTY_NOT_FOUND', error: 'That Party Room is no longer active.' });
+            }
+            const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
+            const action = String(body.action || body.response || '').trim().toLowerCase();
+            if (action !== 'accept' && action !== 'decline') {
+                return res.status(400).json({ ok: false, code: 'INVALID_ACTION', error: 'Action must be accept or decline.' });
+            }
+
+            const { youthId: callerYouthId, actorKey: callerActorKey } = getCallerLobbyIdentity(req.auth);
+            const memberIdx = party.members.findIndex((m) => m.actorKey === callerActorKey || (callerYouthId && m.youthId && Number(m.youthId) === callerYouthId));
+            if (memberIdx < 0) {
+                return res.status(403).json({ ok: false, code: 'NOT_INVITED', error: 'You were not invited to this Party Room.' });
+            }
+
+            if (action === 'accept') {
+                if (party.status !== 'waiting') {
+                    return res.status(400).json({ ok: false, code: 'PARTY_ALREADY_STARTED', error: 'That party has already launched.' });
+                }
+                leaveAnyJoinedPartiesForActor(callerActorKey, nowMs, party.partyId);
+                const member = party.members[memberIdx];
+                member.state = 'joined';
+                if (!member.avatar) {
+                    member.avatar = await resolveCallerLobbyAvatar(req.auth);
+                }
+                if (!member.ign) {
+                    member.ign = await resolveCallerLobbyIgn(req.auth);
+                }
+                party.updatedAt = nowMs;
+                const serialized = serializePartyRoomForClient(party);
+                pushPartySseToMembers(party, 'party_update', {
+                    ok: true,
+                    party: serialized,
+                    event: 'member_joined',
+                    actorKey: member.actorKey,
+                    ign: member.ign
+                }, { includeInvited: true });
+                return res.status(200).json({
+                    ok: true,
+                    action: 'accept',
+                    party: serialized
+                });
+            }
+
+            // Decline: remove invited slot & notify host/room
+            const declined = party.members.splice(memberIdx, 1)[0];
+            party.updatedAt = nowMs;
+            const serialized = serializePartyRoomForClient(party);
+            pushPartySseToMembers(party, 'party_update', {
+                ok: true,
+                party: serialized,
+                event: 'member_declined',
+                actorKey: declined.actorKey,
+                ign: declined.ign
+            }, { includeInvited: true });
+            return res.status(200).json({
+                ok: true,
+                action: 'decline',
+                party: serialized
+            });
+        } catch (err) {
+            console.error('[KOINONIA] POST /party/:partyId/respond failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to respond to party invite.' });
+        }
+    });
+
+    app.post('/api/koinonia/party/:partyId/leave', requireAuth, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const nowMs = Date.now();
+            pruneLivePartyRooms(nowMs);
+            const partyId = String(req.params.partyId || '').trim();
+            const party = livePartyRooms.get(partyId);
+            if (!party) {
+                return res.status(404).json({ ok: false, code: 'PARTY_NOT_FOUND', error: 'That Party Room is no longer active.' });
+            }
+            const { actorKey: callerActorKey } = getCallerLobbyIdentity(req.auth);
+            const result = leavePartyMemberInternal(party, callerActorKey, nowMs);
+            if (!result.found) {
+                return res.status(403).json({ ok: false, code: 'NOT_IN_PARTY', error: 'You are not in this Party Room.' });
+            }
+            return res.status(200).json({
+                ok: true,
+                left: true,
+                dissolved: result.dissolved,
+                hostHandover: result.hostHandover,
+                newHostActorKey: result.newHostActorKey || null,
+                party: result.party
+            });
+        } catch (err) {
+            console.error('[KOINONIA] POST /party/:partyId/leave failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to leave Party Room.' });
+        }
+    });
+
+    app.post('/api/koinonia/party/:partyId/start', requireAuth, idempotencyGuard, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const nowMs = Date.now();
+            pruneLivePartyRooms(nowMs);
+            const partyId = String(req.params.partyId || '').trim();
+            const party = livePartyRooms.get(partyId);
+            if (!party) {
+                return res.status(404).json({ ok: false, code: 'PARTY_NOT_FOUND', error: 'That Party Room is no longer active.' });
+            }
+            const { actorKey: callerActorKey } = getCallerLobbyIdentity(req.auth);
+            if (party.hostActorKey !== callerActorKey) {
+                return res.status(403).json({ ok: false, code: 'HOST_ONLY', error: 'Only the Party Host can start the game.' });
+            }
+
+            const joinedMembers = party.members.filter((m) => m.state === 'joined');
+            if (joinedMembers.length < 2) {
+                return res.status(400).json({
+                    ok: false,
+                    code: 'NEED_MORE_PLAYERS',
+                    error: 'Wait for at least 1 invited friend to join before starting together.'
+                });
+            }
+
+            party.status = 'starting';
+            party.countdownSec = 3;
+            party.launchAt = nowMs + 3000;
+            party.updatedAt = nowMs;
+
+            const pendingInvitees = party.members.filter((m) => m.state === 'invited');
+            party.members = joinedMembers;
+
+            const launchPayload = {
+                ok: true,
+                partyId: party.partyId,
+                gameMode: party.gameMode,
+                gameLabel: party.gameLabel,
+                gameIcon: party.gameIcon,
+                subMode: party.subMode || null,
+                courseSlug: party.courseSlug || null,
+                dayNumber: party.dayNumber || null,
+                internalRoomCode: party.internalRoomCode,
+                hostActorKey: party.hostActorKey,
+                hostIgn: party.hostIgn,
+                countdownSec: party.countdownSec,
+                launchAt: party.launchAt,
+                members: joinedMembers.map((m) => ({
+                    actorKey: m.actorKey,
+                    ign: m.ign,
+                    avatar: m.avatar || { ...DEFAULT_AVATAR_CONFIG },
+                    role: m.role,
+                    state: m.state
+                }))
+            };
+
+            // Store poll fallback for EVERY joined member so SSE hiccups never drop start signals
+            for (let i = 0; i < joinedMembers.length; i += 1) {
+                const ak = joinedMembers[i].actorKey;
+                const prev = partyLaunchPollQueue.get(ak) || [];
+                prev.push({ partyId: party.partyId, payload: launchPayload, expiresAt: nowMs + LIVE_PARTY_LAUNCH_POLL_TTL_MS });
+                partyLaunchPollQueue.set(ak, prev.slice(-5));
+            }
+
+            const sseDelivered = pushPartySseToMembers(party, 'party_launch', launchPayload, { includeInvited: false });
+            const hub = app.locals && app.locals.koinoniaPresenceHub;
+            if (hub && typeof hub.pushEvent === 'function') {
+                for (let i = 0; i < pendingInvitees.length; i += 1) {
+                    hub.pushEvent(pendingInvitees[i].actorKey, 'party_closed', {
+                        ok: true,
+                        partyId: party.partyId,
+                        gameMode: party.gameMode,
+                        gameLabel: party.gameLabel,
+                        reason: 'party_started'
+                    });
+                }
+            }
+
+            return res.status(200).json({
+                ok: true,
+                party: serializePartyRoomForClient(party),
+                launch: launchPayload,
+                sseDelivered
+            });
+        } catch (err) {
+            console.error('[KOINONIA] POST /party/:partyId/start failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to start Party Room.' });
+        }
+    });
+
+    app.get('/api/koinonia/party/:partyId/chat', requireAuth, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const nowMs = Date.now();
+            pruneLivePartyRooms(nowMs);
+            const partyId = String(req.params.partyId || '').trim();
+            const party = livePartyRooms.get(partyId);
+            if (!party) {
+                return res.status(404).json({ ok: false, code: 'PARTY_NOT_FOUND', error: 'That Party Room is no longer active.' });
+            }
+            const { youthId, actorKey } = getCallerLobbyIdentity(req.auth);
+            const isMember = party.members.some((m) => m.actorKey === actorKey && m.state === 'joined');
+            if (!isMember) {
+                return res.status(403).json({ ok: false, code: 'NOT_IN_PARTY', error: 'Join this Party Room to view party chat.' });
+            }
+            const eligibility = await evaluateSquadChatEligibility(db, { actorType: 'member', youthId });
+            const buf = livePartyChats.get(partyId);
+            const messages = eligibility.mode === 'off'
+                ? []
+                : (buf && Array.isArray(buf.messages) ? buf.messages.slice(-LIVE_LOBBY_CHAT_MAX_MSGS) : []);
+            return res.status(200).json({
+                ok: true,
+                partyId,
+                eligibility,
+                messages
+            });
+        } catch (err) {
+            console.error('[KOINONIA] GET /party/:partyId/chat failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to load party chat.' });
+        }
+    });
+
+    app.post('/api/koinonia/party/:partyId/chat', requireAuth, idempotencyGuard, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const nowMs = Date.now();
+            pruneLivePartyRooms(nowMs);
+            const partyId = String(req.params.partyId || '').trim();
+            const party = livePartyRooms.get(partyId);
+            if (!party) {
+                return res.status(404).json({ ok: false, code: 'PARTY_NOT_FOUND', error: 'That Party Room is no longer active.' });
+            }
+            const { youthId, actorKey } = getCallerLobbyIdentity(req.auth);
+            const isMember = party.members.some((m) => m.actorKey === actorKey && m.state === 'joined');
+            if (!isMember) {
+                return res.status(403).json({ ok: false, code: 'NOT_IN_PARTY', error: 'Join this Party Room to chat with teammates.' });
+            }
+
+            const eligibility = await evaluateSquadChatEligibility(db, { actorType: 'member', youthId });
+            if (!eligibility.eligible) {
+                return res.status(403).json({
+                    ok: false,
+                    code: eligibility.reasonCode || 'SQUAD_CHAT_DISABLED',
+                    eligibility,
+                    error: 'Verified Party Chat is currently locked for this account.'
+                });
+            }
+
+            const lastSent = partyChatCooldowns.get(actorKey) || 0;
+            if ((nowMs - lastSent) < SQUAD_CHAT_COOLDOWN_MS) {
+                return res.status(429).json({
+                    ok: false,
+                    code: 'CHAT_SLOW_MODE',
+                    retryAfterMs: SQUAD_CHAT_COOLDOWN_MS - (nowMs - lastSent),
+                    error: 'Slow mode active — please wait a moment before sending again.'
+                });
+            }
+
+            const body = (req.body && typeof req.body === 'object' && !Array.isArray(req.body)) ? req.body : {};
+            const senderIgn = await resolveCallerLobbyIgn(req.auth);
+            const check = validateSquadChatMessage(body.text);
+            if (!check.ok) {
+                if (check.code === 'CHAT_MODERATION_BLOCKED') {
+                    await recordCoopChatAuditLog(db, {
+                        roomCode: party.internalRoomCode || partyId.slice(0, 12),
+                        contextType: 'party',
+                        senderYouthId: youthId,
+                        senderIgn,
+                        rawMessage: check.rawMessage || body.text,
+                        censoredMessage: check.censoredMessage || '***',
+                        wasFlagged: true,
+                        matchedTerms: check.matchedTerms || []
+                    });
+                }
+                return res.status(400).json({
+                    ok: false,
+                    code: check.code,
+                    error: check.error
+                });
+            }
+
+            partyChatCooldowns.set(actorKey, nowMs);
+            await recordCoopChatAuditLog(db, {
+                roomCode: party.internalRoomCode || partyId.slice(0, 12),
+                contextType: 'party',
+                senderYouthId: youthId,
+                senderIgn,
+                rawMessage: check.text,
+                censoredMessage: check.text,
+                wasFlagged: false,
+                matchedTerms: []
+            });
+
+            const entry = createEphemeralChatEntry({
+                actorKey,
+                displayName: senderIgn,
+                color: 'gold',
+                text: check.text,
+                serverTs: nowMs
+            });
+
+            let buf = livePartyChats.get(partyId);
+            if (!buf) {
+                buf = { messages: [], updatedAt: nowMs };
+                livePartyChats.set(partyId, buf);
+            }
+            buf.updatedAt = nowMs;
+            buf.messages.push(entry);
+            if (buf.messages.length > LIVE_LOBBY_CHAT_MAX_MSGS) {
+                buf.messages.splice(0, buf.messages.length - LIVE_LOBBY_CHAT_MAX_MSGS);
+            }
+            party.updatedAt = nowMs;
+
+            pushPartySseToMembers(party, 'party_chat', {
+                ok: true,
+                partyId,
+                message: entry
+            }, { includeInvited: false });
+
+            return res.status(200).json({
+                ok: true,
+                partyId,
+                message: entry,
+                eligibility
+            });
+        } catch (err) {
+            console.error('[KOINONIA] POST /party/:partyId/chat failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to send party chat message.' });
+        }
+    });
+
+    // =========================================================================
+    // v242 — GOAL 2: UNIFIED COMMUNITY TROPHY RANKINGS HUB
+    //        (ZERO-PII, MATTHEW 6 INCOGNITO EXCLUDED, FUN & FELLOWSHIP FRAMING)
+    // =========================================================================
+    const TROPHY_HUB_DISCLAIMER = '✨ For fun, fellowship, and celebrating showing up together — never a measurement of holiness or spiritual worth.';
+
+    function formatRankingDisplayName(row) {
+        if (row && row.koinonia_alias && String(row.koinonia_alias).trim()) {
+            return sanitizeLobbyIgn(row.koinonia_alias, 'Friend');
+        }
+        return formatSafePresenceFirstName(row && row.name, 'Friend');
+    }
+
+    function formatMsShort(ms) {
+        const clean = Math.max(0, Math.round(Number(ms) || 0));
+        const sec = (clean / 1000).toFixed(1);
+        return `${sec}s`;
+    }
+
+    app.get('/api/koinonia/rankings/hub', requireAuth, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const { youthId: callerYouthId } = getCallerLobbyIdentity(req.auth);
+            const tableRows = await dbAll(db, `SELECT name FROM sqlite_master WHERE type = 'table'`).catch(() => []);
+            const tableSet = new Set(tableRows.map((r) => String(r.name || '')));
+
+            const callerPref = callerYouthId && tableSet.has('koinonia_preferences')
+                ? await dbGet(db, `SELECT COALESCE(incognito_mode, 0) AS incognito_mode FROM koinonia_preferences WHERE youth_id = ? LIMIT 1`, [callerYouthId]).catch(() => null)
+                : null;
+            const callerIncognito = Boolean(callerPref && Number(callerPref.incognito_mode) === 1);
+
+            // 1. Real-Life Gatherings Attended
+            let gatheringRows = [];
+            let callerGatheringCount = 0;
+            if (tableSet.has('attendance')) {
+                gatheringRows = await dbAll(
+                    db,
+                    `SELECT a.youth_id, y.name, kp.koinonia_alias,
+                            COUNT(DISTINCT a.event_id) AS metric_val
+                     FROM attendance a
+                     JOIN youth y ON y.id = a.youth_id
+                     LEFT JOIN koinonia_preferences kp ON kp.youth_id = y.id
+                     WHERE COALESCE(kp.incognito_mode, 0) = 0
+                     GROUP BY a.youth_id
+                     HAVING metric_val > 0
+                     ORDER BY metric_val DESC, a.youth_id ASC
+                     LIMIT 15`
+                ).catch(() => []);
+                if (callerYouthId) {
+                    const cRow = await dbGet(db, `SELECT COUNT(DISTINCT event_id) AS cnt FROM attendance WHERE youth_id = ?`, [callerYouthId]).catch(() => null);
+                    callerGatheringCount = Number(cRow && cRow.cnt) || 0;
+                }
+            }
+
+            // 2. Service & Event Crew (event_roles + active ministry_members)
+            let serviceRows = [];
+            let callerServiceCount = 0;
+            const serviceMap = new Map();
+            if (tableSet.has('event_roles')) {
+                const erRows = await dbAll(
+                    db,
+                    `SELECT er.youth_id, y.name, kp.koinonia_alias,
+                            COUNT(*) AS shifts_served
+                     FROM event_roles er
+                     JOIN youth y ON y.id = er.youth_id
+                     LEFT JOIN koinonia_preferences kp ON kp.youth_id = y.id
+                     WHERE COALESCE(kp.incognito_mode, 0) = 0
+                     GROUP BY er.youth_id`
+                ).catch(() => []);
+                for (const r of erRows) {
+                    const yid = Number(r.youth_id);
+                    serviceMap.set(yid, {
+                        youth_id: yid,
+                        name: r.name,
+                        koinonia_alias: r.koinonia_alias,
+                        shifts_served: Number(r.shifts_served) || 0,
+                        ministries_count: 0
+                    });
+                }
+                if (callerYouthId) {
+                    const cRow = await dbGet(db, `SELECT COUNT(*) AS cnt FROM event_roles WHERE youth_id = ?`, [callerYouthId]).catch(() => null);
+                    callerServiceCount += Number(cRow && cRow.cnt) || 0;
+                }
+            }
+            if (tableSet.has('ministry_members')) {
+                const mmRows = await dbAll(
+                    db,
+                    `SELECT mm.youth_id, y.name, kp.koinonia_alias,
+                            COUNT(DISTINCT mm.ministry_id) AS ministries_count
+                     FROM ministry_members mm
+                     JOIN youth y ON y.id = mm.youth_id
+                     LEFT JOIN koinonia_preferences kp ON kp.youth_id = y.id
+                     WHERE COALESCE(kp.incognito_mode, 0) = 0
+                     GROUP BY mm.youth_id`
+                ).catch(() => []);
+                for (const r of mmRows) {
+                    const yid = Number(r.youth_id);
+                    const prev = serviceMap.get(yid) || {
+                        youth_id: yid,
+                        name: r.name,
+                        koinonia_alias: r.koinonia_alias,
+                        shifts_served: 0,
+                        ministries_count: 0
+                    };
+                    prev.ministries_count = Number(r.ministries_count) || 0;
+                    serviceMap.set(yid, prev);
+                }
+                if (callerYouthId) {
+                    const cRow = await dbGet(db, `SELECT COUNT(DISTINCT ministry_id) AS cnt FROM ministry_members WHERE youth_id = ?`, [callerYouthId]).catch(() => null);
+                    callerServiceCount += Number(cRow && cRow.cnt) || 0;
+                }
+            }
+            serviceRows = Array.from(serviceMap.values())
+                .map((r) => ({ ...r, metric_val: (r.shifts_served || 0) + (r.ministries_count || 0) }))
+                .filter((r) => r.metric_val > 0)
+                .sort((a, b) => b.shifts_served - a.shifts_served || b.metric_val - a.metric_val || a.youth_id - b.youth_id)
+                .slice(0, 15);
+
+            // 3. Island Sparks
+            let sparksRows = [];
+            let callerSparks = 0;
+            if (tableSet.has('ember_haven_profiles')) {
+                sparksRows = await dbAll(
+                    db,
+                    `SELECT p.youth_id, y.name, kp.koinonia_alias,
+                            COALESCE(p.ember_sparks, 0) AS metric_val,
+                            COALESCE(p.streak_days, 0) AS streak_days
+                     FROM ember_haven_profiles p
+                     JOIN youth y ON y.id = p.youth_id
+                     LEFT JOIN koinonia_preferences kp ON kp.youth_id = y.id
+                     WHERE COALESCE(kp.incognito_mode, 0) = 0
+                       AND COALESCE(p.ember_sparks, 0) > 0
+                     ORDER BY metric_val DESC, streak_days DESC, p.youth_id ASC
+                     LIMIT 15`
+                ).catch(() => []);
+                if (callerYouthId) {
+                    const cRow = await dbGet(db, `SELECT COALESCE(ember_sparks, 0) AS sparks FROM ember_haven_profiles WHERE youth_id = ? LIMIT 1`, [callerYouthId]).catch(() => null);
+                    callerSparks = Number(cRow && cRow.sparks) || 0;
+                }
+            }
+
+            // 4. Game Champions sub-tabs
+            // 4a. Sports (koinonia_sports_fest_scores + koinonia_sports_scores)
+            const sportsMap = new Map();
+            if (tableSet.has('koinonia_sports_fest_scores')) {
+                const sfRows = await dbAll(
+                    db,
+                    `SELECT s.youth_id, y.name, kp.koinonia_alias,
+                            SUM(s.best_score) AS total_score,
+                            COUNT(DISTINCT s.sport_slug) AS sports_played
+                     FROM koinonia_sports_fest_scores s
+                     JOIN youth y ON y.id = s.youth_id
+                     LEFT JOIN koinonia_preferences kp ON kp.youth_id = y.id
+                     WHERE s.actor_type = 'member' AND s.youth_id IS NOT NULL
+                       AND COALESCE(kp.incognito_mode, 0) = 0
+                     GROUP BY s.youth_id`
+                ).catch(() => []);
+                for (const r of sfRows) {
+                    sportsMap.set(Number(r.youth_id), {
+                        youth_id: Number(r.youth_id),
+                        name: r.name,
+                        koinonia_alias: r.koinonia_alias,
+                        total_score: Number(r.total_score) || 0,
+                        sports_played: Number(r.sports_played) || 0
+                    });
+                }
+            }
+            if (tableSet.has('koinonia_sports_scores')) {
+                const hsRows = await dbAll(
+                    db,
+                    `SELECT s.youth_id, y.name, kp.koinonia_alias,
+                            MAX(s.score) AS hoops_best
+                     FROM koinonia_sports_scores s
+                     JOIN youth y ON y.id = s.youth_id
+                     LEFT JOIN koinonia_preferences kp ON kp.youth_id = y.id
+                     WHERE COALESCE(kp.incognito_mode, 0) = 0
+                     GROUP BY s.youth_id`
+                ).catch(() => []);
+                for (const r of hsRows) {
+                    const yid = Number(r.youth_id);
+                    const prev = sportsMap.get(yid) || {
+                        youth_id: yid,
+                        name: r.name,
+                        koinonia_alias: r.koinonia_alias,
+                        total_score: 0,
+                        sports_played: 0
+                    };
+                    prev.total_score += Number(r.hoops_best) || 0;
+                    prev.sports_played = Math.max(1, prev.sports_played);
+                    sportsMap.set(yid, prev);
+                }
+            }
+            const sportsRows = Array.from(sportsMap.values())
+                .filter((r) => r.total_score > 0)
+                .sort((a, b) => b.total_score - a.total_score || a.youth_id - b.youth_id)
+                .slice(0, 15);
+
+            // 4b. Summit Trials (fastest best_ms)
+            let summitRows = [];
+            if (tableSet.has('koinonia_summit_scores')) {
+                summitRows = await dbAll(
+                    db,
+                    `SELECT s.youth_id, y.name, kp.koinonia_alias,
+                            MIN(s.best_ms) AS best_ms,
+                            MIN(s.best_falls) AS best_falls,
+                            COUNT(DISTINCT s.course_slug) AS courses_cleared
+                     FROM koinonia_summit_scores s
+                     JOIN youth y ON y.id = s.youth_id
+                     LEFT JOIN koinonia_preferences kp ON kp.youth_id = y.id
+                     WHERE s.actor_type = 'member' AND s.youth_id IS NOT NULL
+                       AND COALESCE(kp.incognito_mode, 0) = 0
+                     GROUP BY s.youth_id
+                     ORDER BY best_ms ASC, best_falls ASC, s.youth_id ASC
+                     LIMIT 15`
+                ).catch(() => []);
+            }
+
+            // 4c. Story Rescue
+            const storyMap = new Map();
+            if (tableSet.has('koinonia_story_checkpoints')) {
+                const scRows = await dbAll(
+                    db,
+                    `SELECT c.youth_id, y.name, kp.koinonia_alias,
+                            SUM(COALESCE(c.campaign_score, 0)) AS story_score,
+                            COUNT(DISTINCT c.story_slug) AS stories_played
+                     FROM koinonia_story_checkpoints c
+                     JOIN youth y ON y.id = c.youth_id
+                     LEFT JOIN koinonia_preferences kp ON kp.youth_id = y.id
+                     WHERE COALESCE(kp.incognito_mode, 0) = 0
+                     GROUP BY c.youth_id`
+                ).catch(() => []);
+                for (const r of scRows) {
+                    storyMap.set(Number(r.youth_id), {
+                        youth_id: Number(r.youth_id),
+                        name: r.name,
+                        koinonia_alias: r.koinonia_alias,
+                        story_score: Number(r.story_score) || 0,
+                        stories_played: Number(r.stories_played) || 0
+                    });
+                }
+            }
+            if (tableSet.has('koinonia_story_progress')) {
+                const spRows = await dbAll(
+                    db,
+                    `SELECT p.youth_id, y.name, kp.koinonia_alias,
+                            SUM(COALESCE(p.completions, 0)) AS completions
+                     FROM koinonia_story_progress p
+                     JOIN youth y ON y.id = p.youth_id
+                     LEFT JOIN koinonia_preferences kp ON kp.youth_id = y.id
+                     WHERE COALESCE(kp.incognito_mode, 0) = 0
+                     GROUP BY p.youth_id`
+                ).catch(() => []);
+                for (const r of spRows) {
+                    const yid = Number(r.youth_id);
+                    const prev = storyMap.get(yid) || {
+                        youth_id: yid,
+                        name: r.name,
+                        koinonia_alias: r.koinonia_alias,
+                        story_score: 0,
+                        stories_played: 0
+                    };
+                    prev.story_score = Math.max(prev.story_score, (Number(r.completions) || 0) * 100);
+                    prev.stories_played = Math.max(prev.stories_played, Number(r.completions) || 0);
+                    storyMap.set(yid, prev);
+                }
+            }
+            const storyRows = Array.from(storyMap.values())
+                .filter((r) => r.story_score > 0 || r.stories_played > 0)
+                .sort((a, b) => b.story_score - a.story_score || b.stories_played - a.stories_played || a.youth_id - b.youth_id)
+                .slice(0, 15);
+
+            // 4d. Dawnbreak & Pulse
+            const dawnbreakMap = new Map();
+            if (tableSet.has('koinonia_season_progress')) {
+                const dbRows = await dbAll(
+                    db,
+                    `SELECT s.youth_id, y.name, kp.koinonia_alias,
+                            MAX(COALESCE(s.highest_completed_day, 0)) AS highest_day,
+                            MAX(COALESCE(s.coop_ops_completed, 0)) AS coop_ops
+                     FROM koinonia_season_progress s
+                     JOIN youth y ON y.id = s.youth_id
+                     LEFT JOIN koinonia_preferences kp ON kp.youth_id = y.id
+                     WHERE s.actor_type = 'member' AND s.youth_id IS NOT NULL
+                       AND COALESCE(kp.incognito_mode, 0) = 0
+                     GROUP BY s.youth_id`
+                ).catch(() => []);
+                for (const r of dbRows) {
+                    dawnbreakMap.set(Number(r.youth_id), {
+                        youth_id: Number(r.youth_id),
+                        name: r.name,
+                        koinonia_alias: r.koinonia_alias,
+                        highest_day: Number(r.highest_day) || 0,
+                        pulse_points: 0
+                    });
+                }
+            }
+            if (tableSet.has('koinonia_dawnbreak_pulse_answers')) {
+                const pRows = await dbAll(
+                    db,
+                    `SELECT p.youth_id, y.name, kp.koinonia_alias,
+                            SUM(COALESCE(p.points_earned, 0)) AS pulse_points
+                     FROM koinonia_dawnbreak_pulse_answers p
+                     JOIN youth y ON y.id = p.youth_id
+                     LEFT JOIN koinonia_preferences kp ON kp.youth_id = y.id
+                     WHERE p.actor_type = 'member' AND p.youth_id IS NOT NULL
+                       AND COALESCE(kp.incognito_mode, 0) = 0
+                     GROUP BY p.youth_id`
+                ).catch(() => []);
+                for (const r of pRows) {
+                    const yid = Number(r.youth_id);
+                    const prev = dawnbreakMap.get(yid) || {
+                        youth_id: yid,
+                        name: r.name,
+                        koinonia_alias: r.koinonia_alias,
+                        highest_day: 0,
+                        pulse_points: 0
+                    };
+                    prev.pulse_points = Number(r.pulse_points) || 0;
+                    dawnbreakMap.set(yid, prev);
+                }
+            }
+            const dawnbreakRows = Array.from(dawnbreakMap.values())
+                .map((r) => ({ ...r, total_score: (r.highest_day * 100) + r.pulse_points }))
+                .filter((r) => r.total_score > 0)
+                .sort((a, b) => b.total_score - a.total_score || b.highest_day - a.highest_day || a.youth_id - b.youth_id)
+                .slice(0, 15);
+
+            // 4e. Builders Bay
+            let buildersRows = [];
+            if (tableSet.has('koinonia_builders_scores')) {
+                buildersRows = await dbAll(
+                    db,
+                    `SELECT b.youth_id, y.name, kp.koinonia_alias,
+                            MIN(b.best_ms) AS best_ms,
+                            COUNT(DISTINCT b.mission_slug) AS missions_cleared
+                     FROM koinonia_builders_scores b
+                     JOIN youth y ON y.id = b.youth_id
+                     LEFT JOIN koinonia_preferences kp ON kp.youth_id = y.id
+                     WHERE b.actor_type = 'member' AND b.youth_id IS NOT NULL
+                       AND COALESCE(kp.incognito_mode, 0) = 0
+                     GROUP BY b.youth_id
+                     ORDER BY best_ms ASC, b.youth_id ASC
+                     LIMIT 15`
+                ).catch(() => []);
+            }
+
+            // Single batch avatar hydration across every distinct youthId on the hub
+            const allYouthIds = new Set();
+            for (const list of [gatheringRows, serviceRows, sparksRows, sportsRows, summitRows, storyRows, dawnbreakRows, buildersRows]) {
+                for (let i = 0; i < list.length; i += 1) {
+                    const yid = Number(list[i] && list[i].youth_id);
+                    if (Number.isInteger(yid) && yid > 0) allYouthIds.add(yid);
+                }
+            }
+            const avatarMap = await batchHydrateLeaderboardAvatars(db, Array.from(allYouthIds)).catch(() => new Map());
+
+            const mapEntry = (row, idx, { metricValue, metricLabel, subMeta = '', crestIcon = null }) => {
+                const yid = Number(row.youth_id);
+                return {
+                    rank: idx + 1,
+                    youthId: yid,
+                    actorKey: deriveMemberOpaqueKey('member', yid),
+                    displayName: formatRankingDisplayName(row),
+                    metricValue,
+                    metricLabel,
+                    subMeta,
+                    crestIcon: crestIcon || (idx === 0 ? '👑' : (idx === 1 ? '🥈' : (idx === 2 ? '🥉' : '✨'))),
+                    avatar: avatarMap.get(yid) || { ...DEFAULT_AVATAR_CONFIG },
+                    isSelf: Boolean(callerYouthId && yid === callerYouthId)
+                };
+            };
+
+            const realLifeGatherings = gatheringRows.map((r, i) => mapEntry(r, i, {
+                metricValue: Number(r.metric_val) || 0,
+                metricLabel: `${Number(r.metric_val) || 0} ${Number(r.metric_val) === 1 ? 'Gathering' : 'Gatherings'}`,
+                subMeta: 'Showing up together'
+            }));
+            const serviceCrew = serviceRows.map((r, i) => mapEntry(r, i, {
+                metricValue: Number(r.metric_val) || 0,
+                metricLabel: r.shifts_served > 0
+                    ? `${r.shifts_served} ${r.shifts_served === 1 ? 'Event' : 'Events'} Served`
+                    : `${r.ministries_count} ${r.ministries_count === 1 ? 'Crew' : 'Crews'}`,
+                subMeta: r.ministries_count > 0 ? `${r.ministries_count} active crew` : 'Event crew'
+            }));
+            const islandSparks = sparksRows.map((r, i) => mapEntry(r, i, {
+                metricValue: Number(r.metric_val) || 0,
+                metricLabel: `${Number(r.metric_val) || 0} ✨`,
+                subMeta: Number(r.streak_days) > 0 ? `🔥 ${Number(r.streak_days)}d rhythm` : 'Island Sparks'
+            }));
+
+            const games = {
+                sports: sportsRows.map((r, i) => mapEntry(r, i, {
+                    metricValue: Number(r.total_score) || 0,
+                    metricLabel: `${Number(r.total_score) || 0} pts`,
+                    subMeta: `${Number(r.sports_played) || 1} sport${Number(r.sports_played) === 1 ? '' : 's'}`
+                })),
+                summit: summitRows.map((r, i) => mapEntry(r, i, {
+                    metricValue: Number(r.best_ms) || 0,
+                    metricLabel: formatMsShort(r.best_ms),
+                    subMeta: `${Number(r.best_falls) || 0} falls`,
+                    crestIcon: Number(r.best_falls) === 0 ? '👑' : null
+                })),
+                story_rescue: storyRows.map((r, i) => mapEntry(r, i, {
+                    metricValue: Number(r.story_score) || 0,
+                    metricLabel: `${Number(r.story_score) || 0} pts`,
+                    subMeta: `${Number(r.stories_played) || 1} chapter${Number(r.stories_played) === 1 ? '' : 's'}`
+                })),
+                dawnbreak_pulse: dawnbreakRows.map((r, i) => mapEntry(r, i, {
+                    metricValue: Number(r.total_score) || 0,
+                    metricLabel: r.highest_day > 0 ? `Day ${r.highest_day}` : `${r.pulse_points} pts`,
+                    subMeta: r.pulse_points > 0 ? `${r.pulse_points} Pulse pts` : 'Dawnbreak Saga'
+                })),
+                builders_bay: buildersRows.map((r, i) => mapEntry(r, i, {
+                    metricValue: Number(r.best_ms) || 0,
+                    metricLabel: formatMsShort(r.best_ms),
+                    subMeta: `${Number(r.missions_cleared) || 1} mission${Number(r.missions_cleared) === 1 ? '' : 's'}`
+                }))
+            };
+
+            const findRank = (list) => {
+                if (callerIncognito || !callerYouthId) return null;
+                const hit = list.find((e) => e.youthId === callerYouthId);
+                return hit ? hit.rank : null;
+            };
+
+            return res.status(200).json({
+                ok: true,
+                disclaimer: TROPHY_HUB_DISCLAIMER,
+                callerStanding: {
+                    youthId: callerYouthId,
+                    isIncognito: callerIncognito,
+                    incognitoNote: callerIncognito
+                        ? 'Incognito Mode is ON — your fellowship & scores stay private and hidden from public rankings.'
+                        : null,
+                    real_life_gatherings: { count: callerGatheringCount, rank: findRank(realLifeGatherings) },
+                    service_crew: { count: callerServiceCount, rank: findRank(serviceCrew) },
+                    island_sparks: { count: callerSparks, rank: findRank(islandSparks) }
+                },
+                categories: {
+                    real_life_gatherings: realLifeGatherings,
+                    service_crew: serviceCrew,
+                    island_sparks: islandSparks,
+                    games
+                }
+            });
+        } catch (err) {
+            console.error('[KOINONIA] GET /rankings/hub failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to load Community Trophy Rankings Hub.' });
+        }
+    });
+
+    app.get('/api/koinonia/rankings/player/:youthId', requireAuth, async (req, res) => {
+        setPrivateNoStoreHeaders(res);
+        try {
+            const targetId = Number(req.params.youthId);
+            if (!Number.isInteger(targetId) || targetId <= 0) {
+                return res.status(400).json({ ok: false, error: 'Invalid player ID.' });
+            }
+            const { youthId: callerYouthId } = getCallerLobbyIdentity(req.auth);
+            const pref = await dbGet(
+                db,
+                `SELECT koinonia_alias, COALESCE(incognito_mode, 0) AS incognito_mode FROM koinonia_preferences WHERE youth_id = ? LIMIT 1`,
+                [targetId]
+            ).catch(() => null);
+            if (pref && Number(pref.incognito_mode) === 1 && targetId !== callerYouthId) {
+                return res.status(404).json({ ok: false, error: 'Player profile is private.' });
+            }
+            const yRow = await dbGet(db, `SELECT id, name FROM youth WHERE id = ? LIMIT 1`, [targetId]).catch(() => null);
+            if (!yRow) {
+                return res.status(404).json({ ok: false, error: 'Player not found.' });
+            }
+            const [info, avatarMap] = await Promise.all([
+                getCachedMemberShowcase(targetId, null, { forceRefresh: false }),
+                batchHydrateLeaderboardAvatars(db, [targetId]).catch(() => new Map())
+            ]);
+            return res.status(200).json({
+                ok: true,
+                player: {
+                    youthId: targetId,
+                    actorKey: deriveMemberOpaqueKey('member', targetId),
+                    displayName: formatRankingDisplayName({ name: yRow.name, koinonia_alias: pref && pref.koinonia_alias }),
+                    avatar: avatarMap.get(targetId) || { ...DEFAULT_AVATAR_CONFIG },
+                    showcase: info && info.showcase ? info.showcase : null,
+                    isSelf: Boolean(callerYouthId && targetId === callerYouthId)
+                }
+            });
+        } catch (err) {
+            console.error('[KOINONIA] GET /rankings/player/:youthId failed:', err && err.message ? err.message : err);
+            return res.status(500).json({ ok: false, error: 'Unable to load player showcase.' });
+        }
     });
 
     app.post('/api/koinonia/moderation/igns/censor', requireAuth, async (req, res) => {

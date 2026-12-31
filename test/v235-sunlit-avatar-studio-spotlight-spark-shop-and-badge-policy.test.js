@@ -4,7 +4,7 @@
  * FOG Portal v235 — Sunlit Storybook Avatar Studio, Zoom-In Character Spotlight,
  * Daily Visit Sparks & Everyday Spark Shop vs. Unbuyable Real-Life Perks,
  * Leader Badge Visibility Policy (allow_hide_badges default OFF),
- * Visible Floating Pinned Badges & fog-portal-v241 Parity
+ * Visible Floating Pinned Badges & fog-portal-v242 Parity
  *
  * test/v235-sunlit-avatar-studio-spotlight-spark-shop-and-badge-policy.test.js
  */
@@ -1060,8 +1060,8 @@ test('v235 — Sunlit Avatar Studio, Zoom-In Spotlight, Daily Sparks Shop vs. Un
             fsp.readFile(path.join(ROOT, 'public', 'js', 'koinonia-obby-core.js'), 'utf8')
         ]);
 
-        assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v241';"));
-        assert.ok(sw.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v241';"));
+        assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v242';"));
+        assert.ok(sw.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v242';"));
         for (const [label, src] of [['sw.js', sw], ['index.html', indexHtml], ['play.html', playHtml], ['play-join.html', playJoinHtml], ['faq.js', faqJs]]) {
             assert.equal(src.includes('?v=234'), false, `${label} must have zero stale ?v=234 references`);
         }
@@ -1076,9 +1076,9 @@ test('v235 — Sunlit Avatar Studio, Zoom-In Spotlight, Daily Sparks Shop vs. Un
         assert.equal(obbyImports.length, 3, `Expected exact 3 top-level static ESM imports in koinonia-obby-core.js, found ${obbyImports.length}`);
 
         // FAQ v235 parity & Clean Copy Rule (zero unnecessary "3D" labels in new v235 FAQ guides)
-        assert.equal(FAQ_ASSET_VERSION, '241');
+        assert.equal(FAQ_ASSET_VERSION, '242');
         assert.equal(faqHtml, renderFaqPageHtml({ authenticated: false }));
-        assert.ok(faqHtml.includes('Synced · v241 / Current Portal Features'));
+        assert.ok(faqHtml.includes('Synced · v242 / Current Portal Features'));
         for (const guideId of [
             'growth-koinonia-v235-sunlit-avatar-studio-and-spark-shop',
             'growth-koinonia-v235-unbuyable-real-life-perks',

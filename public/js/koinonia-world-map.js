@@ -2035,6 +2035,7 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
     };
 
     let plazaLampBaseGlow = initialWarmLamp ? (isRestMode ? 2.35 : 1.95) : 1.05;
+    let studioCameraActive = false;
 
     const worldCtx = {
         scene,
@@ -2056,6 +2057,14 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
         planterPotsInst,
         planterBloomsInst,
         getPlazaLampBaseGlow() { return plazaLampBaseGlow; },
+        isStudioCameraActive() { return studioCameraActive; },
+        setStudioCameraActive(active) {
+            studioCameraActive = Boolean(active);
+            if (plazaLampsGroup) {
+                plazaLampsGroup.visible = !studioCameraActive;
+            }
+            return studioCameraActive;
+        },
         setTimeOfDay({ isRestMode: nextRest, timePhase: nextPhase } = {}) {
             const rest = Boolean(nextRest);
             const phase = String(nextPhase || (rest ? 'night' : 'day')).toLowerCase();
@@ -3936,6 +3945,17 @@ export function flyCameraToPlace(orbitState, place = null, { isOverview = false,
         while (delta < -Math.PI) delta += Math.PI * 2;
         orbitState.targetAzimuth += delta;
     }
+}
+
+export function setStudioCameraActive(worldCtx, active = false) {
+    if (!worldCtx) return false;
+    if (typeof worldCtx.setStudioCameraActive === 'function') {
+        return worldCtx.setStudioCameraActive(Boolean(active));
+    }
+    if (worldCtx.plazaLampsGroup) {
+        worldCtx.plazaLampsGroup.visible = !Boolean(active);
+    }
+    return Boolean(active);
 }
 
 export function updateArchipelagoCamera(camera, orbitState, dt) {

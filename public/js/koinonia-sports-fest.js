@@ -17,9 +17,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=241';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=241';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=241';
+import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=242';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=242';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=242';
 
 const OVERLAY_ID = 'koinoniaSportsFestOverlay';
 
@@ -3137,8 +3137,8 @@ const KoinoniaSportsFest = {
             body.innerHTML = `
                 <div class="ksf-mp-room-code">
                     <div>
-                        <small style="display:block;color:#0F766E;font-weight:700;">ROOM CODE (${escapeHtml(modeTag)})</small>
-                        <strong style="font-size:1.35rem;letter-spacing:0.16em;">${escapeHtml(room.code)}</strong>
+                        <small style="display:block;color:#0F766E;font-weight:700;">LIVE PARTY SQUAD (${escapeHtml(modeTag)})</small>
+                        <strong style="font-size:1.05rem;">🤝 Match Room Connected</strong>
                     </div>
                     <span class="eh-sports-live-badge">${Number(room.playerCount)}/${Number(room.maxPlayers)} Players</span>
                 </div>
@@ -3169,14 +3169,9 @@ const KoinoniaSportsFest = {
             </div>
             <div class="ksf-mp-divider"><span>${dividerLabel}</span></div>
             <div class="ksf-mp-modes">${modePillsHtml}</div>
-            <div class="kst-actions">
-                <button type="button" class="kst-btn kst-btn--primary" data-ksf-mp-host="1">🏠 Host Room</button>
-                <button type="button" class="kst-btn kst-btn--secondary" data-ksf-mp-quick="1">⚡ Quick Match</button>
-            </div>
-            <button type="button" class="kst-btn kst-btn--secondary" data-ksf-open-online-lobby="1" style="width:100%;margin-top:6px;">🎮 Invite Online Friends</button>
-            <div class="ksf-mp-join-row">
-                <input type="text" maxlength="4" class="ksf-mp-code-input" data-ksf-mp-code-input="1" placeholder="ABCD" aria-label="4-letter Room Code">
-                <button type="button" class="kst-btn kst-btn--secondary" data-ksf-mp-join="1">Join Code</button>
+            <button type="button" class="kst-btn kst-btn--primary" data-ksf-open-party-room="1" data-ksf-open-online-lobby="1" style="width:100%;margin-top:4px;">🤝 Play with Friends (Party Room)</button>
+            <div class="kst-actions" style="margin-top:6px;">
+                <button type="button" class="kst-btn kst-btn--secondary" data-ksf-mp-quick="1" style="width:100%;">⚡ Quick Match</button>
             </div>
             ${this.mpState.statusNote ? `<div class="kst-note">${escapeHtml(this.mpState.statusNote)}</div>` : ''}
             <button type="button" class="kst-btn kst-btn--ghost" data-ksf-close="1">← Back to Play Sports</button>
@@ -3218,6 +3213,24 @@ const KoinoniaSportsFest = {
             this.setLobbyOpen(true);
         } else {
             this.mpState.preGameWaiting = false;
+        }
+        if (this.opts && this.opts.joinRoomCode && meta.supportsMultiplayer) {
+            const internalCode = String(this.opts.joinRoomCode).trim().toUpperCase();
+            this.setLobbyOpen(true);
+            this.ensureSportsWsConnected(() => {
+                if (this.opts.isPartyHost) {
+                    this.sendWs({
+                        type: 'create_room',
+                        sportSlug: this.uiState.sportSlug,
+                        mode: this.mpState.selectedMode,
+                        variant: this.mpState.selectedVariant,
+                        roomCode: internalCode,
+                        quickMatch: false
+                    });
+                } else {
+                    this.sendWs({ type: 'join_room', code: internalCode });
+                }
+            });
         }
     },
 
@@ -3351,7 +3364,10 @@ const KoinoniaSportsFest = {
                 };
                 const mode = modeMap[slug] || 'pickleball';
                 const rc = (this.mpState && this.mpState.roomCode) || '';
-                if (typeof window !== 'undefined' && window.EmberHaven3D && typeof window.EmberHaven3D.openOnlineLobbyModal === 'function') {
+                if (typeof window !== 'undefined' && window.EmberHaven3D && typeof window.EmberHaven3D.openGamePartyRoom === 'function') {
+                    this.close();
+                    void window.EmberHaven3D.openGamePartyRoom({ gameMode: mode, subMode: this.mpState.selectedMode || '' });
+                } else if (typeof window !== 'undefined' && window.EmberHaven3D && typeof window.EmberHaven3D.openOnlineLobbyModal === 'function') {
                     this.close();
                     void window.EmberHaven3D.openOnlineLobbyModal({ mode, roomCode: rc });
                 }

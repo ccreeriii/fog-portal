@@ -19,9 +19,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=241';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=241';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, stepAvatarHeading } from './koinonia-main-map-rig.js?v=241';
+import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=242';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=242';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, stepAvatarHeading } from './koinonia-main-map-rig.js?v=242';
 
 const OVERLAY_ID = 'koinoniaBuildersBayOverlay';
 
@@ -1717,6 +1717,17 @@ const KoinoniaBuildersBay = {
                 this.launchPlay('solo_bot');
                 return;
             }
+            if (target.closest('[data-kbb-open-party-room]')) {
+                this.uiState.errorMsg = '';
+                const missionSlug = this.uiState.selectedMission || 'bridge-crossing';
+                if (typeof window !== 'undefined' && window.EmberHaven3D && typeof window.EmberHaven3D.openGamePartyRoom === 'function') {
+                    this.close();
+                    void window.EmberHaven3D.openGamePartyRoom({ gameMode: 'builders_bay', subMode: missionSlug });
+                } else {
+                    void this.createRoom();
+                }
+                return;
+            }
             if (target.closest('[data-kbb-host-room]')) {
                 this.uiState.errorMsg = '';
                 void this.createRoom();
@@ -2730,27 +2741,23 @@ const KoinoniaBuildersBay = {
             ? `
                 <div class="eh-goal-banner">
                     <div class="eh-goal-banner__head">
-                        <strong>Squad Code: ${escapeHtml(room.code)}</strong>
-                        <button type="button" class="eh-btn-sm" data-kbb-copy-code="${escapeHtml(room.code)}">🔗 Copy Invite Link</button>
+                        <strong>🤝 Builders Party Connected</strong>
+                        <span class="eh-sports-live-badge">${Number(room.playerCount)} / ${Number(room.maxPlayers)} Ready</span>
                     </div>
-                    <small>${Number(room.playerCount)} / ${Number(room.maxPlayers)} Builders Ready · Mission: ${escapeHtml(getMissionMeta(room.missionSlug).shortTitle)}</small>
+                    <small>Mission: ${escapeHtml(getMissionMeta(room.missionSlug).shortTitle)}</small>
                     <div class="kcf-members-row" style="margin-top:8px;">
                         ${(room.players || []).map((p) => `<span class="kcf-member-chip"><strong>${escapeHtml(p.displayName)}</strong><small>${p.isHost ? 'Host' : (p.actorType === 'guest' ? 'Guest' : 'Member')}</small></span>`).join('')}
                     </div>
                     <div class="kst-actions" style="margin-top:10px;margin-bottom:0;">
-                        <button type="button" class="kst-btn kst-btn--primary" data-kbb-start-room="1">🚀 Start 3D Harbor Mission</button>
-                        <button type="button" class="kst-btn kst-btn--ghost" data-kbb-cancel-new-squad="1">🔄 Cancel / New Squad</button>
+                        <button type="button" class="kst-btn kst-btn--primary" data-kbb-start-room="1">🚀 Start Harbor Mission</button>
+                        <button type="button" class="kst-btn kst-btn--ghost" data-kbb-cancel-new-squad="1">🔄 Leave Squad</button>
                     </div>
                 </div>
             `
             : `
                 <div class="kst-actions">
                     <button type="button" class="kst-btn kst-btn--primary" data-kbb-play-solo="1">🤖 Play Solo + Bot (Pip)</button>
-                    <button type="button" class="kst-btn kst-btn--secondary" data-kbb-host-room="1">🤝 Host 2–4P Squad</button>
-                </div>
-                <div class="eh-pcoop-join-row">
-                    <input type="text" class="kp-input" maxlength="4" placeholder="4-letter code (e.g. ABCD)" value="${escapeHtml(this.uiState.joinCodeInput)}" data-kbb-code-input="1">
-                    <button type="button" class="kst-btn kst-btn--ghost" data-kbb-join-room="1">Join Squad</button>
+                    <button type="button" class="kst-btn kst-btn--secondary" data-kbb-open-party-room="1">🤝 Play with Friends (Party Room)</button>
                 </div>
             `;
 
