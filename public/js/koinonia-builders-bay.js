@@ -19,9 +19,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=238';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=238';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, stepAvatarHeading } from './koinonia-main-map-rig.js?v=238';
+import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=239';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=239';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, stepAvatarHeading } from './koinonia-main-map-rig.js?v=239';
 
 const OVERLAY_ID = 'koinoniaBuildersBayOverlay';
 
@@ -438,7 +438,7 @@ export function createBuildersBayEngine(options = {}) {
         camState.aspect = w / Math.max(1, h);
         const initPortrait = camState.aspect < 0.85;
         const initFov = initPortrait ? Math.min(66, 54 + (0.85 - camState.aspect) * 32) : 54;
-        camera = new T.PerspectiveCamera(initFov, camState.aspect, 0.2, 420);
+        camera = new T.PerspectiveCamera(initFov, camState.aspect, 0.35, 320);
         const initDist = initPortrait ? 13.5 : 10.5;
         camera.position.set(state.player.x, state.player.y + 7.8, state.player.z + initDist);
         if (typeof camera.lookAt === 'function') {
@@ -592,9 +592,17 @@ export function createBuildersBayEngine(options = {}) {
                 const pl = layout.plates[i];
                 const m = new T.Mesh(
                     trackGeo(new T.CylinderGeometry(0.95, 1.05, 0.18, 12)),
-                    trackMat(new T.MeshStandardMaterial({ color: 0xEA580C, emissive: 0x9A3412, emissiveIntensity: 0.4 }))
+                    trackMat(new T.MeshStandardMaterial({
+                        color: 0xEA580C,
+                        emissive: 0x9A3412,
+                        emissiveIntensity: 0.4,
+                        polygonOffset: true,
+                        polygonOffsetFactor: -1,
+                        polygonOffsetUnits: -1
+                    }))
                 );
-                m.position.set(pl.x, pl.y, pl.z);
+                m.position.set(pl.x, pl.y + 0.04, pl.z);
+                m.receiveShadow = false;
                 scene.add(m);
                 plateMeshes.set(pl.id, m);
             }
@@ -646,10 +654,19 @@ export function createBuildersBayEngine(options = {}) {
             if (typeof T.PlaneGeometry === 'function') {
                 tidePlaneMesh = new T.Mesh(
                     trackGeo(new T.PlaneGeometry(34, 58, 1, 1)),
-                    trackMat(new T.MeshStandardMaterial({ color: 0x38BDF8, transparent: true, opacity: 0.42, roughness: 0.3 }))
+                    trackMat(new T.MeshStandardMaterial({
+                        color: 0x38BDF8,
+                        transparent: true,
+                        opacity: 0.42,
+                        roughness: 0.3,
+                        polygonOffset: true,
+                        polygonOffsetFactor: -1,
+                        polygonOffsetUnits: -1
+                    }))
                 );
                 tidePlaneMesh.rotation.x = -Math.PI / 2;
                 tidePlaneMesh.position.set(0, -0.35, -22);
+                tidePlaneMesh.receiveShadow = false;
                 scene.add(tidePlaneMesh);
             }
         } else if (missionSlug === 'supply-rescue') {
@@ -2205,7 +2222,16 @@ const KoinoniaBuildersBay = {
 
     syncCalloutTray() {
         const tray = this.overlayEl && this.overlayEl.querySelector('[data-kbb-callout-tray]');
-        if (tray) tray.hidden = !this.uiState.calloutsOpen;
+        const isOpen = Boolean(this.uiState.calloutsOpen);
+        if (tray) tray.hidden = !isOpen;
+        const hud = this.overlayEl && this.overlayEl.querySelector('.kbb-hud');
+        if (hud && hud.classList) {
+            hud.classList.toggle('kbb-hud--callouts-open', isOpen);
+        }
+        const zoomDock = this.overlayEl && this.overlayEl.querySelector('.kbb-zoom-dock');
+        if (zoomDock) {
+            zoomDock.setAttribute('aria-hidden', isOpen ? 'true' : 'false');
+        }
     },
 
     launchPlay(mode = 'solo_bot') {
@@ -2477,9 +2503,9 @@ const KoinoniaBuildersBay = {
         if (timerEl) timerEl.textContent = formatBuildersTimeMs(snap.elapsedMs);
         const objEl = this.overlayEl.querySelector('[data-kbb-objective]');
         if (objEl) {
-            if (snap.missionSlug === 'bridge-crossing') objEl.textContent = `🌉 Bridges ${snap.bridgesLockedCount}/3`;
-            else if (snap.missionSlug === 'lantern-relay') objEl.textContent = `🏮 Beacons ${snap.beaconsLitCount}/5 · Relays ${snap.relaysCount}`;
-            else objEl.textContent = `📦 Crates ${snap.deliveredCount}/6 · Revives ${snap.revivesCount}`;
+            if (snap.missionSlug === 'bridge-crossing') objEl.textContent = `${snap.bridgesLockedCount}/3`;
+            else if (snap.missionSlug === 'lantern-relay') objEl.textContent = `${snap.beaconsLitCount}/5 · ${snap.relaysCount} relays`;
+            else objEl.textContent = `${snap.deliveredCount}/6`;
         }
         const promptEl = this.overlayEl.querySelector('[data-kbb-prompt]');
         if (promptEl && snap.statusPrompt) promptEl.textContent = snap.statusPrompt;
@@ -2566,24 +2592,31 @@ const KoinoniaBuildersBay = {
             const guide = this.getMissionGuide(mission.slug);
             const exitBtnHtml = isCoop
                 ? (isHost
-                    ? `<button type="button" class="kbb-hud-btn kbb-hud-btn--wide" data-kbb-cancel-lobby="1" aria-label="Back to Lobby">⏹ Back to Lobby</button>`
-                    : `<button type="button" class="kbb-hud-btn kbb-hud-btn--wide" data-kbb-leave-squad="1" aria-label="Leave Squad">Leave Squad</button>`)
+                    ? `<button type="button" class="kbb-hud-btn kbb-hud-btn--wide kbb-hud-btn--lobby" data-kbb-cancel-lobby="1" aria-label="Back to Lobby" title="Back to Lobby">← Lobby</button>`
+                    : `<button type="button" class="kbb-hud-btn kbb-hud-btn--wide kbb-hud-btn--lobby" data-kbb-leave-squad="1" aria-label="Leave Squad" title="Leave Squad">← Leave</button>`)
                 : `<button type="button" class="kbb-hud-btn" data-kbb-back-lobby="1" aria-label="Exit Mission">✕</button>`;
+
+            const compactGoalInit = mission.slug === 'bridge-crossing'
+                ? '0/3'
+                : (mission.slug === 'lantern-relay' ? '0/5' : '0/6');
 
             this.overlayEl.innerHTML = `
                 <div class="kbb-stage">
                     <div class="kbb-canvas-host" data-kbb-canvas-host="1"></div>
                     <div class="kbb-hud">
                         <div class="kbb-topbar">
-                            <div class="kbb-pill">
-                                <strong>${escapeHtml(mission.icon)} ${escapeHtml(mission.shortTitle)}</strong>
-                                <span data-kbb-objective="1">${escapeHtml(mission.goalLabel)}</span>
-                            </div>
-                            <div class="kbb-topbar__right">
-                                <span class="kbb-pill kbb-pill--timer" data-kbb-timer="1">00:00.0</span>
-                                <button type="button" class="kbb-hud-btn" data-kbb-open-guide="1" aria-label="Goal &amp; How to Play" title="Goal &amp; How to Play">❓</button>
-                                <button type="button" class="kbb-hud-btn" data-kbb-toggle-callouts="1" aria-label="Preset Teamwork Callouts" title="Quick Callouts">💬</button>
-                                ${exitBtnHtml}
+                            <div class="kbb-topbar__row1">
+                                <div class="kbb-pill kbb-pill--mission">
+                                    <strong>${escapeHtml(mission.icon)} ${escapeHtml(mission.shortTitle)}</strong>
+                                    <span class="kbb-pill__sep" aria-hidden="true">·</span>
+                                    <span class="kbb-pill__count" data-kbb-objective="1">${escapeHtml(compactGoalInit)}</span>
+                                </div>
+                                <div class="kbb-topbar__right">
+                                    <span class="kbb-pill kbb-pill--timer" data-kbb-timer="1">00:00.0</span>
+                                    <button type="button" class="kbb-hud-btn" data-kbb-open-guide="1" aria-label="Goal &amp; How to Play" title="Goal &amp; How to Play">❓</button>
+                                    <button type="button" class="kbb-hud-btn" data-kbb-toggle-callouts="1" aria-label="Preset Teamwork Callouts" title="Quick Callouts">💬</button>
+                                    ${exitBtnHtml}
+                                </div>
                             </div>
                         </div>
                         <div class="kbb-prompt-bar" data-kbb-prompt="1">Work together to complete ${escapeHtml(mission.shortTitle)}!</div>

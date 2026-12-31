@@ -327,7 +327,7 @@
                 out.aura = resolveAllowedToken(rawAura, ALLOWED_SETS.aura, null, 'none');
             }
             if (Array.isArray(rawPinned)) {
-                out.pinnedBadges = rawPinned.slice(0, 3);
+                out.pinnedBadges = rawPinned.slice(0, 6);
             }
             const rawRegalia = src.regaliaIds !== undefined ? src.regaliaIds : src.regalia_ids;
             if (Array.isArray(rawRegalia)) {
@@ -1032,52 +1032,32 @@
             }
 
             if (backGear === 'steward-sash' || backGear === 'golden-sash') {
+                // v239 — Ribbonless Marshal/Sheriff Star Chest Medal Emblem (replaces broken YZ torus hoop)
                 const isGold = backGear === 'golden-sash';
-                const sashMat = new THREE.MeshStandardMaterial({
-                    color: isGold ? 0xF59E0B : 0xD97706,
-                    emissive: isGold ? 0xB45309 : 0x000000,
-                    emissiveIntensity: isGold ? 0.35 : 0,
-                    roughness: isGold ? 0.32 : 0.6,
-                    metalness: isGold ? 0.65 : 0.25
-                });
-                const crestMat = new THREE.MeshStandardMaterial({
-                    color: 0xFEF08A,
-                    emissive: 0xF59E0B,
-                    emissiveIntensity: 0.55,
-                    roughness: 0.28,
-                    metalness: 0.7
-                });
-
-                const diag = createMesh(THREE, new THREE.TorusGeometry(0.245, 0.028, 6, 16), sashMat, options);
-                diag.position.set(0, 0.46, 0);
-                diag.rotation.y = Math.PI * 0.5;
-                diag.rotation.x = 0.58;
-                backGearGroup.add(diag);
-                const crest = createMesh(THREE, new THREE.OctahedronGeometry(0.045, 0), crestMat, options);
-                crest.position.set(-0.11, 0.50, 0.20);
-                crest.scale.set(1, 1, 0.45);
-                backGearGroup.add(crest);
+                const pin = createMarshalMedalPin(THREE, 'star', {
+                    metal: isGold ? 0xF59E0B : 0xD97706,
+                    accent: 0xFEF08A,
+                    emissive: isGold ? 0xB45309 : 0x92400E,
+                    emissiveIntensity: isGold ? 0.35 : 0.22
+                }, options);
+                pin.name = `avatar-back-${backGear}-pin`;
+                pin.position.set(-0.082, 0.50, 0.194);
+                backGearGroup.add(pin);
                 return;
             }
 
             if (backGear === 'campfire-medallion') {
-                const cordMat = new THREE.MeshStandardMaterial({ color: 0x78350F, roughness: 0.85, metalness: 0.05 });
-                const medalMat = new THREE.MeshStandardMaterial({
-                    color: 0xF59E0B,
+                // v239 — Ribbonless Circular Sheriff-Style Campfire Medallion Pin flush on chest (no neck ring)
+                const pin = createMarshalMedalPin(THREE, 'circle', {
+                    metal: 0xF59E0B,
+                    accent: 0xFEF08A,
                     emissive: 0xEA580C,
-                    emissiveIntensity: 0.45,
-                    roughness: 0.3,
-                    metalness: 0.65
-                });
-
-                const cord = createMesh(THREE, new THREE.TorusGeometry(0.16, 0.012, 5, 14), cordMat, options);
-                cord.position.set(0, 0.58, 0.02);
-                cord.rotation.x = Math.PI * 0.44;
-                backGearGroup.add(cord);
-                const medal = createMesh(THREE, new THREE.CylinderGeometry(0.058, 0.058, 0.022, 8), medalMat, options);
-                medal.position.set(0, 0.47, 0.215);
-                medal.rotation.x = Math.PI * 0.5;
-                backGearGroup.add(medal);
+                    emissiveIntensity: 0.35
+                }, options);
+                pin.name = 'avatar-back-campfire-medallion-pin';
+                pin.position.set(0.0, 0.49, 0.196);
+                pin.scale.setScalar(1.18);
+                backGearGroup.add(pin);
                 return;
             }
 
@@ -1232,39 +1212,114 @@
             }
         }
 
-        function populateChestCrestGroup(THREE, crestGroup, pinnedBadges, options) {
-            const count = Array.isArray(pinnedBadges) ? Math.min(3, pinnedBadges.length) : 0;
-            if (count <= 0) return;
+        const MARSHAL_PIN_PALETTES = Object.freeze([
+            Object.freeze({ name: 'sunrise-gold', metal: 0xF59E0B, accent: 0xFEF08A, emissive: 0xB45309, emissiveIntensity: 0.32 }),
+            Object.freeze({ name: 'coastal-teal', metal: 0x0D9488, accent: 0x99F6E4, emissive: 0x0F766E, emissiveIntensity: 0.28 }),
+            Object.freeze({ name: 'sky-blue', metal: 0x0284C7, accent: 0xBAE6FD, emissive: 0x0369A1, emissiveIntensity: 0.28 }),
+            Object.freeze({ name: 'warm-coral', metal: 0xEA580C, accent: 0xFDE68A, emissive: 0xC2410C, emissiveIntensity: 0.32 })
+        ]);
 
-            const goldMat = new THREE.MeshStandardMaterial({
-                color: 0xF59E0B,
-                emissive: 0xEA580C,
-                emissiveIntensity: 0.45,
+        function resolveMarshalPinPalette(badgeItem, index) {
+            const tier = badgeItem && typeof badgeItem === 'object'
+                ? String(badgeItem.tier || badgeItem.category || '').trim().toLowerCase()
+                : '';
+            if (tier === 'legend' || tier === 'lifetime') return MARSHAL_PIN_PALETTES[3];
+            if (tier === 'steward' || tier === 'role') return MARSHAL_PIN_PALETTES[0];
+            if (tier === 'gatherer') return MARSHAL_PIN_PALETTES[2];
+            if (tier === 'digital_keepsake') return MARSHAL_PIN_PALETTES[1];
+            return MARSHAL_PIN_PALETTES[Math.abs(Number(index) || 0) % MARSHAL_PIN_PALETTES.length];
+        }
+
+        /**
+         * v239 — Builds a sleek, ribbonless Marshal / Sheriff-style Star or Circle metallic chest medal pin.
+         * Zero dangling ribbons, zero neck-crossing hoops, zero ConeGeometry, 100% disposable.
+         */
+        function createMarshalMedalPin(THREE, style, palette, options) {
+            const pal = palette || MARSHAL_PIN_PALETTES[0];
+            const pinRoot = new THREE.Group();
+            pinRoot.userData.isMarshalMedalPin = true;
+            pinRoot.userData.marshalPinStyle = style === 'circle' ? 'circle' : 'star';
+
+            const metalMat = new THREE.MeshStandardMaterial({
+                color: pal.metal,
+                emissive: pal.emissive || 0x000000,
+                emissiveIntensity: pal.emissiveIntensity || 0.25,
                 roughness: 0.28,
-                metalness: 0.72
+                metalness: 0.76
             });
-            const tealMat = count > 1
-                ? new THREE.MeshStandardMaterial({
-                    color: 0x0EA5E9,
-                    emissive: 0x0284C7,
-                    emissiveIntensity: 0.38,
-                    roughness: 0.3,
-                    metalness: 0.65
-                })
-                : null;
+            const accentMat = new THREE.MeshStandardMaterial({
+                color: pal.accent || 0xFEF08A,
+                emissive: pal.metal,
+                emissiveIntensity: 0.35,
+                roughness: 0.22,
+                metalness: 0.65
+            });
+
+            if (style === 'circle') {
+                // Beveled circular Sheriff badge disc + metallic outer rim + center crest stud
+                const disc = createMesh(THREE, new THREE.CylinderGeometry(0.022, 0.024, 0.009, 10), metalMat, options);
+                disc.rotation.x = Math.PI * 0.5;
+                pinRoot.add(disc);
+
+                const rim = createMesh(THREE, new THREE.TorusGeometry(0.023, 0.0045, 5, 12), accentMat, options);
+                rim.position.set(0, 0, 0.003);
+                pinRoot.add(rim);
+
+                const stud = createMesh(THREE, new THREE.OctahedronGeometry(0.011, 0), accentMat, options);
+                stud.position.set(0, 0, 0.007);
+                stud.scale.set(1, 1, 0.45);
+                pinRoot.add(stud);
+            } else {
+                // Crisp 6-point Marshal star built from beveled disc backing + 3 crossed metallic star rays + center stud
+                const backing = createMesh(THREE, new THREE.CylinderGeometry(0.019, 0.021, 0.008, 10), metalMat, options);
+                backing.rotation.x = Math.PI * 0.5;
+                pinRoot.add(backing);
+
+                const rayAngles = [0, Math.PI / 3, (2 * Math.PI) / 3];
+                for (let r = 0; r < rayAngles.length; r += 1) {
+                    const ray = createMesh(THREE, new THREE.BoxGeometry(0.012, 0.048, 0.008), metalMat, options);
+                    ray.rotation.z = rayAngles[r];
+                    ray.position.set(0, 0, 0.003);
+                    pinRoot.add(ray);
+                }
+
+                const centerGem = createMesh(THREE, new THREE.SphereGeometry(0.009, 6, 5), accentMat, options);
+                centerGem.position.set(0, 0, 0.008);
+                centerGem.scale.set(1, 1, 0.55);
+                pinRoot.add(centerGem);
+            }
+
+            return pinRoot;
+        }
+
+        function populateChestCrestGroup(THREE, crestGroup, pinnedBadges, options) {
+            const items = Array.isArray(pinnedBadges) ? pinnedBadges.slice(0, 6) : [];
+            const count = items.length;
+            if (count <= 0) return;
 
             const crestRoot = new THREE.Group();
             crestRoot.name = 'avatar-chest-crest-pins';
+            crestRoot.userData.marshalPinCount = count;
+
+            // Arrange up to 6 Marshal/Sheriff pins cleanly in 2 neat horizontal chest rows (3 per row)
+            const row1Count = Math.min(3, count);
+            const row2Count = Math.max(0, count - 3);
+
             for (let i = 0; i < count; i += 1) {
-                const offsetX = (i - (count - 1) * 0.5) * 0.058;
-                const pin = createMesh(
-                    THREE,
-                    new THREE.OctahedronGeometry(0.028, 0),
-                    i === 0 ? goldMat : tealMat,
-                    options
-                );
-                pin.position.set(0.055 + offsetX, 0.495, 0.195);
-                pin.scale.set(1, 1, 0.45);
+                const isRow2 = i >= 3;
+                const colIdx = isRow2 ? (i - 3) : i;
+                const colsInRow = isRow2 ? row2Count : row1Count;
+                const spacingX = 0.064;
+                const posX = (colIdx - (colsInRow - 1) * 0.5) * spacingX;
+                const posY = isRow2 ? 0.440 : 0.502;
+                const posZ = isRow2 ? 0.200 : 0.189;
+                const style = i % 2 === 0 ? 'star' : 'circle';
+                const pal = resolveMarshalPinPalette(items[i], i);
+
+                const pin = createMarshalMedalPin(THREE, style, pal, options);
+                pin.name = `avatar-chest-marshal-pin-${i + 1}`;
+                pin.position.set(posX, posY, posZ);
+                pin.rotation.x = -0.14;
                 crestRoot.add(pin);
             }
             crestGroup.add(crestRoot);
@@ -1279,77 +1334,54 @@
                 seen.add(id);
 
                 if (id === 'role-fire-facilitator') {
-                    // Twin draped vertical stole bands down front torso in sunrise-gold & coastal-teal trim
-                    const goldMat = new THREE.MeshStandardMaterial({ color: 0xF59E0B, roughness: 0.55, metalness: 0.25 });
-                    const tealMat = new THREE.MeshStandardMaterial({ color: 0x0D9488, roughness: 0.65, metalness: 0.12 });
-                    const stoleRoot = new THREE.Group();
-                    stoleRoot.name = 'avatar-regalia-role-fire-facilitator';
-
-                    const bandL = createMesh(THREE, new THREE.BoxGeometry(0.055, 0.36, 0.022), goldMat, options);
-                    bandL.position.set(-0.088, 0.39, 0.195);
-                    bandL.rotation.x = -0.14;
-                    stoleRoot.add(bandL);
-
-                    const trimL = createMesh(THREE, new THREE.BoxGeometry(0.024, 0.31, 0.026), tealMat, options);
-                    trimL.position.set(-0.088, 0.38, 0.20);
-                    trimL.rotation.x = -0.14;
-                    stoleRoot.add(trimL);
-
-                    const bandR = createMesh(THREE, new THREE.BoxGeometry(0.055, 0.36, 0.022), goldMat, options);
-                    bandR.position.set(0.088, 0.39, 0.195);
-                    bandR.rotation.x = -0.14;
-                    stoleRoot.add(bandR);
-
-                    const trimR = createMesh(THREE, new THREE.BoxGeometry(0.024, 0.31, 0.026), tealMat, options);
-                    trimR.position.set(0.088, 0.38, 0.20);
-                    trimR.rotation.x = -0.14;
-                    stoleRoot.add(trimR);
-
-                    regaliaGroup.add(stoleRoot);
+                    // v239 — Ribbonless Sunrise-Gold & Teal Marshal Star Medal Pin (upper-left chest)
+                    const root = new THREE.Group();
+                    root.name = 'avatar-regalia-role-fire-facilitator';
+                    const pin = createMarshalMedalPin(THREE, 'star', MARSHAL_PIN_PALETTES[0], options);
+                    pin.position.set(-0.072, 0.504, 0.191);
+                    pin.rotation.x = -0.14;
+                    root.add(pin);
+                    regaliaGroup.add(root);
                     continue;
                 }
 
                 if (id === 'role-ministry-leader') {
-                    // Raised golden shoulder pauldron emblem on right shoulder
-                    const pauldronMat = new THREE.MeshStandardMaterial({ color: 0xF59E0B, emissive: 0x92400E, emissiveIntensity: 0.2, roughness: 0.35, metalness: 0.68 });
-                    const gemMat = new THREE.MeshStandardMaterial({ color: 0xFEF08A, emissive: 0xF59E0B, emissiveIntensity: 0.45, roughness: 0.25, metalness: 0.5 });
+                    // v239 — Marshal Gold Star Chest Pin + compact right shoulder star stud
                     const crestRoot = new THREE.Group();
                     crestRoot.name = 'avatar-regalia-role-ministry-leader';
+                    const chestPin = createMarshalMedalPin(THREE, 'star', MARSHAL_PIN_PALETTES[0], options);
+                    chestPin.position.set(0.072, 0.504, 0.191);
+                    chestPin.rotation.x = -0.14;
+                    crestRoot.add(chestPin);
 
-                    const pauldron = createMesh(THREE, new THREE.SphereGeometry(0.115, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), pauldronMat, options);
-                    pauldron.position.set(0.205, 0.545, 0.01);
-                    pauldron.rotation.z = -0.35;
-                    crestRoot.add(pauldron);
-
-                    const star = createMesh(THREE, new THREE.OctahedronGeometry(0.036, 0), gemMat, options);
-                    star.position.set(0.255, 0.57, 0.065);
-                    crestRoot.add(star);
-
+                    const shoulderPin = createMarshalMedalPin(THREE, 'circle', MARSHAL_PIN_PALETTES[3], options);
+                    shoulderPin.position.set(0.192, 0.538, 0.028);
+                    shoulderPin.rotation.y = Math.PI * 0.42;
+                    shoulderPin.scale.setScalar(0.9);
+                    crestRoot.add(shoulderPin);
                     regaliaGroup.add(crestRoot);
                     continue;
                 }
 
                 if (id === 'role-event-crew') {
-                    // Diagonal woven teal lanyard + compact hip utility pouch
-                    const lanyardMat = new THREE.MeshStandardMaterial({ color: 0x0D9488, roughness: 0.7, metalness: 0.1 });
+                    // v239 — Coastal-Teal Sheriff Circle Medal Pin + compact hip utility pouch (zero face/neck hoop!)
                     const pouchMat = new THREE.MeshStandardMaterial({ color: 0x1E3A5F, roughness: 0.78, metalness: 0.08 });
                     const claspMat = new THREE.MeshStandardMaterial({ color: 0xF59E0B, roughness: 0.4, metalness: 0.55 });
                     const crewRoot = new THREE.Group();
                     crewRoot.name = 'avatar-regalia-role-event-crew';
 
-                    const strap = createMesh(THREE, new THREE.TorusGeometry(0.228, 0.014, 5, 16), lanyardMat, options);
-                    strap.position.set(0, 0.455, 0.01);
-                    strap.rotation.y = Math.PI * 0.5;
-                    strap.rotation.x = -0.56;
-                    crewRoot.add(strap);
+                    const pin = createMarshalMedalPin(THREE, 'circle', MARSHAL_PIN_PALETTES[1], options);
+                    pin.position.set(0.0, 0.504, 0.192);
+                    pin.rotation.x = -0.14;
+                    crewRoot.add(pin);
 
-                    const pouch = createMesh(THREE, new THREE.BoxGeometry(0.095, 0.088, 0.055), pouchMat, options);
-                    pouch.position.set(0.195, 0.30, 0.095);
+                    const pouch = createMesh(THREE, new THREE.BoxGeometry(0.092, 0.084, 0.052), pouchMat, options);
+                    pouch.position.set(0.192, 0.30, 0.092);
                     pouch.rotation.y = 0.45;
                     crewRoot.add(pouch);
 
-                    const buckle = createMesh(THREE, new THREE.BoxGeometry(0.04, 0.022, 0.062), claspMat, options);
-                    buckle.position.set(0.195, 0.325, 0.098);
+                    const buckle = createMesh(THREE, new THREE.BoxGeometry(0.038, 0.022, 0.058), claspMat, options);
+                    buckle.position.set(0.192, 0.324, 0.095);
                     buckle.rotation.y = 0.45;
                     crewRoot.add(buckle);
 
@@ -1358,63 +1390,37 @@
                 }
 
                 if (id === 'role-shepherd-steward') {
-                    // Gleaming circular medallion crest at center-left chest
-                    const bronzeMat = new THREE.MeshStandardMaterial({ color: 0xD97706, emissive: 0x92400E, emissiveIntensity: 0.25, roughness: 0.32, metalness: 0.72 });
-                    const innerMat = new THREE.MeshStandardMaterial({ color: 0xFEF08A, emissive: 0xF59E0B, emissiveIntensity: 0.4, roughness: 0.28, metalness: 0.5 });
+                    // v239 — Warm Coral & Gold Sheriff Circular Medallion Pin (row 2 left chest)
                     const medRoot = new THREE.Group();
                     medRoot.name = 'avatar-regalia-role-shepherd-steward';
-
-                    const disc = createMesh(THREE, new THREE.CylinderGeometry(0.052, 0.052, 0.018, 10), bronzeMat, options);
-                    disc.rotation.x = Math.PI * 0.5;
-                    disc.position.set(-0.078, 0.485, 0.205);
-                    medRoot.add(disc);
-
-                    const emblem = createMesh(THREE, new THREE.OctahedronGeometry(0.026, 0), innerMat, options);
-                    emblem.position.set(-0.078, 0.485, 0.218);
-                    emblem.scale.set(1, 1, 0.45);
-                    medRoot.add(emblem);
-
+                    const pin = createMarshalMedalPin(THREE, 'circle', MARSHAL_PIN_PALETTES[3], options);
+                    pin.position.set(-0.072, 0.440, 0.203);
+                    pin.rotation.x = -0.14;
+                    medRoot.add(pin);
                     regaliaGroup.add(medRoot);
                     continue;
                 }
 
                 if (id === 'role-worship-strap') {
-                    // Woven diagonal purple band with golden buckle detail
-                    const bandMat = new THREE.MeshStandardMaterial({ color: 0x7C3AED, roughness: 0.68, metalness: 0.14 });
-                    const buckleMat = new THREE.MeshStandardMaterial({ color: 0xF59E0B, roughness: 0.35, metalness: 0.65 });
+                    // v239 — Removed broken purple face/neck torus hoop! Replaced with crisp Sky-Blue & Gold Marshal Star Pin
                     const strapRoot = new THREE.Group();
                     strapRoot.name = 'avatar-regalia-role-worship-strap';
-
-                    const band = createMesh(THREE, new THREE.TorusGeometry(0.236, 0.02, 6, 16), bandMat, options);
-                    band.position.set(0, 0.45, 0);
-                    band.rotation.y = Math.PI * 0.5;
-                    band.rotation.x = 0.62;
-                    strapRoot.add(band);
-
-                    const buckle = createMesh(THREE, new THREE.BoxGeometry(0.048, 0.048, 0.024), buckleMat, options);
-                    buckle.position.set(0.04, 0.455, 0.21);
-                    strapRoot.add(buckle);
-
+                    const pin = createMarshalMedalPin(THREE, 'star', MARSHAL_PIN_PALETTES[2], options);
+                    pin.position.set(0.0, 0.440, 0.204);
+                    pin.rotation.x = -0.14;
+                    strapRoot.add(pin);
                     regaliaGroup.add(strapRoot);
                     continue;
                 }
 
                 if (id === 'role-torchlabs-pioneer') {
-                    // Glowing teal-gold pin badge on upper collar
-                    const tealMat = new THREE.MeshStandardMaterial({ color: 0x2DD4BF, emissive: 0x0D9488, emissiveIntensity: 0.55, roughness: 0.25, metalness: 0.5 });
-                    const rimMat = new THREE.MeshStandardMaterial({ color: 0xF59E0B, roughness: 0.3, metalness: 0.7 });
+                    // v239 — Coastal-Teal & Gold Marshal Star Pin (row 2 right chest)
                     const pinRoot = new THREE.Group();
                     pinRoot.name = 'avatar-regalia-role-torchlabs-pioneer';
-
-                    const collarPin = createMesh(THREE, new THREE.OctahedronGeometry(0.036, 0), tealMat, options);
-                    collarPin.position.set(0.092, 0.545, 0.185);
-                    collarPin.scale.set(1, 1.15, 0.45);
-                    pinRoot.add(collarPin);
-
-                    const pinRing = createMesh(THREE, new THREE.TorusGeometry(0.036, 0.008, 5, 10), rimMat, options);
-                    pinRing.position.set(0.092, 0.545, 0.186);
-                    pinRoot.add(pinRing);
-
+                    const pin = createMarshalMedalPin(THREE, 'star', MARSHAL_PIN_PALETTES[1], options);
+                    pin.position.set(0.072, 0.440, 0.203);
+                    pin.rotation.x = -0.14;
+                    pinRoot.add(pin);
                     regaliaGroup.add(pinRoot);
                     continue;
                 }
@@ -1475,18 +1481,18 @@
                 }
 
                 if (id === 'life-shoulder-mantle') {
-                    // Layered short shoulder drape over upper torso
+                    // Compact coastal-navy shoulder mantle strictly below collar/neck (y <= 0.56)
                     const mantleMat = new THREE.MeshStandardMaterial({ color: 0x1E3A5F, roughness: 0.72, metalness: 0.1 });
                     const trimMat = new THREE.MeshStandardMaterial({ color: 0xF59E0B, roughness: 0.4, metalness: 0.55 });
                     const mantleRoot = new THREE.Group();
                     mantleRoot.name = 'avatar-regalia-life-shoulder-mantle';
 
-                    const drape = createMesh(THREE, new THREE.CylinderGeometry(0.205, 0.275, 0.165, 10, 1, true), mantleMat, options);
-                    drape.position.set(0, 0.535, 0);
+                    const drape = createMesh(THREE, new THREE.CylinderGeometry(0.195, 0.265, 0.14, 10, 1, true), mantleMat, options);
+                    drape.position.set(0, 0.525, 0);
                     mantleRoot.add(drape);
 
-                    const hemRing = createMesh(THREE, new THREE.TorusGeometry(0.268, 0.015, 5, 16), trimMat, options);
-                    hemRing.position.set(0, 0.46, 0);
+                    const hemRing = createMesh(THREE, new THREE.TorusGeometry(0.26, 0.014, 5, 16), trimMat, options);
+                    hemRing.position.set(0, 0.458, 0);
                     hemRing.rotation.x = Math.PI * 0.5;
                     mantleRoot.add(hemRing);
 
@@ -1495,22 +1501,19 @@
                 }
 
                 if (id === 'life-torchbearer-crest') {
-                    // Elevated radiant crest framing the upper chest/collar
-                    const goldMat = new THREE.MeshStandardMaterial({ color: 0xF59E0B, emissive: 0xEA580C, emissiveIntensity: 0.45, roughness: 0.25, metalness: 0.78 });
-                    const flameMat = new THREE.MeshStandardMaterial({ color: 0xFEF08A, emissive: 0xF97316, emissiveIntensity: 0.85, roughness: 0.2 });
+                    // v239 — Grand Ribbonless Sunrise-Gold Marshal Star Crest centered cleanly on chest (zero neck-protruding arc!)
                     const crestRoot = new THREE.Group();
                     crestRoot.name = 'avatar-regalia-life-torchbearer-crest';
-
-                    const collarArc = createMesh(THREE, new THREE.TorusGeometry(0.195, 0.022, 6, 16), goldMat, options);
-                    collarArc.position.set(0, 0.575, 0.01);
-                    collarArc.rotation.x = Math.PI * 0.48;
-                    crestRoot.add(collarArc);
-
-                    const centerpiece = createMesh(THREE, new THREE.OctahedronGeometry(0.052, 0), flameMat, options);
-                    centerpiece.position.set(0, 0.525, 0.215);
-                    centerpiece.scale.set(0.95, 1.35, 0.48);
-                    crestRoot.add(centerpiece);
-
+                    const grandStar = createMarshalMedalPin(THREE, 'star', {
+                        metal: 0xF59E0B,
+                        accent: 0xFEF08A,
+                        emissive: 0xEA580C,
+                        emissiveIntensity: 0.48
+                    }, options);
+                    grandStar.position.set(0, 0.528, 0.192);
+                    grandStar.rotation.x = -0.14;
+                    grandStar.scale.setScalar(1.22);
+                    crestRoot.add(grandStar);
                     regaliaGroup.add(crestRoot);
                 }
             }
@@ -1929,10 +1932,10 @@
             populateAuraGroup(THREE, auraGroup, initialAura, materials, options);
             rootGroup.add(auraGroup);
 
-            // v235 — Visible chest crest pins when pinned badges are equipped
+            // v235 + v239 — Visible Marshal/Sheriff-style Star & Circle chest medal pins (up to 6 in 2 neat rows)
             const chestCrestGroup = new THREE.Group();
             chestCrestGroup.name = 'avatar-chest-crest';
-            const initialPinned = Array.isArray(clean.pinnedBadges) ? clean.pinnedBadges.slice(0, 3) : [];
+            const initialPinned = Array.isArray(clean.pinnedBadges) ? clean.pinnedBadges.slice(0, 6) : [];
             populateChestCrestGroup(THREE, chestCrestGroup, initialPinned, options);
             rootGroup.add(chestCrestGroup);
 
@@ -2030,10 +2033,10 @@
                 populateAuraGroup(THREE, state.refs.auraGroup, nextAura, state.materials, state.options);
             }
 
-            // Rebuild chest crest pins when pinnedBadges count/list changes
+            // Rebuild chest crest pins when pinnedBadges count/list changes (up to 6 Marshal pins)
             const prevPinned = Array.isArray(prev.pinnedBadges) ? prev.pinnedBadges : [];
             const nextPinned = Array.isArray(next.pinnedBadges)
-                ? next.pinnedBadges.slice(0, 3)
+                ? next.pinnedBadges.slice(0, 6)
                 : prevPinned;
             const prevPinKey = prevPinned.map((p) => (typeof p === 'string' ? p : (p && p.slug) || '')).join('|');
             const nextPinKey = nextPinned.map((p) => (typeof p === 'string' ? p : (p && p.slug) || '')).join('|');
@@ -2086,6 +2089,7 @@
 
         return Object.freeze({
             STYLIZED_AVATAR_VERSION: 238,
+            AVATAR_MARSHAL_PINS_VERSION: 239,
             AVATAR_HEX_PALETTE,
             AVATAR_SPARK_SHOP_ROBE_HEX,
             AVATAR_EXTENDED_ROBE_HEX,

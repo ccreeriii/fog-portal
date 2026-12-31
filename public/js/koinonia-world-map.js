@@ -758,13 +758,13 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
     if (terrainMap) moundMatOpts.map = terrainMap;
     const moundMat = new THREE.MeshStandardMaterial(moundMatOpts);
     const mound = new THREE.Mesh(moundGeo, moundMat);
-    mound.position.y = 0.54;
+    mound.position.y = 0.50;
     mound.receiveShadow = true;
     islandGroup.add(mound);
 
-    // v238 Crisp procedural cobblestone circular central plaza bordered by a beveled warm-sandstone curb
-    // Radius ~5.6 sits cleanly beneath the 12 Apostles benches (r = 4.45, y = 0.85) with zero z-fighting
-    // and zero interference with seatHitMeshes or walking bounds.
+    // v238 + v239 Crisp procedural cobblestone circular central plaza bordered by a beveled warm-sandstone curb
+    // Clear vertical separation (>= 0.045 above mound/apron top 0.78) + polygonOffset prevents mobile z-fighting
+    // while staying beneath the 12 Apostles benches (r = 4.45, y = 0.85).
     const plazaCurbGroup = new THREE.Group();
     plazaCurbGroup.name = 'CobblestonePlazaCurb';
     plazaCurbGroup.userData.isCobblestonePlaza = true;
@@ -772,15 +772,18 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
     const plazaDiscMatOpts = {
         color: cobblestoneMap ? 0xFFFBF5 : 0xEAE0D2,
         roughness: 0.80,
-        flatShading: !cobblestoneMap
+        flatShading: !cobblestoneMap,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1
     };
     if (cobblestoneMap) plazaDiscMatOpts.map = cobblestoneMap;
     const plazaDisc = new THREE.Mesh(
-        new THREE.CylinderGeometry(5.52, 5.62, 0.06, ecoGraphics ? 28 : 40),
+        new THREE.CylinderGeometry(5.52, 5.62, 0.05, ecoGraphics ? 28 : 40),
         new THREE.MeshStandardMaterial(plazaDiscMatOpts)
     );
     plazaDisc.name = 'CentralCobblestonePlazaDisc';
-    plazaDisc.position.y = 0.815;
+    plazaDisc.position.y = 0.825;
     plazaDisc.receiveShadow = true;
     plazaCurbGroup.add(plazaDisc);
 
@@ -788,13 +791,19 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
         color: 0xE6D3B3,
         roughness: 0.78,
         metalness: 0.04,
-        flatShading: true
+        flatShading: true,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1
     });
     const sandstoneApronMat = new THREE.MeshStandardMaterial({
         color: 0xD4BC96,
         roughness: 0.84,
         metalness: 0.03,
-        flatShading: true
+        flatShading: true,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1
     });
     const plazaCurbRing = new THREE.Mesh(
         new THREE.TorusGeometry(5.60, 0.155, 8, ecoGraphics ? 28 : 44),
@@ -803,7 +812,7 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
     plazaCurbRing.name = 'PlazaBeveledSandstoneCurb';
     plazaCurbRing.rotation.x = Math.PI * 0.5;
     plazaCurbRing.scale.set(1, 1, 0.58);
-    plazaCurbRing.position.y = 0.84;
+    plazaCurbRing.position.y = 0.855;
     plazaCurbRing.castShadow = !ecoGraphics;
     plazaCurbRing.receiveShadow = true;
     plazaCurbGroup.add(plazaCurbRing);
@@ -813,7 +822,7 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
         sandstoneApronMat
     );
     plazaCurbApron.name = 'PlazaCurbApron';
-    plazaCurbApron.position.y = 0.77;
+    plazaCurbApron.position.y = 0.72;
     plazaCurbApron.receiveShadow = true;
     plazaCurbGroup.add(plazaCurbApron);
 
@@ -892,12 +901,16 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
         emissive: 0x0ea5e9,
         emissiveIntensity: 0.56,
         roughness: 0.16,
-        metalness: 0.22
+        metalness: 0.22,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1
     };
     if (streamFoamMap) streamMatOpts.map = streamFoamMap;
     const streamMat = new THREE.MeshStandardMaterial(streamMatOpts);
     const streamMesh = new THREE.Mesh(streamGeo, streamMat);
-    streamMesh.position.y = 0.44;
+    streamMesh.position.y = 0.48;
+    streamMesh.receiveShadow = false;
     islandGroup.add(streamMesh);
 
     const fallGeo = new THREE.CylinderGeometry(0.4, 0.72, 4.9, 7, 1, true);
@@ -1365,13 +1378,16 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
     const stoneMatOpts = {
         color: cobblestoneMap ? 0xebe4da : 0xc2b8ab,
         roughness: 0.88,
-        flatShading: !cobblestoneMap
+        flatShading: !cobblestoneMap,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1
     };
     if (cobblestoneMap) stoneMatOpts.map = cobblestoneMap;
     const stoneMat = new THREE.MeshStandardMaterial(stoneMatOpts);
     const stoneInst = new THREE.InstancedMesh(stoneGeo, stoneMat, stoneEntries.length);
     stoneEntries.forEach((st, idx) => {
-        dummy.position.set(st.x, st.flat ? 0.51 : 0.68, st.z);
+        dummy.position.set(st.x, st.flat ? 0.545 : 0.68, st.z);
         dummy.rotation.set(0.08 * idx, idx * 1.1, 0);
         dummy.scale.set(st.sc, st.flat ? st.sc * 0.24 : st.sc * 0.62, st.sc);
         dummy.updateMatrix();
@@ -1406,7 +1422,10 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
     const curbEdgeMat = new THREE.MeshStandardMaterial({
         color: 0xDFCFAF,
         roughness: 0.82,
-        flatShading: true
+        flatShading: true,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1
     });
     const curbedWalkwaysInst = new THREE.InstancedMesh(curbEdgeGeo, curbEdgeMat, Math.max(1, curbEdgeEntries.length));
     curbedWalkwaysInst.name = 'CurbedWalkwayEdging';
@@ -1414,7 +1433,7 @@ export function createArchipelagoWorld({ scene, islandGroup, rng, hasScenicHoriz
     curbedWalkwaysInst.castShadow = !ecoGraphics;
     for (let ci = 0; ci < curbEdgeEntries.length; ci += 1) {
         const ce = curbEdgeEntries[ci];
-        dummy.position.set(ce.x, 0.54, ce.z);
+        dummy.position.set(ce.x, 0.565, ce.z);
         dummy.rotation.set(0, ce.yaw, 0);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
@@ -2137,11 +2156,15 @@ function addSelectionHaloRing(parentGroup, radius = 2.5, accentHex = '#EA580C', 
             transparent: true,
             opacity: status === 'thriving' ? 0.55 : (status === 'active' ? 0.36 : 0.22),
             side: THREE.DoubleSide,
-            depthWrite: false
+            depthWrite: false,
+            polygonOffset: true,
+            polygonOffsetFactor: -1,
+            polygonOffsetUnits: -1
         })
     );
     ring.rotation.x = -Math.PI / 2;
-    ring.position.y = 0.09;
+    ring.position.y = 0.12;
+    ring.receiveShadow = false;
     parentGroup.add(ring);
     return ring;
 }

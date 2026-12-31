@@ -29,9 +29,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=238';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=238';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading, getManilaTimeOfDayPalette, createLiveRoomSync } from './koinonia-main-map-rig.js?v=238';
+import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=239';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=239';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading, getManilaTimeOfDayPalette, createLiveRoomSync } from './koinonia-main-map-rig.js?v=239';
 import {
     createProceduralPBRTextureSet,
     applyHighContrastCitadelLighting,
@@ -63,7 +63,7 @@ import {
     createFriendlyIslandDogs,
     createStorybookSurfaceMaps,
     applyStorybookIslandAtmosphereAndTrim
-} from './koinonia-visual-pbr.js?v=238';
+} from './koinonia-visual-pbr.js?v=239';
 
 function _getPbrApi() {
     const winPbr = (typeof window !== 'undefined' && window.KoinoniaVisualPBR) ? window.KoinoniaVisualPBR : null;
@@ -2714,7 +2714,7 @@ export class DawnbreakMissionEngine {
 
         const safeW = Math.max(320, Number(width) || 960);
         const safeH = Math.max(240, Number(height) || 540);
-        this.camera = new T.PerspectiveCamera(safeH > safeW ? 56 : 46, safeW / safeH, 0.2, 480);
+        this.camera = new T.PerspectiveCamera(safeH > safeW ? 56 : 46, safeW / safeH, 0.35, 320);
 
         const isEco = this.graphicsMode === 'eco';
         if (canvas && typeof T.WebGLRenderer === 'function') {
@@ -6859,11 +6859,15 @@ export class DawnbreakMissionEngine {
                     emissive: isDrop ? 0x22C55E : 0x0284C7,
                     emissiveIntensity: 1.4,
                     transparent: true,
-                    opacity: 0.8
+                    opacity: 0.8,
+                    polygonOffset: true,
+                    polygonOffsetFactor: -1,
+                    polygonOffsetUnits: -1
                 })
             );
             ring.rotation.x = Math.PI / 2;
-            ring.position.set(t.x, ty + 0.14, t.z);
+            ring.position.set(t.x, ty + 0.16, t.z);
+            ring.receiveShadow = false;
             this.scene.add(ring);
             this.targetRings.push(ring);
         }
@@ -6871,9 +6875,19 @@ export class DawnbreakMissionEngine {
         // White water splash ring (shown on water fall respawn)
         this.splashRingMesh = new T.Mesh(
             new T.TorusGeometry(0.75, 0.14, 8, 24),
-            new T.MeshStandardMaterial({ color: 0xFFFFFF, emissive: 0xE0F2FE, emissiveIntensity: 1.2, transparent: true, opacity: 0 })
+            new T.MeshStandardMaterial({
+                color: 0xFFFFFF,
+                emissive: 0xE0F2FE,
+                emissiveIntensity: 1.2,
+                transparent: true,
+                opacity: 0,
+                polygonOffset: true,
+                polygonOffsetFactor: -1,
+                polygonOffsetUnits: -1
+            })
         );
         this.splashRingMesh.rotation.x = Math.PI / 2;
+        this.splashRingMesh.receiveShadow = false;
         this.splashRingMesh.visible = false;
         this.scene.add(this.splashRingMesh);
 
@@ -7991,11 +8005,15 @@ export class DawnbreakMissionEngine {
                 emissiveIntensity: 0.9,
                 roughness: 0.35,
                 transparent: true,
-                opacity: 0.85
+                opacity: 0.85,
+                polygonOffset: true,
+                polygonOffsetFactor: -1,
+                polygonOffsetUnits: -1
             });
             const pad = new T.Mesh(padGeo, padMat);
             pad.rotation.x = Math.PI * 0.5;
-            pad.position.set(sp.x, sp.y + 0.06, sp.z);
+            pad.position.set(sp.x, sp.y + 0.08, sp.z);
+            pad.receiveShadow = false;
             this.scene.add(pad);
             this._respawnPadMesh = pad;
         } catch (_e) {}
@@ -8278,10 +8296,12 @@ export class DawnbreakMissionEngine {
                 <div class="k-step-card k-pulse-card" role="dialog" aria-modal="true" aria-label="Community Pulse Survey">
                     <div class="k-step-head k-pulse-head">
                         <span class="k-step-eyebrow k-pulse-eyebrow">${isCoopPulse ? '🤝 CREW CLASH · SURVEY SAYS' : '📊 SURVEY SAYS'} · Step ${prompt.stepNum}/${prompt.totalSteps} · ${isCoopPulse ? '+25 Sync Bonus!' : 'Up to 50 pts!'}</span>
-                        <h4>${escapeHtml(prompt.title)}</h4>
+                        <h4 class="k-step-location">${escapeHtml(prompt.title)}</h4>
                     </div>
                     ${coopHeaderHtml ? `<div class="kdb-coop-pulse-bar" data-kdb-coop-pulse-bar="1">${coopHeaderHtml}</div>` : ''}
-                    <p class="k-step-question">${escapeHtml(prompt.question)}</p>
+                    <div class="k-step-question-box" data-kdb-question-box="1">
+                        <p class="k-step-question">${escapeHtml(prompt.question)}</p>
+                    </div>
                     <div class="k-step-choices">${choicesHtml}</div>
                     <div class="k-step-custom">
                         <input type="text" class="k-step-note-input" data-kdb-step-note="1" maxlength="140" placeholder="Optional private note (device only)..." aria-label="Private thought" />

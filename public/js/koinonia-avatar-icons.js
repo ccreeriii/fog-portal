@@ -557,58 +557,55 @@
         function renderRegaliaIconBody(itemId) {
             const id = String(itemId || '').trim().toLowerCase();
             if (id === 'role-fire-facilitator') {
-                // Embroidered woven chest stole (sunrise gold + coastal teal)
+                // Ribbonless Sunrise-Gold & Coastal-Teal Marshal Star Medal Pin
                 return [
-                    '<path d="M18 12 Q32 18 46 12 L48 53 L39 50 L38 22 Q32 25 26 22 L25 50 L16 53 Z" fill="#F59E0B" stroke="#92400E" stroke-width="1.8" stroke-linejoin="round"/>',
-                    '<rect x="19" y="27" width="5" height="17" rx="1.5" fill="#0D9488"/>',
-                    '<rect x="40" y="27" width="5" height="17" rx="1.5" fill="#0D9488"/>',
-                    '<circle cx="21.5" cy="46" r="2" fill="#FEF08A"/><circle cx="42.5" cy="46" r="2" fill="#FEF08A"/>'
+                    '<circle cx="32" cy="32" r="21" fill="#FEF3C7" stroke="#D97706" stroke-width="2"/>',
+                    '<polygon points="32,9 37.5,23 52,24 41,34 44,49 32,41 20,49 23,34 12,24 26.5,23" fill="#F59E0B" stroke="#92400E" stroke-width="1.8" stroke-linejoin="round"/>',
+                    '<circle cx="32" cy="32" r="8" fill="#0D9488" stroke="#FEF08A" stroke-width="1.8"/>',
+                    '<circle cx="32" cy="32" r="3" fill="#FEF08A"/>'
                 ].join('');
             }
             if (id === 'role-ministry-leader') {
-                // Golden shoulder crest pauldron
+                // Golden Marshal Star & Circular Crest Pin
                 return [
-                    '<path d="M14 38 C14 20 26 14 40 16 C48 17 52 24 50 36 C46 44 26 48 14 38 Z" fill="#F59E0B" stroke="#92400E" stroke-width="2"/>',
-                    '<path d="M18 35 C20 24 28 19 39 20" fill="none" stroke="#FEF08A" stroke-width="2.5" stroke-linecap="round"/>',
-                    '<polygon points="34,23 36.5,28 42,29 38,33 39,38 34,35 29,38 30,33 26,29 31.5,28" fill="#FEF08A" stroke="#92400E" stroke-width="1.2"/>'
+                    '<circle cx="32" cy="32" r="22" fill="#FFFBEB" stroke="#F59E0B" stroke-width="2.2"/>',
+                    '<polygon points="32,10 37,23.5 51,24.5 40,34 43.5,48 32,40 20.5,48 24,34 13,24.5 27,23.5" fill="#F59E0B" stroke="#92400E" stroke-width="1.8" stroke-linejoin="round"/>',
+                    '<circle cx="32" cy="32" r="6.5" fill="#FEF08A" stroke="#B45309" stroke-width="1.4"/>'
                 ].join('');
             }
             if (id === 'role-event-crew') {
-                // Crossbody event crew lanyard + hip satchel
+                // Ribbonless Coastal-Teal Sheriff Circular Medal Pin
                 return [
-                    '<path d="M18 11 L44 37" stroke="#0D9488" stroke-width="4.5" stroke-linecap="round"/>',
-                    '<path d="M18 11 L44 37" stroke="#99F6E4" stroke-width="1.4" stroke-dasharray="3 3"/>',
-                    '<rect x="29" y="31" width="23" height="20" rx="5" fill="#1E3A5F" stroke="#0F172A" stroke-width="1.8"/>',
-                    '<path d="M29 38 L52 38 L50 33 L31 33 Z" fill="#F59E0B"/>',
-                    '<rect x="13" y="23" width="12" height="15" rx="2.5" fill="#FFFFFF" stroke="#0D9488" stroke-width="1.6"/>',
-                    '<line x1="16" y1="29" x2="22" y2="29" stroke="#0D9488" stroke-width="1.8"/>'
+                    '<circle cx="32" cy="32" r="22" fill="#0D9488" stroke="#134E4A" stroke-width="2.2"/>',
+                    '<circle cx="32" cy="32" r="16" fill="#CCFBF1" stroke="#0F766E" stroke-width="1.5"/>',
+                    '<polygon points="32,17 35.5,26.5 45.5,27.5 38,34 40.5,44 32,38.5 23.5,44 26,34 18.5,27.5 28.5,26.5" fill="#0D9488" stroke="#134E4A" stroke-width="1.2" stroke-linejoin="round"/>',
+                    '<circle cx="32" cy="32" r="3.4" fill="#F59E0B"/>'
                 ].join('');
             }
             if (id === 'role-shepherd-steward') {
-                // Warm bronze-gold lapel/chest medallion
+                // Ribbonless Warm Coral & Bronze-Gold Sheriff Circular Medallion Pin
                 return [
-                    '<polygon points="24,10 32,20 40,10 38,24 26,24" fill="#0F766E" stroke="#134E4A" stroke-width="1.4"/>',
-                    '<circle cx="32" cy="38" r="15" fill="#D97706" stroke="#78350F" stroke-width="2"/>',
-                    '<circle cx="32" cy="38" r="10.5" fill="#FDE68A" stroke="#B45309" stroke-width="1.4"/>',
-                    '<path d="M32 31 L34.5 36 L40 36.8 L36 40.5 L37 46 L32 43.2 L27 46 L28 40.5 L24 36.8 L29.5 36 Z" fill="#D97706"/>'
+                    '<circle cx="32" cy="32" r="22" fill="#EA580C" stroke="#9A3412" stroke-width="2.2"/>',
+                    '<circle cx="32" cy="32" r="16" fill="#FEF3C7" stroke="#D97706" stroke-width="1.6"/>',
+                    '<polygon points="32,17 35.5,26.5 45.5,27.5 38,34 40.5,44 32,38.5 23.5,44 26,34 18.5,27.5 28.5,26.5" fill="#D97706" stroke="#92400E" stroke-width="1.2" stroke-linejoin="round"/>',
+                    '<circle cx="32" cy="32" r="3.2" fill="#FEF08A"/>'
                 ].join('');
             }
             if (id === 'role-worship-strap') {
-                // Woven diagonal music strap with note buckle
+                // Ribbonless Sky-Blue & Gold Marshal Star Music Pin (zero purple strap!)
                 return [
-                    '<path d="M15 47 L46 14 L52 20 L21 53 Z" fill="#7C3AED" stroke="#4C1D95" stroke-width="1.8" stroke-linejoin="round"/>',
-                    '<path d="M19 47 L46 19" stroke="#FDE047" stroke-width="2.2" stroke-dasharray="4 3"/>',
-                    '<circle cx="33" cy="33" r="8" fill="#F59E0B" stroke="#78350F" stroke-width="1.5"/>',
-                    '<path d="M32 36 V28 L37 27 V34" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round"/>',
-                    '<circle cx="30.5" cy="36" r="1.8" fill="#FFFFFF"/><circle cx="35.5" cy="34.5" r="1.8" fill="#FFFFFF"/>'
+                    '<circle cx="32" cy="32" r="22" fill="#0284C7" stroke="#075985" stroke-width="2.2"/>',
+                    '<polygon points="32,10 37,23 51,24.5 40.5,34 43.5,48 32,40.5 20.5,48 23.5,34 13,24.5 27,23" fill="#F59E0B" stroke="#92400E" stroke-width="1.6" stroke-linejoin="round"/>',
+                    '<circle cx="32" cy="32" r="7.5" fill="#E0F2FE" stroke="#0284C7" stroke-width="1.4"/>',
+                    '<circle cx="32" cy="32" r="3" fill="#0284C7"/>'
                 ].join('');
             }
             if (id === 'role-torchlabs-pioneer') {
-                // Iridescent teal-gold collar pin
+                // Ribbonless Iridescent Coastal-Teal & Gold Marshal Star Pin
                 return [
-                    '<polygon points="32,10 50,24 44,48 20,48 14,24" fill="#0D9488" stroke="#134E4A" stroke-width="2" stroke-linejoin="round"/>',
-                    '<polygon points="32,16 44,26 40,43 24,43 20,26" fill="#2DD4BF"/>',
-                    '<polygon points="32,20 37,31 32,40 27,31" fill="#FDE047" stroke="#D97706" stroke-width="1.3"/>'
+                    '<circle cx="32" cy="32" r="22" fill="#14B8A6" stroke="#115E59" stroke-width="2.2"/>',
+                    '<polygon points="32,10 37.5,23.5 52,24.5 41,34 44,48.5 32,40.5 20,48.5 23,34 12,24.5 26.5,23.5" fill="#FEF08A" stroke="#D97706" stroke-width="1.6" stroke-linejoin="round"/>',
+                    '<circle cx="32" cy="32" r="5" fill="#0D9488"/>'
                 ].join('');
             }
             if (id === 'life-wrist-cuffs') {
@@ -655,16 +652,17 @@
             const palette = tier === 'legend'
                 ? { bg: '#EA580C', inner: '#FEF3C7', rim: '#9A3412', star: '#EA580C' }
                 : tier === 'steward'
-                    ? { bg: '#D97706', inner: '#FFFBEB', rim: '#92400E', star: '#D97706' }
+                    ? { bg: '#F59E0B', inner: '#FFFBEB', rim: '#92400E', star: '#D97706' }
                     : tier === 'gatherer'
-                        ? { bg: '#0284C7', inner: '#F0F9FF', rim: '#075985', star: '#0284C7' }
+                        ? { bg: '#0284C7', inner: '#E0F2FE', rim: '#075985', star: '#0284C7' }
                         : tier === 'digital_keepsake'
-                            ? { bg: '#0D9488', inner: '#F0FDFA', rim: '#115E59', star: '#0D9488' }
+                            ? { bg: '#0D9488', inner: '#CCFBF1', rim: '#115E59', star: '#0D9488' }
                             : { bg: '#64748B', inner: '#F8FAFC', rim: '#334155', star: '#475569' };
+            // Ribbonless Marshal / Sheriff circular star medal badge
             return [
-                `<path d="M32 8 L52 16 V32 C52 44 43 52 32 56 C21 52 12 44 12 32 V16 Z" fill="${palette.bg}" stroke="${palette.rim}" stroke-width="2" stroke-linejoin="round"/>`,
-                `<path d="M32 13 L47 19 V31 C47 40 40 47 32 50 C24 47 17 40 17 31 V19 Z" fill="${palette.inner}"/>`,
-                `<polygon points="32,20 35.2,27.2 43,28 37.2,33.2 38.8,41 32,37 25.2,41 26.8,33.2 21,28 28.8,27.2" fill="${palette.star}"/>`
+                `<circle cx="32" cy="32" r="22" fill="${palette.bg}" stroke="${palette.rim}" stroke-width="2.2"/>`,
+                `<circle cx="32" cy="32" r="16.5" fill="${palette.inner}" stroke="${palette.rim}" stroke-width="1.2"/>`,
+                `<polygon points="32,16 36,26.5 47,27.5 38.5,34.5 41,45.5 32,39.5 23,45.5 25.5,34.5 17,27.5 28,26.5" fill="${palette.star}"/>`
             ].join('');
         }
 
@@ -760,31 +758,31 @@
                 `<path d="M27 54 Q40 63 53 54" fill="none" stroke="#F5E6C8" stroke-width="3.2" stroke-linecap="round"/>`
             ].join('');
 
-            // Body-worn Regalia accents on collar/shoulders
+            // v239 — Ribbonless Marshal/Sheriff Star & Circle Chest Medal Pins (zero face/neck straps)
             const regaliaAccents = [];
             if (regaliaSet.has('life-shoulder-mantle')) {
                 regaliaAccents.push('<path d="M15 67 C18 56 26 53 40 53 C54 53 62 56 65 67 Q52 63 40 64 Q28 63 15 67 Z" fill="#1E3A5F" stroke="#F59E0B" stroke-width="1.5"/>');
             }
             if (regaliaSet.has('role-fire-facilitator')) {
-                regaliaAccents.push('<path d="M27 55 L32 56 L30 75 L24 75 Z" fill="#F59E0B" stroke="#0D9488" stroke-width="1"/><path d="M53 55 L48 56 L50 75 L56 75 Z" fill="#F59E0B" stroke="#0D9488" stroke-width="1"/>');
+                regaliaAccents.push('<circle cx="29" cy="64" r="3.6" fill="#F59E0B" stroke="#92400E" stroke-width="1"/><circle cx="29" cy="64" r="1.4" fill="#FEF08A"/>');
             }
             if (regaliaSet.has('role-ministry-leader')) {
-                regaliaAccents.push('<ellipse cx="56" cy="59" rx="6.5" ry="4" fill="#F59E0B" stroke="#92400E" stroke-width="1.2"/>');
+                regaliaAccents.push('<circle cx="51" cy="64" r="3.6" fill="#F59E0B" stroke="#92400E" stroke-width="1"/><circle cx="51" cy="64" r="1.4" fill="#FEF08A"/>');
             }
             if (regaliaSet.has('role-worship-strap')) {
-                regaliaAccents.push('<path d="M23 57 L52 74" stroke="#7C3AED" stroke-width="4" stroke-linecap="round"/>');
+                regaliaAccents.push('<circle cx="40" cy="70" r="3.4" fill="#0284C7" stroke="#FEF08A" stroke-width="1.1"/>');
             }
             if (regaliaSet.has('role-event-crew')) {
-                regaliaAccents.push('<path d="M31 55 L40 67 L49 55" fill="none" stroke="#0D9488" stroke-width="2.4"/>');
+                regaliaAccents.push('<circle cx="40" cy="64" r="3.5" fill="#0D9488" stroke="#CCFBF1" stroke-width="1.1"/>');
             }
             if (regaliaSet.has('role-shepherd-steward')) {
-                regaliaAccents.push('<circle cx="33" cy="65" r="4" fill="#D97706" stroke="#FEF08A" stroke-width="1.2"/>');
+                regaliaAccents.push('<circle cx="31" cy="70" r="3.4" fill="#EA580C" stroke="#FEF08A" stroke-width="1.1"/>');
             }
             if (regaliaSet.has('role-torchlabs-pioneer')) {
-                regaliaAccents.push('<polygon points="48,60 51,63 48,67 45,63" fill="#2DD4BF" stroke="#F59E0B" stroke-width="1"/>');
+                regaliaAccents.push('<circle cx="49" cy="70" r="3.4" fill="#14B8A6" stroke="#F59E0B" stroke-width="1.1"/>');
             }
             if (regaliaSet.has('life-torchbearer-crest')) {
-                regaliaAccents.push('<polygon points="40,58 44,64 40,70 36,64" fill="#FDE047" stroke="#EA580C" stroke-width="1.3"/>');
+                regaliaAccents.push('<polygon points="40,59 42.5,63 46.5,63.5 43.5,66.5 44.5,70.5 40,68.5 35.5,70.5 36.5,66.5 33.5,63.5 37.5,63" fill="#FDE047" stroke="#EA580C" stroke-width="1"/>');
             }
 
             // Neck + rounded friendly head

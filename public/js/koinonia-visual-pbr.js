@@ -52,10 +52,48 @@ export const CRISP_SHADOW_CONFIG = Object.freeze({
     frustumBound: 24,
     near: 2,
     far: 72,
-    bias: -0.0005,
-    normalBias: 0.035,
+    bias: -0.0012,
+    normalBias: 0.05,
     mapSize: 1024
 });
+
+// v239 — Procedural Canvas & Reference-Counted CanvasTexture Cache + Mobile Viewport Texture Cap
+const STORYBOOK_CANVAS_CACHE = new Map();
+const STORYBOOK_TEXTURE_CACHE = typeof WeakMap === 'function' ? new WeakMap() : null;
+const MAX_PROCEDURAL_CANVAS_CACHE_ENTRIES = 24;
+
+export function isMobileOrTouchViewport(opts = {}) {
+    if (opts && typeof opts.isMobile === 'boolean') return opts.isMobile;
+    if (opts && typeof opts.mobile === 'boolean') return opts.mobile;
+    if (typeof window === 'undefined') return false;
+    try {
+        if (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) return true;
+        if (Number(window.innerWidth) > 0 && Number(window.innerWidth) <= 900) return true;
+        if (typeof navigator !== 'undefined' && Number(navigator.maxTouchPoints) > 0) return true;
+    } catch (_e) {}
+    return false;
+}
+
+export function resolveProceduralTexSize(opts = {}, { ecoSize = 128, standardSize = 256, mobileCap = 256 } = {}) {
+    const isEco = String(opts.graphicsMode || (opts.ecoGraphics ? 'eco' : 'standard')) === 'eco';
+    const requested = Number.isFinite(Number(opts.texSize)) && Number(opts.texSize) > 0
+        ? Math.floor(Number(opts.texSize))
+        : (isEco ? ecoSize : standardSize);
+    const mobile = isMobileOrTouchViewport(opts);
+    const cap = isEco ? Math.min(ecoSize, mobileCap) : (mobile ? mobileCap : Math.min(standardSize, 512));
+    return Math.max(64, Math.min(requested, cap));
+}
+
+export function clearProceduralTextureCache() {
+    STORYBOOK_CANVAS_CACHE.clear();
+}
+
+export function getProceduralTextureCacheStats() {
+    return {
+        canvasEntries: STORYBOOK_CANVAS_CACHE.size,
+        maxCanvasEntries: MAX_PROCEDURAL_CANVAS_CACHE_ENTRIES
+    };
+}
 
 export function getCrispRendererExposure(timePhase = 'day', isRestMode = false) {
     if (isRestMode) return CRISP_RENDERER_EXPOSURE.night;
@@ -446,7 +484,7 @@ function paintWaterfallFoam(ctx, size, rand) {
  */
 export function createProceduralPBRTextureSet(THREE, opts = {}) {
     const isEco = String(opts.graphicsMode || (opts.ecoGraphics ? 'eco' : 'standard')) === 'eco';
-    const texSize = isEco ? 128 : 256;
+    const texSize = resolveProceduralTexSize(opts, { ecoSize: 128, standardSize: 256, mobileCap: 256 });
     const rand = createSeededPrng(opts.seed || 211007);
     const textures = [];
     const materials = {};
@@ -2123,7 +2161,7 @@ export function createFriendlyIslandDogs(THREE, scene, spots = [], opts = {}) {
  */
 export function createWorldSurfacePBRMaps(THREE, opts = {}) {
     const isEco = String(opts.graphicsMode || (opts.ecoGraphics ? 'eco' : 'standard')) === 'eco';
-    const texSize = isEco ? 128 : 256;
+    const texSize = resolveProceduralTexSize(opts, { ecoSize: 128, standardSize: 256, mobileCap: 256 });
     const aniso = isEco ? 4 : 8;
     const rand = createSeededPrng(opts.seed || 213001);
     let cobblestoneMap = null;
@@ -3568,9 +3606,69 @@ export function buildInteractiveCommunityProject(THREE, pbrSet, projectDef, opts
  */
 export function createStorybookSurfaceMaps(THREE, opts = {}) {
     const isEco = String(opts.graphicsMode || (opts.ecoGraphics ? 'eco' : 'standard')) === 'eco';
-    const texSize = isEco ? 128 : 256;
+    const texSize = resolveProceduralTexSize(opts, { ecoSize: 128, standardSize: 256, mobileCap: 256 });
     const aniso = isEco ? 2 : 4;
-    const rand = createSeededPrng(opts.seed || 219001);
+    const seed = Number(opts.seed) || 219001;
+    const useCache = opts.cache !== false;
+    const grassRepeat = Number(opts.grassRepeat) || 5;
+    const sandRepeat = Number(opts.sandRepeat) || 4;
+    const plasterRepeat = Number(opts.plasterRepeat) || 2;
+    const roofRepeat = Number(opts.roofRepeat) || 3;
+    const streamRepeatY = Number(opts.streamRepeatY) || 3;
+    const cliffRepeatX = Number(opts.cliffRepeatX) || 3;
+    const cliffRepeatY = Number(opts.cliffRepeatY) || 2;
+    const plazaRepeat = Number(opts.plazaRepeat) || 4;
+
+    const canvasCacheKey = `${texSize}:${isEco ? 'eco' : 'standard'}:${seed}`;
+    const texCacheKey = `${canvasCacheKey}:${grassRepeat}:${sandRepeat}:${plasterRepeat}:${roofRepeat}:${streamRepeatY}:${cliffRepeatX}:${cliffRepeatY}:${plazaRepeat}`;
+
+    // Fast path 1: Reference-counted live CanvasTexture reuse for same Three.js namespace + key
+    let threeTexMap = null;
+    if (useCache && STORYBOOK_TEXTURE_CACHE && THREE && (typeof THREE === 'object' || typeof THREE === 'function')) {
+        threeTexMap = STORYBOOK_TEXTURE_CACHE.get(THREE);
+        if (!threeTexMap) {
+            threeTexMap = new Map();
+            STORYBOOK_TEXTURE_CACHE.set(THREE, threeTexMap);
+        }
+        const existingEntry = threeTexMap.get(texCacheKey);
+        if (existingEntry && existingEntry.refCount > 0) {
+            const allAlive = existingEntry.textures.every((t) => t && !t.__fogDisposed && !t.disposed);
+            if (allAlive) {
+                existingEntry.refCount += 1;
+                let handleDisposed = false;
+                return {
+                    version: STORYBOOK_PROTOTYPE_VERSION,
+                    crispWorldVersion: CRISP_WORLD_VERSION,
+                    graphicsMode: isEco ? 'eco' : 'standard',
+                    texSize,
+                    proceduralCanvasActive: existingEntry.proceduralCanvasActive,
+                    fromCache: true,
+                    canvasCacheHit: true,
+                    ...existingEntry.maps,
+                    textures: existingEntry.textures,
+                    dispose() {
+                        if (handleDisposed) return;
+                        handleDisposed = true;
+                        existingEntry.refCount -= 1;
+                        if (existingEntry.refCount <= 0) {
+                            threeTexMap.delete(texCacheKey);
+                            for (let i = 0; i < existingEntry.textures.length; i += 1) {
+                                const t = existingEntry.textures[i];
+                                if (t && !t.__fogDisposed && !t.disposed && typeof t.dispose === 'function') {
+                                    t.__fogDisposed = true;
+                                    try { t.dispose(); } catch (_e) {}
+                                }
+                            }
+                            existingEntry.textures.length = 0;
+                        }
+                    }
+                };
+            }
+            threeTexMap.delete(texCacheKey);
+        }
+    }
+
+    const rand = createSeededPrng(seed);
     const textures = [];
     let proceduralCanvasActive = false;
 
@@ -3579,6 +3677,60 @@ export function createStorybookSurfaceMaps(THREE, opts = {}) {
         if (tex) textures.push(tex);
         return tex;
     };
+
+    // Fast path 2: Reuse cached offscreen 2D canvases across scene re-mounts (zero 2D repaint lag!)
+    const cachedCanvases = useCache ? STORYBOOK_CANVAS_CACHE.get(canvasCacheKey) : null;
+    const probeCanvas = cachedCanvases ? createSafeCanvas2D(4) : null;
+    const canReuseCanvases = Boolean(cachedCanvases && probeCanvas);
+    if (canReuseCanvases) {
+        proceduralCanvasActive = true;
+        const mapsFromCanvas = {
+            sunlitGrassMap: cachedCanvases.grass ? registerTex(cachedCanvases.grass, { repeatX: grassRepeat, repeatY: grassRepeat, srgb: true }) : null,
+            warmSandMap: cachedCanvases.sand ? registerTex(cachedCanvases.sand, { repeatX: sandRepeat, repeatY: sandRepeat, srgb: true }) : null,
+            storybookPlasterMap: cachedCanvases.plaster ? registerTex(cachedCanvases.plaster, { repeatX: plasterRepeat, repeatY: plasterRepeat, srgb: true }) : null,
+            terracottaRoofMap: cachedCanvases.roof ? registerTex(cachedCanvases.roof, { repeatX: roofRepeat, repeatY: roofRepeat, srgb: true }) : null,
+            streamWaterMap: cachedCanvases.stream ? registerTex(cachedCanvases.stream, { repeatX: 1, repeatY: streamRepeatY, srgb: true }) : null,
+            contactShadowMap: cachedCanvases.shadow ? registerTex(cachedCanvases.shadow, { repeatX: 1, repeatY: 1, srgb: false }) : null,
+            painterlyCliffMap: cachedCanvases.cliff ? registerTex(cachedCanvases.cliff, { repeatX: cliffRepeatX, repeatY: cliffRepeatY, srgb: true }) : null,
+            cobblestonePlazaMap: cachedCanvases.plaza ? registerTex(cachedCanvases.plaza, { repeatX: plazaRepeat, repeatY: plazaRepeat, srgb: true }) : null,
+            turquoiseBayWaterMap: cachedCanvases.bay ? registerTex(cachedCanvases.bay, { repeatX: 1, repeatY: 1, srgb: true }) : null
+        };
+        const cacheEntry = {
+            refCount: 1,
+            proceduralCanvasActive,
+            maps: mapsFromCanvas,
+            textures
+        };
+        if (threeTexMap) threeTexMap.set(texCacheKey, cacheEntry);
+        let disposed = false;
+        return {
+            version: STORYBOOK_PROTOTYPE_VERSION,
+            crispWorldVersion: CRISP_WORLD_VERSION,
+            graphicsMode: isEco ? 'eco' : 'standard',
+            texSize,
+            proceduralCanvasActive,
+            fromCache: false,
+            canvasCacheHit: true,
+            ...mapsFromCanvas,
+            textures,
+            dispose() {
+                if (disposed) return;
+                disposed = true;
+                cacheEntry.refCount -= 1;
+                if (cacheEntry.refCount <= 0) {
+                    if (threeTexMap) threeTexMap.delete(texCacheKey);
+                    for (let i = 0; i < textures.length; i += 1) {
+                        const t = textures[i];
+                        if (t && !t.__fogDisposed && !t.disposed && typeof t.dispose === 'function') {
+                            t.__fogDisposed = true;
+                            try { t.dispose(); } catch (_e) {}
+                        }
+                    }
+                    textures.length = 0;
+                }
+            }
+        };
+    }
 
     // 1. Sunlit Emerald-to-Meadow-Lime Painterly Grass (v238 sharpened with dappled wildflowers)
     let sunlitGrassMap = null;
@@ -3933,13 +4085,25 @@ export function createStorybookSurfaceMaps(THREE, opts = {}) {
         });
     }
 
-    let disposed = false;
-    return {
-        version: STORYBOOK_PROTOTYPE_VERSION,
-        crispWorldVersion: CRISP_WORLD_VERSION,
-        graphicsMode: isEco ? 'eco' : 'standard',
-        texSize,
-        proceduralCanvasActive,
+    if (useCache && proceduralCanvasActive) {
+        if (STORYBOOK_CANVAS_CACHE.size >= MAX_PROCEDURAL_CANVAS_CACHE_ENTRIES) {
+            const oldestKey = STORYBOOK_CANVAS_CACHE.keys().next().value;
+            if (oldestKey !== undefined) STORYBOOK_CANVAS_CACHE.delete(oldestKey);
+        }
+        STORYBOOK_CANVAS_CACHE.set(canvasCacheKey, {
+            grass: grassPair ? grassPair.canvas : null,
+            sand: sandPair ? sandPair.canvas : null,
+            plaster: plasterPair ? plasterPair.canvas : null,
+            roof: roofPair ? roofPair.canvas : null,
+            stream: streamPair ? streamPair.canvas : null,
+            shadow: shadowPair ? shadowPair.canvas : null,
+            cliff: cliffPair ? cliffPair.canvas : null,
+            plaza: plazaPair ? plazaPair.canvas : null,
+            bay: bayPair ? bayPair.canvas : null
+        });
+    }
+
+    const builtMaps = {
         sunlitGrassMap,
         warmSandMap,
         storybookPlasterMap,
@@ -3948,19 +4112,44 @@ export function createStorybookSurfaceMaps(THREE, opts = {}) {
         contactShadowMap,
         painterlyCliffMap,
         cobblestonePlazaMap,
-        turquoiseBayWaterMap,
+        turquoiseBayWaterMap
+    };
+    const cacheEntry = {
+        refCount: 1,
+        proceduralCanvasActive,
+        maps: builtMaps,
+        textures
+    };
+    if (threeTexMap && proceduralCanvasActive) {
+        threeTexMap.set(texCacheKey, cacheEntry);
+    }
+
+    let disposed = false;
+    return {
+        version: STORYBOOK_PROTOTYPE_VERSION,
+        crispWorldVersion: CRISP_WORLD_VERSION,
+        graphicsMode: isEco ? 'eco' : 'standard',
+        texSize,
+        proceduralCanvasActive,
+        fromCache: false,
+        canvasCacheHit: false,
+        ...builtMaps,
         textures,
         dispose() {
             if (disposed) return;
             disposed = true;
-            for (let i = 0; i < textures.length; i += 1) {
-                const t = textures[i];
-                if (t && !t.__fogDisposed && typeof t.dispose === 'function') {
-                    t.__fogDisposed = true;
-                    try { t.dispose(); } catch (_e) {}
+            cacheEntry.refCount -= 1;
+            if (cacheEntry.refCount <= 0) {
+                if (threeTexMap) threeTexMap.delete(texCacheKey);
+                for (let i = 0; i < textures.length; i += 1) {
+                    const t = textures[i];
+                    if (t && !t.__fogDisposed && !t.disposed && typeof t.dispose === 'function') {
+                        t.__fogDisposed = true;
+                        try { t.dispose(); } catch (_e) {}
+                    }
                 }
+                textures.length = 0;
             }
-            textures.length = 0;
         }
     };
 }
@@ -4100,15 +4289,19 @@ export function buildStorybookIslandPrototype(THREE, opts = {}) {
         map: surfaceMaps.contactShadowMap || undefined,
         transparent: true,
         opacity: surfaceMaps.contactShadowMap ? 0.86 : 0.26,
-        depthWrite: false
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1
     }));
     const shadowDiscGeo = trackGeo(new T.CircleGeometry(1.0, isEco ? 10 : 16));
 
     const addContactShadow = (parent, x, y, z, rx = 1.6, rz = 1.6) => {
         const sh = new T.Mesh(shadowDiscGeo, contactShadowMat);
         sh.rotation.x = -Math.PI * 0.5;
-        sh.position.set(x, y + 0.03, z);
+        sh.position.set(x, y + 0.045, z);
         sh.scale.set(rx, rz, 1);
+        sh.receiveShadow = false;
         sh.userData.isContactShadow = true;
         parent.add(sh);
         return sh;
@@ -4970,7 +5163,7 @@ export function applyStorybookIslandAtmosphereAndTrim(THREE, scene, opts = {}) {
 
     const surfaceMaps = createStorybookSurfaceMaps(T, {
         graphicsMode: isEco ? 'eco' : 'standard',
-        seed: (Number(cfg.seed) || 225001) + 23
+        seed: preset === 'main_island' && !cfg.seed ? 225001 : ((Number(cfg.seed) || 225001) + 23)
     });
 
     const root = new T.Group();
@@ -5091,7 +5284,10 @@ export function applyStorybookIslandAtmosphereAndTrim(THREE, scene, opts = {}) {
         map: surfaceMaps.contactShadowMap || undefined,
         transparent: true,
         opacity: surfaceMaps.contactShadowMap ? 0.76 : 0.22,
-        depthWrite: false
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1
     });
 
     const scratchDummy = new T.Object3D();
@@ -6152,6 +6348,10 @@ export const KoinoniaVisualPBR = {
     CRISP_WORLD_VERSION,
     CRISP_RENDERER_EXPOSURE,
     CRISP_SHADOW_CONFIG,
+    isMobileOrTouchViewport,
+    resolveProceduralTexSize,
+    clearProceduralTextureCache,
+    getProceduralTextureCacheStats,
     getCrispRendererExposure,
     configureCrispRendererAndShadows,
     SUNLIT_ATMOSPHERE_PALETTES,

@@ -15749,3 +15749,464 @@ details.eh-settings-accordion[open] .eh-settings-accordion__chev {
     width: 30px;
     height: 30px;
 }
+
+/* ==========================================================================
+   v239 — Sunlit Preloader, Dawnbreak High-Contrast HUD & Survey Focal Question,
+   Builders Bay Non-Clipped Top Bar & Callout Clearance, Main Map Joystick Zone
+   Clearance & Leader Controls Featured Chat & Badges Tab
+   (Sunlit Coastal Teal + Warm Ivory & Sunrise Gold — v189 guardrail safe)
+   ========================================================================== */
+
+/* 1. Sunlit Preloader Overlay (#ehPreloader) */
+.eh-preloader {
+    position: fixed;
+    inset: 0;
+    z-index: 13520;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: linear-gradient(160deg, #E6F8F5 0%, #FAF8F5 54%, #FFF6E3 100%);
+    opacity: 1;
+    transition: opacity 0.26s ease;
+    pointer-events: auto;
+}
+
+.eh-preloader[hidden] {
+    display: none !important;
+}
+
+.eh-preloader--fade-out {
+    opacity: 0;
+    pointer-events: none;
+}
+
+.eh-preloader__card {
+    width: min(320px, calc(100vw - 40px));
+    padding: 24px 22px 22px;
+    border-radius: 24px;
+    background: rgba(255, 255, 255, 0.94);
+    border: 1.5px solid rgba(13, 148, 136, 0.26);
+    box-shadow: 0 20px 44px rgba(19, 78, 74, 0.14);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    text-align: center;
+}
+
+.eh-preloader__emblem {
+    width: 66px;
+    height: 66px;
+    border-radius: 20px;
+    background: linear-gradient(135deg, #F0FDFA 0%, #FEF3C7 100%);
+    border: 2px solid #F59E0B;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 8px 20px rgba(245, 158, 11, 0.22);
+    animation: ehPreloaderPulse 1.6s ease-in-out infinite;
+}
+
+.eh-preloader__logo {
+    width: 44px;
+    height: 44px;
+    object-fit: contain;
+    display: block;
+}
+
+.eh-preloader__title {
+    font-size: 1.08rem;
+    font-weight: 900;
+    color: #134E4A;
+    letter-spacing: -0.01em;
+}
+
+.eh-preloader__status {
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: #0F766E;
+}
+
+.eh-preloader__bar {
+    width: 100%;
+    height: 7px;
+    border-radius: 999px;
+    background: #E2F4F1;
+    overflow: hidden;
+    margin-top: 2px;
+}
+
+.eh-preloader__bar-fill {
+    display: block;
+    width: 48%;
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #0D9488 0%, #F59E0B 100%);
+    animation: ehPreloaderSweep 1.25s ease-in-out infinite;
+}
+
+@keyframes ehPreloaderPulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.05); }
+}
+
+@keyframes ehPreloaderSweep {
+    0% { transform: translateX(-85%); }
+    50% { transform: translateX(95%); }
+    100% { transform: translateX(220%); }
+}
+
+/* 2. Dawnbreak Top-Left HUD Card High-Contrast Pills & Mobile Spacing */
+.kdb-hud-top {
+    align-items: flex-start;
+    gap: 8px;
+}
+
+.kdb-hud-title {
+    background: rgba(255, 253, 249, 0.96);
+    color: #0F172A;
+    border: 1.5px solid rgba(13, 148, 136, 0.28);
+    box-shadow: 0 8px 22px rgba(15, 23, 42, 0.14);
+    padding: 8px 11px;
+    gap: 5px;
+    max-width: min(320px, calc(100vw - 216px));
+}
+
+.kdb-hud-head-row {
+    gap: 6px;
+}
+
+.kdb-hud-title .kdb-pill {
+    color: #134E4A;
+    font-size: 0.75rem;
+    font-weight: 800;
+    line-height: 1.25;
+}
+
+.kdb-step-banner {
+    background: #FFFBEB;
+    border: 1px solid #F59E0B;
+    color: #713F12;
+    font-size: 0.74rem;
+    font-weight: 800;
+    line-height: 1.28;
+    padding: 4px 8px;
+    border-radius: 9px;
+}
+
+.kdb-hud-build-row {
+    gap: 5px;
+    margin-top: 2px;
+}
+
+.kdb-hud-build-row:empty,
+.kdb-stat-chip:empty,
+.kdb-coop-score-strip:empty {
+    display: none !important;
+}
+
+.kdb-stat-chip--build {
+    background: #FEF3C7;
+    border: 1.5px solid #F59E0B;
+    color: #713F12;
+    font-size: 0.73rem;
+    font-weight: 800;
+    padding: 3px 9px;
+    line-height: 1.25;
+}
+
+.kdb-stat-chip--crew {
+    background: #E0F2FE;
+    border: 1.5px solid #38BDF8;
+    color: #0C4A6E;
+    font-size: 0.73rem;
+    font-weight: 800;
+    padding: 3px 9px;
+    line-height: 1.25;
+}
+
+.kdb-stat-chip--coop {
+    background: #D1FAE5;
+    border: 1.5px solid #10B981;
+    color: #065F46;
+    font-size: 0.73rem;
+    font-weight: 800;
+    padding: 3px 9px;
+    line-height: 1.25;
+}
+
+.kdb-stat-chip[hidden] {
+    display: none !important;
+}
+
+@media (max-width: 560px) {
+    .kdb-hud-top {
+        left: 8px;
+        right: 8px;
+        gap: 6px;
+    }
+    .kdb-hud-title {
+        max-width: min(210px, calc(100vw - 178px));
+        padding: 7px 9px;
+        gap: 4px;
+    }
+    .kdb-hud-title .kdb-pill {
+        font-size: 0.7rem;
+    }
+    .kdb-step-banner {
+        font-size: 0.69rem;
+        padding: 3px 7px;
+    }
+    .kdb-stat-chip--build,
+    .kdb-stat-chip--crew,
+    .kdb-stat-chip--coop {
+        font-size: 0.68rem;
+        padding: 2px 7px;
+    }
+    .kdb-hud-actions {
+        gap: 4px;
+        flex-wrap: nowrap;
+    }
+    .kdb-icon-btn {
+        width: 30px;
+        height: 30px;
+        font-size: 13px;
+    }
+}
+
+/* 3. Dawnbreak Survey / Checkpoint Prompt Visual Hierarchy */
+.k-step-head.k-pulse-head {
+    background: linear-gradient(135deg, #134E4A 0%, #0F766E 100%);
+    border-bottom: 3px solid #F59E0B;
+    padding: 10px 15px 9px;
+}
+
+.k-step-head .k-step-location {
+    margin: 2px 0 0;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: #CCFBF1;
+    opacity: 0.92;
+}
+
+.k-step-question-box {
+    background: linear-gradient(135deg, #FFFBEB 0%, #F0FDFA 100%);
+    border: 1.5px solid #FCD34D;
+    border-left: 4.5px solid #F59E0B;
+    border-radius: 13px;
+    padding: 11px 13px;
+    box-shadow: 0 3px 10px rgba(15, 23, 42, 0.06);
+}
+
+.k-step-question-box .k-step-question,
+.k-pulse-card .k-step-question {
+    margin: 0;
+    font-size: 1.08rem;
+    font-weight: 800;
+    line-height: 1.38;
+    color: #0F172A;
+}
+
+/* 4. Builders Bay Co-Op Non-Clipped Top Bar & Zero Callout/Zoom Overlap */
+.kbb-topbar {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.kbb-topbar__row1 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 8px;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.kbb-pill--mission {
+    gap: 6px;
+    padding: 6px 11px;
+    font-size: 0.77rem;
+    background: rgba(255, 255, 255, 0.96);
+    border: 1.5px solid rgba(13, 148, 136, 0.28);
+    color: #134E4A;
+    max-width: 100%;
+    min-width: 0;
+}
+
+.kbb-pill--mission strong {
+    white-space: nowrap;
+}
+
+.kbb-pill__sep {
+    opacity: 0.45;
+}
+
+.kbb-pill__count {
+    font-weight: 900;
+    color: #B45309;
+    white-space: nowrap;
+}
+
+.kbb-topbar__right {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: nowrap;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.kbb-hud-btn--lobby {
+    padding: 0 11px;
+    font-size: 0.76rem;
+    font-weight: 800;
+    background: #FFFBEB;
+    border-color: #F59E0B;
+    color: #713F12;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.kbb-callout-tray {
+    position: relative;
+    z-index: 34;
+    align-self: flex-end;
+    width: min(320px, calc(100vw - 28px));
+    margin-top: 6px;
+    background: rgba(255, 253, 249, 0.97);
+    border: 1.5px solid #0D9488;
+    color: #134E4A;
+    box-shadow: 0 14px 32px rgba(15, 23, 42, 0.24);
+}
+
+.kbb-callout-tray__head {
+    color: #0F766E;
+}
+
+.kbb-callout-chip {
+    background: #F0FDFA;
+    border: 1.5px solid #99F6E4;
+    color: #134E4A;
+}
+
+.kbb-callout-chip:hover,
+.kbb-callout-chip:active {
+    background: #EA580C;
+    border-color: #C2410C;
+    color: #FFFFFF;
+}
+
+.kbb-hud--callouts-open .kbb-zoom-dock {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+@media (max-width: 520px) {
+    .kbb-hud {
+        padding:
+            max(8px, env(safe-area-inset-top, 8px))
+            max(8px, env(safe-area-inset-right, 8px))
+            max(12px, env(safe-area-inset-bottom, 12px))
+            max(8px, env(safe-area-inset-left, 8px));
+    }
+    .kbb-topbar__row1 {
+        gap: 6px;
+    }
+    .kbb-pill--mission {
+        padding: 5px 10px;
+        font-size: 0.74rem;
+    }
+    .kbb-pill--timer {
+        padding: 5px 9px;
+        font-size: 0.74rem;
+    }
+    .kbb-hud-btn {
+        width: 34px;
+        height: 34px;
+        font-size: 0.92rem;
+    }
+    .kbb-hud-btn--lobby {
+        width: auto;
+        height: 34px;
+        padding: 0 10px;
+        font-size: 0.74rem;
+    }
+    .kbb-prompt-bar {
+        font-size: 0.74rem;
+        padding: 5px 11px;
+    }
+}
+
+/* 5. Main Map Right Utility Stack — Strict Clearance From Bottom-Left Joystick */
+.eh-right-fab-stack {
+    align-self: flex-end;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+    margin-right: 4px;
+    margin-bottom: 6px;
+    max-width: calc(100vw - 168px);
+    position: relative;
+    z-index: 9;
+    pointer-events: none;
+}
+
+.eh-right-fab-row {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    pointer-events: none;
+}
+
+.eh-right-fab-stack > button,
+.eh-right-fab-row > button {
+    pointer-events: auto;
+}
+
+.eh-greetings-badge {
+    align-self: flex-end;
+    position: relative;
+    z-index: 10;
+}
+
+@media (max-width: 420px) {
+    .eh-right-fab-stack {
+        max-width: calc(100vw - 162px);
+        gap: 5px;
+    }
+    .eh-right-fab-row {
+        gap: 5px;
+    }
+    .eh-quick-actions-fab {
+        padding: 7px 10px;
+        font-size: 0.76rem;
+    }
+    .eh-greetings-badge {
+        padding: 6px 10px;
+        font-size: 0.78rem;
+    }
+}
+
+/* 6. Leader Controls Featured Chat & Badges Tab Highlight */
+.eh-leader-tab--featured {
+    border-color: #0D9488;
+    background: #F0FDFA;
+    color: #115E59;
+    font-weight: 800;
+}
+
+.eh-leader-tab--featured.eh-leader-tab--active {
+    background: linear-gradient(135deg, #0D9488 0%, #0F766E 100%);
+    border-color: #0F766E;
+    color: #FFFFFF;
+}

@@ -724,15 +724,15 @@ test('v165 Ember Haven 3D: Alpha Youth 10-Session Companion (Wave B — 10/10 Ch
         assert.equal(/\bon(?:click|change|input|submit|keydown|pointerdown|error)\s*=/i.test(fhubClientSrc), false, 'Zero inline handlers in facilitator-hub.js');
     });
 
-    await t.test('4. /faq/ v165 Sync, Contact Support Security, fog-portal-v238 Precache Parity, WebGL Dispose & Zero Inline Handlers', async () => {
-        assert.equal(FAQ_ASSET_VERSION, '238', 'FAQ_ASSET_VERSION must be 165');
+    await t.test('4. /faq/ v165 Sync, Contact Support Security, fog-portal-v239 Precache Parity, WebGL Dispose & Zero Inline Handlers', async () => {
+        assert.equal(FAQ_ASSET_VERSION, '239', 'FAQ_ASSET_VERSION must be 165');
         assert.equal(FAQ_SECTIONS.length, 10, 'All 10 canonical FAQ sections must remain intact');
 
         const faqRes = await sandbox.request('/faq/', { cookie: p1.cookie });
         assert.equal(faqRes.status, 200);
-        assert.ok(faqRes.text.includes('v238 / Current Portal Features'), '/faq/ must display v165 release pill');
-        assert.ok(faqRes.text.includes('/css/fog-faq.css?v=238'));
-        assert.ok(faqRes.text.includes('/js/fog-faq.js?v=238'));
+        assert.ok(faqRes.text.includes('v239 / Current Portal Features'), '/faq/ must display v165 release pill');
+        assert.ok(faqRes.text.includes('/css/fog-faq.css?v=239'));
+        assert.ok(faqRes.text.includes('/js/fog-faq.js?v=239'));
 
         const requiredFaqPhrases = [
             'Alpha Youth 10-Session 3D Companion',
@@ -788,23 +788,23 @@ test('v165 Ember Haven 3D: Alpha Youth 10-Session Companion (Wave B — 10/10 Ch
             renderFaqPageHtml({ authenticated: false }),
             'public/faq/index.html must match renderFaqPageHtml({ authenticated: false }) byte-for-byte'
         );
-        assert.ok(faqShim.includes('/js/fog-faq.js?v=238'));
+        assert.ok(faqShim.includes('/js/fog-faq.js?v=239'));
 
-        // fog-portal-v238 cache-busting & 100% index.html -> sw.js precache parity
-        assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v238';"));
-        assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v238';"));
-        assert.ok(swSource.includes("'/js/ember-haven-chapters.js?v=238'"));
-        assert.ok(swSource.includes("'/js/ember-haven-3d.js?v=238'"));
-        assert.ok(swSource.includes("'/css/ember-haven-3d.css?v=238'"));
+        // fog-portal-v239 cache-busting & 100% index.html -> sw.js precache parity
+        assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v239';"));
+        assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v239';"));
+        assert.ok(swSource.includes("'/js/ember-haven-chapters.js?v=239'"));
+        assert.ok(swSource.includes("'/js/ember-haven-3d.js?v=239'"));
+        assert.ok(swSource.includes("'/css/ember-haven-3d.css?v=239'"));
         assert.ok(swSource.includes("'/js/facilitator-hub.js?v=165'"));
-        assert.ok(swSource.includes("'/css/fog-faq.css?v=238'"));
-        assert.ok(swSource.includes("'/js/fog-faq.js?v=238'"));
+        assert.ok(swSource.includes("'/css/fog-faq.css?v=239'"));
+        assert.ok(swSource.includes("'/js/fog-faq.js?v=239'"));
 
         assert.ok(indexHtml.includes('fog_sw_reloaded_v199'));
-        assert.ok(indexHtml.includes('/css/ember-haven-3d.css?v=238'));
+        assert.ok(indexHtml.includes('/css/ember-haven-3d.css?v=239'));
         assert.ok(indexHtml.includes('/js/facilitator-hub.js?v=165'));
-        assert.ok(indexHtml.includes('<script type="module" src="/js/ember-haven-3d.js?v=238"></script>'));
-        assert.ok(engineJs.includes("from './ember-haven-chapters.js?v=238'"));
+        assert.ok(indexHtml.includes('<script type="module" src="/js/ember-haven-3d.js?v=239"></script>'));
+        assert.ok(engineJs.includes("from './ember-haven-chapters.js?v=239'"));
 
         const indexAssets = extractIndexLocalAssets(indexHtml);
         const missingFromSw = indexAssets.filter((url) => !swSource.includes(`'${url}'`));

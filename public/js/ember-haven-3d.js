@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=238';
+} from './ember-haven-chapters.js?v=239';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -63,38 +63,38 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=238';
+} from './koinonia-world-map.js?v=239';
 import {
     loadTorchLabsLandmark
-} from './koinonia-glb-loader.js?v=238';
+} from './koinonia-glb-loader.js?v=239';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=238';
+} from './koinonia-postcard.js?v=239';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=238';
+} from './koinonia-sports.js?v=239';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=238';
+} from './koinonia-story-rescue.js?v=239';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=238';
+} from './koinonia-obby-core.js?v=239';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=238';
+} from './koinonia-alpha-session1.js?v=239';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=238';
+} from './koinonia-alpha-session2.js?v=239';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=238';
+} from './koinonia-scenic-horizon.js?v=239';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=238';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=238';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=238';
-import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=238';
+} from './koinonia-alpha-hub.js?v=239';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=239';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=239';
+import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=239';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -2748,6 +2748,7 @@ const EmberHavenEngine = {
         this.overlayEl.hidden = false;
         this.overlayEl.setAttribute('aria-hidden', 'false');
         document.body.classList.add('eh-body-locked');
+        this.showPreloader('Preparing Koinonia Island...');
 
         this.bindGlobalListeners();
         this.initRenderer();
@@ -2761,6 +2762,7 @@ const EmberHavenEngine = {
             this.applyAspectCompensatedViewport();
             this.startLoop();
         } else {
+            this.hidePreloader(true);
             this.renderWebGLFallback();
             this.startPresenceHeartbeat();
         }
@@ -2867,6 +2869,7 @@ const EmberHavenEngine = {
             clearTimeout(this.hintTimer);
             this.hintTimer = null;
         }
+        this.hidePreloader(true);
         if (this.overlayEl) {
             this.overlayEl.hidden = true;
             this.overlayEl.setAttribute('aria-hidden', 'true');
@@ -2906,6 +2909,16 @@ const EmberHavenEngine = {
             overlay.hidden = true;
             overlay.innerHTML = `
                 <div class="eh-canvas-host" data-eh-canvas-host="1"></div>
+                <div id="ehPreloader" class="eh-preloader" data-eh-preloader="1" role="status" aria-live="polite" hidden>
+                    <div class="eh-preloader__card">
+                        <div class="eh-preloader__emblem">
+                            <img src="/img/logo.png" alt="FOG Portal" class="eh-preloader__logo">
+                        </div>
+                        <div class="eh-preloader__title">Koinonia Island</div>
+                        <div class="eh-preloader__status" data-eh-preloader-status="1">Preparing Koinonia Island...</div>
+                        <div class="eh-preloader__bar" aria-hidden="true"><span class="eh-preloader__bar-fill"></span></div>
+                    </div>
+                </div>
                 <div class="eh-hud" data-eh-hud="1"></div>
                 <div class="eh-sheet-backdrop" data-eh-sheet="1" hidden></div>
                 <div class="eh-sheet-backdrop eh-briefing-backdrop eh-sheet-backdrop--center" data-eh-briefing="1" hidden></div>
@@ -2914,9 +2927,62 @@ const EmberHavenEngine = {
         }
         this.overlayEl = overlay;
         this.canvasHostEl = overlay.querySelector('[data-eh-canvas-host]');
+        this.preloaderEl = overlay.querySelector('#ehPreloader');
         this.hudEl = overlay.querySelector('[data-eh-hud]');
         this.sheetEl = overlay.querySelector('[data-eh-sheet]');
         this.briefingEl = overlay.querySelector('[data-eh-briefing]');
+    },
+
+    showPreloader(statusText = 'Preparing Koinonia Island...') {
+        if (!this.preloaderEl && this.overlayEl) {
+            this.preloaderEl = this.overlayEl.querySelector('#ehPreloader');
+        }
+        const el = this.preloaderEl;
+        if (!el) return;
+        if (this.preloaderFallbackTimer) {
+            clearTimeout(this.preloaderFallbackTimer);
+            this.preloaderFallbackTimer = null;
+        }
+        if (this.preloaderHideTimer) {
+            clearTimeout(this.preloaderHideTimer);
+            this.preloaderHideTimer = null;
+        }
+        const statusNode = el.querySelector('[data-eh-preloader-status]');
+        if (statusNode) statusNode.textContent = String(statusText || 'Preparing Koinonia Island...');
+        el.hidden = false;
+        el.classList.remove('eh-preloader--fade-out');
+        this._preloaderPending = true;
+        // Safe fallback timeout so the preloader can never get stuck on slow/headless devices
+        this.preloaderFallbackTimer = setTimeout(() => {
+            this.preloaderFallbackTimer = null;
+            this.hidePreloader(false);
+        }, 4500);
+    },
+
+    hidePreloader(immediate = false) {
+        this._preloaderPending = false;
+        if (this.preloaderFallbackTimer) {
+            clearTimeout(this.preloaderFallbackTimer);
+            this.preloaderFallbackTimer = null;
+        }
+        if (this.preloaderHideTimer) {
+            clearTimeout(this.preloaderHideTimer);
+            this.preloaderHideTimer = null;
+        }
+        const el = this.preloaderEl || (this.overlayEl && this.overlayEl.querySelector('#ehPreloader'));
+        if (!el) return;
+        if (immediate) {
+            el.classList.remove('eh-preloader--fade-out');
+            el.hidden = true;
+            return;
+        }
+        if (el.hidden) return;
+        el.classList.add('eh-preloader--fade-out');
+        this.preloaderHideTimer = setTimeout(() => {
+            this.preloaderHideTimer = null;
+            el.hidden = true;
+            el.classList.remove('eh-preloader--fade-out');
+        }, 280);
     },
 
     initRenderer() {
@@ -3373,7 +3439,7 @@ const EmberHavenEngine = {
         const scene = new THREE.Scene();
         scene.fog = new THREE.FogExp2(0x2a1f36, 0.0038);
 
-        const camera = new THREE.PerspectiveCamera(46, window.innerWidth / Math.max(1, window.innerHeight), 0.25, 480);
+        const camera = new THREE.PerspectiveCamera(46, window.innerWidth / Math.max(1, window.innerHeight), 0.35, 320);
         this.placesState.activePlaceSlug = null;
         this.walkingStatusLabel = '';
         this.orbitState.avatarPreviewActive = false;
@@ -3471,8 +3537,8 @@ const EmberHavenEngine = {
         sun.shadow.camera.right = 24;
         sun.shadow.camera.top = 24;
         sun.shadow.camera.bottom = -24;
-        sun.shadow.bias = -0.0005;
-        sun.shadow.normalBias = 0.035;
+        sun.shadow.bias = -0.0012;
+        sun.shadow.normalBias = 0.05;
         if (typeof sun.shadow.camera.updateProjectionMatrix === 'function') {
             sun.shadow.camera.updateProjectionMatrix();
         }
@@ -3631,11 +3697,15 @@ const EmberHavenEngine = {
                 transparent: true,
                 opacity: 0.78,
                 side: THREE.DoubleSide,
-                depthWrite: false
+                depthWrite: false,
+                polygonOffset: true,
+                polygonOffsetFactor: -1,
+                polygonOffsetUnits: -1
             })
         );
         proximityRing.rotation.x = -Math.PI / 2;
-        proximityRing.position.set(0, 0.6, 0);
+        proximityRing.position.set(0, 0.62, 0);
+        proximityRing.receiveShadow = false;
         proximityRing.visible = false;
         islandGroup.add(proximityRing);
 
@@ -5887,7 +5957,7 @@ const EmberHavenEngine = {
         const baseFogDensity = 0.044;
         scene.fog = new THREE.FogExp2(0x13162b, baseFogDensity);
 
-        const camera = new THREE.PerspectiveCamera(52, window.innerWidth / Math.max(1, window.innerHeight), 0.2, 160);
+        const camera = new THREE.PerspectiveCamera(52, window.innerWidth / Math.max(1, window.innerHeight), 0.35, 180);
 
         // Deep indigo twilight sky dome
         scene.add(createGradientSkyDome(0x090b1a, 0x1d234a, 0x2e2340, 110));
@@ -8111,7 +8181,7 @@ const EmberHavenEngine = {
                 || (this.placesState && this.placesState.canManagePlaces)
                 || (this.featureAccessState && (this.featureAccessState.canManageFeatures || this.featureAccessState.canModerateIgns))
             );
-        const activeLeaderTab = ['pacing', 'screentime', 'categories', 'places', 'features', 'moderation', 'testers', 'assets3d'].includes(this.leaderTab)
+        const activeLeaderTab = ['pacing', 'chatbadges', 'screentime', 'categories', 'places', 'features', 'moderation', 'testers', 'assets3d'].includes(this.leaderTab)
             ? this.leaderTab
             : 'pacing';
 
@@ -8142,8 +8212,66 @@ const EmberHavenEngine = {
                 ? this.placesState.leaderPlaces
                 : this.placesState.places;
 
+            const allowHideBadgesOn = Boolean(
+                (stInfo && stInfo.allowHideBadges)
+                || (this.mirrorState && this.mirrorState.data && this.mirrorState.data.allowHideBadges)
+                || (this.avatarState && this.avatarState.allowHideBadges)
+            );
+            const squadChatStatusLabel = stSquadChatMode === 'off'
+                ? 'OFF · Callouts Only'
+                : (stSquadChatMode === 'adults_only'
+                    ? `18+ Only · ${stSquadChatMinEvents}+ Events`
+                    : `All Verified · ${stSquadChatMinEvents}+ Events`);
+            const squadChatAndBadgePolicyHtml = `
+                    <form id="ehSquadChatPolicyForm" class="eh-leader-form eh-squad-chat-policy-card" data-eh-squad-chat-policy-form="1">
+                        <div class="eh-squad-chat-policy-card__head">
+                            <strong>💬 Co-Op Squad Chat Policy</strong>
+                            <span class="eh-squad-chat-policy-card__badge">${squadChatStatusLabel}</span>
+                        </div>
+                        <p class="eh-chapter-card__sub">Control room-only Squad Chat across Dawnbreak Co-Op, Sports Fest, and Summit Live Races. Tactical Callouts stay available to all players; Squad Chat messages are ephemeral (never saved to the database) and gated by verified face-to-face FOG check-ins.</p>
+                        ${this.mirrorState.squadChatError ? `<div class="eh-coop-error">${escapeHtml(this.mirrorState.squadChatError)}</div>` : ''}
+                        <div class="eh-leader-form__grid">
+                            <label class="eh-leader-field">
+                                <span>Squad Chat Mode</span>
+                                <select name="squad_chat_mode" data-eh-squad-chat-mode="1">
+                                    <option value="off" ${stSquadChatMode === 'off' ? 'selected' : ''}>OFF (Tactical Callouts Only)</option>
+                                    <option value="adults_only" ${stSquadChatMode === 'adults_only' ? 'selected' : ''}>18+ Only (In-Person Verified)</option>
+                                    <option value="verified_all" ${stSquadChatMode === 'verified_all' ? 'selected' : ''}>All In-Person Verified</option>
+                                </select>
+                            </label>
+                            <label class="eh-leader-field">
+                                <span>Face-to-Face Check-In Threshold (1–10 events)</span>
+                                <input type="number" name="squad_chat_min_events" data-eh-squad-chat-min-events="1" min="1" max="10" value="${stSquadChatMinEvents}" required>
+                            </label>
+                        </div>
+                        <div class="eh-squad-chat-presets" role="group" aria-label="Quick Check-In Threshold Presets">
+                            <span class="eh-squad-chat-presets__label">Quick Pick:</span>
+                            ${[1, 2, 3, 5].map((n) => `<button type="button" class="eh-squad-chat-preset-btn ${stSquadChatMinEvents === n ? 'is-active' : ''}" data-eh-squad-chat-preset="${n}">${n} ${n === 1 ? 'Event' : 'Events'}</button>`).join('')}
+                        </div>
+                        <button type="submit" class="eh-btn-primary" ${this.mirrorState.savingSquadChatPolicy ? 'disabled' : ''}>
+                            ${this.mirrorState.savingSquadChatPolicy ? 'Saving…' : '💬 Save Co-Op Squad Chat Policy'}
+                        </button>
+                    </form>
+                    <div class="eh-leader-form eh-badge-policy-card" data-eh-badge-policy-card="1">
+                        <div class="eh-squad-chat-policy-card__head">
+                            <strong>🏅 Allow Members to Hide Badges &amp; Counts</strong>
+                            <span class="eh-squad-chat-policy-card__badge">${allowHideBadgesOn ? 'ON · Members Can Hide' : 'OFF · Showcase Visible'}</span>
+                        </div>
+                        <p class="eh-chapter-card__sub">Default OFF so real-life community milestones, titles, and pinned badges celebrate faithfulness and spark curiosity across the island. Matthew 6 Incognito Mode always remains available in member Settings.</p>
+                        <label class="eh-privacy-toggle-row">
+                            <span class="eh-privacy-toggle-row__text">
+                                <strong>🏅 Allow Members to Hide Badges &amp; Counts</strong>
+                                <small>${allowHideBadgesOn ? 'Members can currently toggle "Hide My Badges & Counts" in Settings & Customize Look.' : 'Hidden from member Settings & Customize Look — community badges stay visible for non-incognito players.'}</small>
+                            </span>
+                            <input type="checkbox" class="eh-privacy-switch" data-eh-leader-allow-hide-badges="1" ${allowHideBadgesOn ? 'checked' : ''} ${this.mirrorState.savingBadgePolicy ? 'disabled' : ''}>
+                        </label>
+                    </div>
+            `;
+
             let leaderBodyHtml = '';
-            if (activeLeaderTab === 'screentime') {
+            if (activeLeaderTab === 'chatbadges') {
+                leaderBodyHtml = squadChatAndBadgePolicyHtml;
+            } else if (activeLeaderTab === 'screentime') {
                 const stErr = this.mirrorState.settingsError
                     ? `<div class="eh-coop-error">${escapeHtml(this.mirrorState.settingsError)}</div>`
                     : '';
@@ -8203,57 +8331,7 @@ const EmberHavenEngine = {
                             ${this.mirrorState.savingSettings ? 'Saving…' : '💾 Save Screen-Time Policy'}
                         </button>
                     </form>
-                    <form id="ehSquadChatPolicyForm" class="eh-leader-form eh-squad-chat-policy-card" data-eh-squad-chat-policy-form="1">
-                        <div class="eh-squad-chat-policy-card__head">
-                            <strong>💬 Co-Op Squad Chat Policy</strong>
-                            <span class="eh-squad-chat-policy-card__badge">${stSquadChatMode === 'off' ? 'OFF · Callouts Only' : (stSquadChatMode === 'adults_only' ? `18+ · ${stSquadChatMinEvents}+ Events` : `Verified All · ${stSquadChatMinEvents}+ Events`)}</span>
-                        </div>
-                        <p class="eh-chapter-card__sub">Control room-only Squad Chat across Dawnbreak Co-Op, Sports Fest, and Summit Live Races. Tactical Callouts stay available to all players; Squad Chat messages are ephemeral (never saved to the database) and gated by verified face-to-face FOG check-ins.</p>
-                        ${this.mirrorState.squadChatError ? `<div class="eh-coop-error">${escapeHtml(this.mirrorState.squadChatError)}</div>` : ''}
-                        <div class="eh-leader-form__grid">
-                            <label class="eh-leader-field">
-                                <span>Squad Chat Mode</span>
-                                <select name="squad_chat_mode" data-eh-squad-chat-mode="1">
-                                    <option value="off" ${stSquadChatMode === 'off' ? 'selected' : ''}>OFF (Tactical Callouts Only)</option>
-                                    <option value="adults_only" ${stSquadChatMode === 'adults_only' ? 'selected' : ''}>18+ Only (In-Person Verified)</option>
-                                    <option value="verified_all" ${stSquadChatMode === 'verified_all' ? 'selected' : ''}>All In-Person Verified</option>
-                                </select>
-                            </label>
-                            <label class="eh-leader-field">
-                                <span>Face-to-Face Check-In Threshold (1–10 events)</span>
-                                <input type="number" name="squad_chat_min_events" data-eh-squad-chat-min-events="1" min="1" max="10" value="${stSquadChatMinEvents}" required>
-                            </label>
-                        </div>
-                        <div class="eh-squad-chat-presets" role="group" aria-label="Quick Check-In Threshold Presets">
-                            <span class="eh-squad-chat-presets__label">Quick Pick:</span>
-                            ${[1, 2, 3, 5].map((n) => `<button type="button" class="eh-squad-chat-preset-btn ${stSquadChatMinEvents === n ? 'is-active' : ''}" data-eh-squad-chat-preset="${n}">${n} ${n === 1 ? 'Event' : 'Events'}</button>`).join('')}
-                        </div>
-                        <button type="submit" class="eh-btn-primary" ${this.mirrorState.savingSquadChatPolicy ? 'disabled' : ''}>
-                            ${this.mirrorState.savingSquadChatPolicy ? 'Saving…' : '💬 Save Co-Op Squad Chat Policy'}
-                        </button>
-                    </form>
-                    ${(() => {
-                        const allowHideBadgesOn = Boolean(
-                            (stInfo && stInfo.allowHideBadges)
-                            || (this.mirrorState && this.mirrorState.data && this.mirrorState.data.allowHideBadges)
-                            || (this.avatarState && this.avatarState.allowHideBadges)
-                        );
-                        return `
-                    <div class="eh-leader-form eh-badge-policy-card" data-eh-badge-policy-card="1">
-                        <div class="eh-squad-chat-policy-card__head">
-                            <strong>🏅 Allow Members to Hide Badges &amp; Counts</strong>
-                            <span class="eh-squad-chat-policy-card__badge">${allowHideBadgesOn ? 'ON · Members Can Hide' : 'OFF · Showcase Visible'}</span>
-                        </div>
-                        <p class="eh-chapter-card__sub">Default OFF so real-life community milestones, titles, and pinned badges celebrate faithfulness and spark curiosity across the island. Matthew 6 Incognito Mode always remains available in member Settings.</p>
-                        <label class="eh-privacy-toggle-row">
-                            <span class="eh-privacy-toggle-row__text">
-                                <strong>🏅 Allow Members to Hide Badges &amp; Counts</strong>
-                                <small>${allowHideBadgesOn ? 'Members can currently toggle "Hide My Badges & Counts" in Settings & Customize Look.' : 'Hidden from member Settings & Customize Look — community badges stay visible for non-incognito players.'}</small>
-                            </span>
-                            <input type="checkbox" class="eh-privacy-switch" data-eh-leader-allow-hide-badges="1" ${allowHideBadgesOn ? 'checked' : ''} ${this.mirrorState.savingBadgePolicy ? 'disabled' : ''}>
-                        </label>
-                    </div>`;
-                    })()}
+                    ${squadChatAndBadgePolicyHtml}
                 `;
             } else if (activeLeaderTab === 'categories') {
                 const catErr = this.mirrorState.categoryError
@@ -8517,12 +8595,15 @@ const EmberHavenEngine = {
                         <span>🛡️ Koinonia Leader Controls</span>
                         <span>${activeLeaderTab === 'pacing'
                             ? (settings.openAll ? 'Open All Active' : `Up to Session ${Number(settings.unlockedUpTo) || 1}`)
-                            : (activeLeaderTab === 'screentime'
-                                ? `${stWeekday}m / ${stWeekend}m`
-                                : (activeLeaderTab === 'places' ? `${managedPlaces.length} Landmarks` : `${activeCats.length} Active`))}</span>
+                            : (activeLeaderTab === 'chatbadges'
+                                ? squadChatStatusLabel
+                                : (activeLeaderTab === 'screentime'
+                                    ? `${stWeekday}m / ${stWeekend}m`
+                                    : (activeLeaderTab === 'places' ? `${managedPlaces.length} Landmarks` : `${activeCats.length} Active`)))}</span>
                     </div>
                     <div class="eh-leader-tabs" role="tablist" aria-label="Leader Controls">
                         <button type="button" class="eh-leader-tab ${activeLeaderTab === 'pacing' ? 'eh-leader-tab--active' : ''}" data-eh-leader-tab="pacing">🧭 Alpha Pacing</button>
+                        <button type="button" class="eh-leader-tab eh-leader-tab--featured ${activeLeaderTab === 'chatbadges' ? 'eh-leader-tab--active' : ''}" data-eh-leader-tab="chatbadges">💬 Chat &amp; Badges</button>
                         <button type="button" class="eh-leader-tab ${activeLeaderTab === 'screentime' ? 'eh-leader-tab--active' : ''}" data-eh-leader-tab="screentime">⏱️ Screen-Time Policy</button>
                         <button type="button" class="eh-leader-tab ${activeLeaderTab === 'categories' ? 'eh-leader-tab--active' : ''}" data-eh-leader-tab="categories">🏷️ Activity Categories</button>
                         <button type="button" class="eh-leader-tab ${activeLeaderTab === 'places' ? 'eh-leader-tab--active' : ''}" data-eh-leader-tab="places">🗺️ Island Places</button>
@@ -9346,8 +9427,10 @@ const EmberHavenEngine = {
             <div class="eh-sanctuary-dock">
                 <div class="eh-right-fab-stack" data-eh-right-fab-stack="1">
                     <button type="button" id="ehGreetingsBadgeBtn" class="eh-greetings-badge" data-eh-open-greetings-inbox="1" hidden aria-label="Greetings and Invites Inbox"></button>
-                    <button type="button" id="ehLookShortcutBtn" class="eh-look-fab ${hasWardrobeAlert ? 'eh-look-fab--has-alert' : ''}" data-eh-open-avatar="1" data-eh-side-avatar-shortcut="1" aria-label="Customize Look" title="Customize Look &amp; Daily Sparks"><span aria-hidden="true">👕</span><span>Look</span>${hasWardrobeAlert ? `<span class="eh-look-fab__dot" data-eh-look-fab-dot="1">🎁${wardrobeBadgeCount > 1 ? ` ${wardrobeBadgeCount}` : ''}</span>` : ''}</button>
-                    <button type="button" id="ehQuickActionsBtn" class="eh-quick-actions-fab" data-eh-open-quick-actions="1" aria-label="Quick Actions: Send Greetings or Invite to Co-Op" title="Quick Actions"><span aria-hidden="true">⚡</span><span>Actions</span></button>
+                    <div class="eh-right-fab-row" data-eh-right-fab-row="1">
+                        <button type="button" id="ehLookShortcutBtn" class="eh-look-fab ${hasWardrobeAlert ? 'eh-look-fab--has-alert' : ''}" data-eh-open-avatar="1" data-eh-side-avatar-shortcut="1" aria-label="Customize Look" title="Customize Look &amp; Daily Sparks"><span aria-hidden="true">👕</span><span>Look</span>${hasWardrobeAlert ? `<span class="eh-look-fab__dot" data-eh-look-fab-dot="1">🎁${wardrobeBadgeCount > 1 ? ` ${wardrobeBadgeCount}` : ''}</span>` : ''}</button>
+                        <button type="button" id="ehQuickActionsBtn" class="eh-quick-actions-fab" data-eh-open-quick-actions="1" aria-label="Quick Actions: Send Greetings or Invite to Co-Op" title="Quick Actions"><span aria-hidden="true">⚡</span><span>Actions</span></button>
+                    </div>
                 </div>
                 ${walkingPillHtml}
                 ${proximityCueHtml}
@@ -11786,7 +11869,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=238');
+                const mod = await import('./koinonia-sports-fest.js?v=239');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -12035,7 +12118,7 @@ const EmberHavenEngine = {
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=238');
+                const mod = await import('./koinonia-builders-bay.js?v=239');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -12621,7 +12704,7 @@ const EmberHavenEngine = {
             : null;
         if (!dbApi) {
             try {
-                const mod = await import('./koinonia-dawnbreak-3d.js?v=238');
+                const mod = await import('./koinonia-dawnbreak-3d.js?v=239');
                 dbApi = (mod && (mod.default || mod.KoinoniaDawnbreak3D))
                     || (typeof window !== 'undefined' ? window.KoinoniaDawnbreak3D : null);
             } catch (_err) {
@@ -12667,7 +12750,7 @@ const EmberHavenEngine = {
             : null;
         if (!campApi) {
             try {
-                const mod = await import('./koinonia-campaigns.js?v=238');
+                const mod = await import('./koinonia-campaigns.js?v=239');
                 campApi = (mod && (mod.default || mod.KoinoniaCampaigns))
                     || (typeof window !== 'undefined' ? window.KoinoniaCampaigns : null);
             } catch (_err) {
@@ -17081,6 +17164,9 @@ const EmberHavenEngine = {
 
             if (this.renderer && this.scene && this.camera) {
                 this.renderer.render(this.scene, this.camera);
+                if (this._preloaderPending) {
+                    this.hidePreloader(false);
+                }
             }
             this.rafId = window.requestAnimationFrame(tick);
         };
