@@ -95,7 +95,7 @@ test('v212 - Living World (Waves, Birds, Dogs), Branching Trees, Crisp PBR Every
         hEco.dispose();
     });
 
-    await t.test('3. Rollout parity across Main Island, Dawnbreak, Obby, Gold-Beveled Medallion Controls, CSS v189 guard & fog-portal-v248 SW', () => {
+    await t.test('3. Rollout parity across Main Island, Dawnbreak, Obby, Gold-Beveled Medallion Controls, CSS v189 guard & fog-portal-v249 SW', () => {
         const wm = fs.readFileSync(path.join(root, 'public/js/koinonia-world-map.js'), 'utf8');
         const db = fs.readFileSync(path.join(root, 'public/js/koinonia-dawnbreak-3d.js'), 'utf8');
         const ob = fs.readFileSync(path.join(root, 'public/js/koinonia-obby-core.js'), 'utf8');
@@ -110,6 +110,6 @@ test('v212 - Living World (Waves, Birds, Dogs), Branching Trees, Crisp PBR Every
         const tailCss = css.slice(css.indexOf('v212 — Gold-Beveled Medallion Controls'));
         assert.ok(tailCss.includes('#F59E0B') && tailCss.includes('#FDE047'));
         assert.equal(tailCss.includes('margin-left: auto'), false, 'Must respect v189 landscape dock guard');
-        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v248'") && sw.includes('/js/koinonia-visual-pbr.js?v=248'));
+        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v249'") && sw.includes('/js/koinonia-visual-pbr.js?v=249'));
     });
 });

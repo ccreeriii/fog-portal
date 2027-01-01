@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=248';
+} from './ember-haven-chapters.js?v=249';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -63,38 +63,38 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=248';
+} from './koinonia-world-map.js?v=249';
 import {
     loadTorchLabsLandmark
-} from './koinonia-glb-loader.js?v=248';
+} from './koinonia-glb-loader.js?v=249';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=248';
+} from './koinonia-postcard.js?v=249';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=248';
+} from './koinonia-sports.js?v=249';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=248';
+} from './koinonia-story-rescue.js?v=249';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=248';
+} from './koinonia-obby-core.js?v=249';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=248';
+} from './koinonia-alpha-session1.js?v=249';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=248';
+} from './koinonia-alpha-session2.js?v=249';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=248';
+} from './koinonia-scenic-horizon.js?v=249';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=248';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=248';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=248';
-import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=248';
+} from './koinonia-alpha-hub.js?v=249';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=249';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=249';
+import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=249';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -11926,6 +11926,7 @@ const EmberHavenEngine = {
         } catch (_err) {}
     },
 
+    // Play Sports Hub catalog: All 6 Sports + Coastal 3v3 Basketball (v249)
     getSportsFestHubCatalog() {
         return [
             {
@@ -11937,6 +11938,20 @@ const EmberHavenEngine = {
                 launchAttr: 'data-eh-launch-hoops="1"',
                 silverScore: 80,
                 goldScore: 120,
+                timed: false
+            },
+            {
+                slug: 'basketball-3v3',
+                icon: '🏀',
+                title: 'Coastal 3v3 Basketball',
+                badge: 'Solo · 2–6P Party',
+                subtitle: 'Half-court FIBA 3x3 — 1pt inside / 2pt arc, 14s shot clock, first to 11, with smart AI fill!',
+                launchAttr: 'data-eh-launch-basketball-3v3="1"',
+                soloLabel: 'Play Solo (3v3)',
+                partyAttr: 'data-eh-party-basketball-3v3="1"',
+                partyLabel: 'Play with Friends',
+                silverScore: 80,
+                goldScore: 140,
                 timed: false
             },
             {
@@ -12082,14 +12097,17 @@ const EmberHavenEngine = {
                         </div>
                         <p class="eh-sports-hub-card__sub">${escapeHtml(sport.subtitle)}</p>
                     </div>
-                    <button type="button" class="eh-btn-primary eh-sports-hub-card__play" ${sport.launchAttr}>▶ Play ${escapeHtml(sport.icon)}</button>
+                    <div class="eh-sports-hub-card__actions">
+                        <button type="button" class="eh-btn-primary eh-sports-hub-card__play" ${sport.launchAttr}>▶ ${escapeHtml(sport.soloLabel || `Play ${sport.icon}`)}</button>
+                        ${sport.partyAttr ? `<button type="button" class="eh-btn-secondary eh-btn-sm eh-sports-hub-card__play" ${sport.partyAttr}>🤝 ${escapeHtml(sport.partyLabel || 'Play with Friends')}</button>` : ''}
+                    </div>
                 </div>
             `;
         }).join('');
 
         const boardPillsHtml = catalog.map((sport) => `
             <button type="button" class="eh-sports-board-pill ${boardSport === sport.slug ? 'is-active' : ''}" data-eh-sports-hub-board="${escapeHtml(sport.slug)}">
-                ${escapeHtml(sport.icon)} ${escapeHtml(sport.title.split(' ')[0])}
+                ${escapeHtml(sport.icon)} ${escapeHtml(sport.slug === 'basketball-3v3' ? '3v3 Bball' : sport.title.split(' ')[0])}
             </button>
         `).join('');
 
@@ -12126,14 +12144,14 @@ const EmberHavenEngine = {
                     <div>
                         <button type="button" class="kst-back-link" data-eh-open-public-play="1" data-eh-sports-back-hub="1">← Play Hub</button>
                         <button type="button" class="eh-back-link" data-eh-open-public-play="1">← Back to Play</button>
-                        <span class="eh-eyebrow">Sports Fest Stadium · 6 Playable 3D Events</span>
+                        <span class="eh-eyebrow">Sports Fest Stadium · 7 Playable Events</span>
                         <h3>🏅 Play Sports</h3>
                     </div>
                     <button type="button" class="eh-sheet__close" data-ember-haven-action="close-sheet" aria-label="Close">✕</button>
                 </div>
                 <div class="eh-sheet__body" data-scrollable="1">
                     <div class="ks-modal-tabs" role="tablist" aria-label="Sports Fest Hub tabs">
-                        <button type="button" class="ks-modal-tab ${tab === 'sports' ? 'ks-modal-tab--active' : ''}" data-eh-sports-hub-tab="sports" role="tab" aria-selected="${tab === 'sports' ? 'true' : 'false'}">🏅 All 6 Sports</button>
+                        <button type="button" class="ks-modal-tab ${tab === 'sports' ? 'ks-modal-tab--active' : ''}" data-eh-sports-hub-tab="sports" role="tab" aria-selected="${tab === 'sports' ? 'true' : 'false'}">🏅 All 7 Sports</button>
                         <button type="button" class="ks-modal-tab ${tab === 'leaderboard' ? 'ks-modal-tab--active' : ''}" data-eh-sports-hub-tab="leaderboard" role="tab" aria-selected="${tab === 'leaderboard' ? 'true' : 'false'}">🏆 Top-15 Standings</button>
                     </div>
                     ${contentHtml}
@@ -12309,7 +12327,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=248');
+                const mod = await import('./koinonia-sports-fest.js?v=249');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -12341,6 +12359,62 @@ const EmberHavenEngine = {
             actorMode: (this.publicModeState && this.publicModeState.actorMode) || 'member',
             showPingBadge: Boolean(this.canSubmitTesterNote() || this.canViewOnlineRoster()),
             openLobbyFirst: !skipLobby,
+            onSportCompleted: (result) => {
+                if (result && result.communityGoal && this.publicModeState && this.publicModeState.worldLoop) {
+                    this.publicModeState.worldLoop.communityGoal = result.communityGoal;
+                    this.syncSanctuaryMirrorVisuals();
+                    this.renderHUD();
+                }
+                if (this.publicModeState && typeof this.publicModeState.onPublicGameCompleted === 'function') {
+                    this.publicModeState.onPublicGameCompleted({ gamesCompleted: 1 });
+                }
+            },
+            onClose: () => {
+                if (!this.isOpenFlag) return;
+                this.startLoop();
+                if (this.isPublicWorldMode()) {
+                    void this.fetchPublicWorldLoop();
+                }
+                this.openSportsFestHub({ tab: 'sports' });
+            }
+        });
+    },
+
+    async openBasketball3v3Game(extraOpts = {}) {
+        let bbApi = (typeof window !== 'undefined' && window.KoinoniaBasketball3v3 && typeof window.KoinoniaBasketball3v3.open === 'function')
+            ? window.KoinoniaBasketball3v3
+            : null;
+        if (!bbApi) {
+            try {
+                const mod = await import('./koinonia-basketball-3v3.js?v=249');
+                bbApi = (mod && (mod.default || mod.KoinoniaBasketball3v3))
+                    || (typeof window !== 'undefined' ? window.KoinoniaBasketball3v3 : null);
+            } catch (_err) {
+                bbApi = null;
+            }
+        }
+        if (!bbApi || typeof bbApi.open !== 'function') {
+            this.showToast('⚠️ Coastal 3v3 Basketball could not load right now. Please refresh and try again.');
+            return;
+        }
+        this.closeSheet();
+        this.stopLoop();
+        const activeAvatar = this.getActivePlayerAvatarConfig();
+        const displayName = this.getLocalPlayerDisplayName();
+        const autoJoinCode = (extraOpts && (extraOpts.autoJoinRoomCode || extraOpts.joinRoomCode)) || null;
+        const skipLobby = Boolean(extraOpts && (extraOpts.skipPreGameLobby || autoJoinCode));
+        bbApi.open({
+            autoJoinRoomCode: autoJoinCode,
+            joinRoomCode: autoJoinCode,
+            skipPreGameLobby: skipLobby,
+            partyRole: (extraOpts && extraOpts.partyRole) || null,
+            isPartyHost: Boolean(extraOpts && (extraOpts.isPartyHost || extraOpts.isHost)),
+            graphicsMode: (this.uiPrefs && this.uiPrefs.graphicsMode) || 'standard',
+            avatar: activeAvatar,
+            avatarConfig: activeAvatar,
+            displayName,
+            muted: Boolean(this.audio && this.audio.muted),
+            actorMode: (this.publicModeState && this.publicModeState.actorMode) || 'member',
             onSportCompleted: (result) => {
                 if (result && result.communityGoal && this.publicModeState && this.publicModeState.worldLoop) {
                     this.publicModeState.worldLoop.communityGoal = result.communityGoal;
@@ -12575,7 +12649,7 @@ const EmberHavenEngine = {
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=248');
+                const mod = await import('./koinonia-builders-bay.js?v=249');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -13183,7 +13257,7 @@ const EmberHavenEngine = {
             : null;
         if (!dbApi) {
             try {
-                const mod = await import('./koinonia-dawnbreak-3d.js?v=248');
+                const mod = await import('./koinonia-dawnbreak-3d.js?v=249');
                 dbApi = (mod && (mod.default || mod.KoinoniaDawnbreak3D))
                     || (typeof window !== 'undefined' ? window.KoinoniaDawnbreak3D : null);
             } catch (_err) {
@@ -13237,7 +13311,7 @@ const EmberHavenEngine = {
             : null;
         if (!campApi) {
             try {
-                const mod = await import('./koinonia-campaigns.js?v=248');
+                const mod = await import('./koinonia-campaigns.js?v=249');
                 campApi = (mod && (mod.default || mod.KoinoniaCampaigns))
                     || (typeof window !== 'undefined' ? window.KoinoniaCampaigns : null);
             } catch (_err) {
@@ -18391,6 +18465,7 @@ const EmberHavenEngine = {
             { mode: 'beach_volley', label: 'Beach Volley Rally', category: 'sports', icon: '🏐' },
             { mode: 'beach_tennis', label: 'Beach Tennis', category: 'sports', icon: '🎾' },
             { mode: 'hoops_showdown', label: 'Hoops Showdown', category: 'sports', icon: '🏀' },
+            { mode: 'basketball_3v3', label: 'Coastal 3v3 Basketball', category: 'sports', icon: '🏀' },
             { mode: 'penalty_showdown', label: 'Penalty Showdown', category: 'sports', icon: '⚽' },
             { mode: 'summit_race', label: 'Summit Trials Race', category: 'race', icon: '🏔️' }
         ];
@@ -18719,6 +18794,10 @@ const EmberHavenEngine = {
         }
         if (mode === 'summit_race') {
             this.openSummitTrials({ courseSlug: launch.subMode || 'sky-ridge-run', joinRoomCode: roomCode });
+            return;
+        }
+        if (mode === 'basketball_3v3') {
+            await this.openBasketball3v3Game({ autoJoinRoomCode: roomCode, joinRoomCode: roomCode, skipPreGameLobby: true });
             return;
         }
         const sportsMap = {
@@ -19373,6 +19452,16 @@ const EmberHavenEngine = {
         }
         if (mode === 'hoops_showdown') {
             this.launchFreeThrowHoops(null, {
+                autoJoinRoomCode: internalCode,
+                joinRoomCode: internalCode,
+                skipPreGameLobby: true,
+                partyRole,
+                isPartyHost: isHost
+            });
+            return;
+        }
+        if (mode === 'basketball_3v3') {
+            await this.openBasketball3v3Game({
                 autoJoinRoomCode: internalCode,
                 joinRoomCode: internalCode,
                 skipPreGameLobby: true,
@@ -21666,6 +21755,18 @@ const EmberHavenEngine = {
                 }
                 if (target.closest('[data-eh-launch-hoops]')) {
                     this.launchFreeThrowHoops(null);
+                    return;
+                }
+                if (target.closest('[data-eh-launch-basketball-3v3]')) {
+                    this.audio.playSoftClick();
+                    this.closeHudPopovers(false);
+                    void this.openBasketball3v3Game();
+                    return;
+                }
+                if (target.closest('[data-eh-party-basketball-3v3]')) {
+                    this.audio.playSoftClick();
+                    this.closeHudPopovers(false);
+                    void this.openGamePartyRoom({ gameMode: 'basketball_3v3' });
                     return;
                 }
                 const launchSportBtn = target.closest('[data-eh-launch-sport]');

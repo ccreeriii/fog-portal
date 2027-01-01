@@ -1695,7 +1695,7 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
                 return res.status(400).json({ ok: false, code: 'INVALID_SPORT', error: 'Unknown Sports Fest game.' });
             }
 
-            // v191 Phase 4A sports: penalty-kick, volley-rally, sprint-relay
+            // v191/v249 Phase 4A+ sports: penalty-kick, volley-rally, sprint-relay, pickleball, beach-tennis, basketball-3v3
             if (normalizedSport !== 'hoops') {
                 const result = await recordSportsFestScore(db, {
                     actor,
@@ -1704,6 +1704,45 @@ function mountKoinoniaPublicRoutes(app, deps = {}) {
                     score: body.score,
                     elapsedMs: body.elapsedMs !== undefined ? body.elapsedMs : body.elapsed_ms
                 });
+                if (result && result.ok && normalizedSport === 'basketball-3v3' && actor.mode === 'member' && actor.auth && actor.auth.youthId) {
+                    const youthId = Number(actor.auth.youthId);
+                    const todayKey = getManilaDateKey();
+                    const capKey = `${youthId}:${todayKey}`;
+                    const sparkMap = (mountKoinoniaPublicRoutes._bballSparkMapsByDb = mountKoinoniaPublicRoutes._bballSparkMapsByDb || new WeakMap());
+                    let dbSparkMap = sparkMap.get(db);
+                    if (!dbSparkMap) {
+                        dbSparkMap = new Map();
+                        sparkMap.set(db, dbSparkMap);
+                    }
+                    if (dbSparkMap.size > 500) {
+                        for (const k of dbSparkMap.keys()) {
+                            if (!k.endsWith(`:${todayKey}`)) dbSparkMap.delete(k);
+                        }
+                    }
+                    const rewardedBefore = Number(dbSparkMap.get(capKey)) || 0;
+                    const dailyCap = 5;
+                    const sparksPerMatch = 5;
+                    let sparksAwarded = 0;
+                    if (rewardedBefore < dailyCap) {
+                        const profRow = await dbGet(db, `SELECT ember_sparks FROM ember_haven_profiles WHERE youth_id = ? LIMIT 1`, [youthId]).catch(() => null);
+                        if (profRow) {
+                            const nextSparks = (Number(profRow.ember_sparks) || 0) + sparksPerMatch;
+                            await dbRun(
+                                db,
+                                `UPDATE ember_haven_profiles SET ember_sparks = ?, updated_at = ? WHERE youth_id = ?`,
+                                [nextSparks, getNowTs(), youthId]
+                            ).catch(() => {});
+                            sparksAwarded = sparksPerMatch;
+                            dbSparkMap.set(capKey, rewardedBefore + 1);
+                        }
+                    }
+                    result.rewards = {
+                        sparksAwarded,
+                        dailyCap,
+                        rewardedToday: rewardedBefore + (sparksAwarded > 0 ? 1 : 0),
+                        remainingToday: Math.max(0, dailyCap - (rewardedBefore + (sparksAwarded > 0 ? 1 : 0)))
+                    };
+                }
                 return res.status(result.status || (result.ok ? 200 : 400)).json(result);
             }
 

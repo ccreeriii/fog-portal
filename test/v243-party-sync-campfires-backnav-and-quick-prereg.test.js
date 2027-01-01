@@ -565,11 +565,11 @@ test('v243 Goals 3 & 4 + Parity: Modal <- Back stack, Guest Quick Pre-Register (
 
         // 5) Runtime v243 parity + v189 CSS + obby-core 3 static ESM imports + zero preserveDrawingBuffer: true
         const swSrc = await fsp.readFile(path.join(ROOT, 'public', 'sw.js'), 'utf8');
-        assert.match(swSrc, /fog-portal-v248/);
-        assert.match(swSrc, /fog-portal-media-v248/);
-        assert.equal(FAQ_ASSET_VERSION, '248');
+        assert.match(swSrc, /fog-portal-v249/);
+        assert.match(swSrc, /fog-portal-media-v249/);
+        assert.equal(FAQ_ASSET_VERSION, '249');
         const faqHtml = renderFaqPageHtml({ role: 'member', previewRole: 'member' });
-        assert.match(faqHtml, /\?v=248/);
+        assert.match(faqHtml, /\?v=249/);
 
         const cssSrc = await fsp.readFile(path.join(ROOT, 'public', 'css', 'ember-haven-3d.css'), 'utf8');
         const landscapeIdx = cssSrc.indexOf('@media (orientation: landscape) and (max-height: 540px)');

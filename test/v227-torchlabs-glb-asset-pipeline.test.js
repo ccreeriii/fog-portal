@@ -557,7 +557,7 @@ test('v227 — 2. Client GLB Loader (Node VM): parses sample-lantern-marker.glb 
 // =========================================================================
 // 3. LEADER API RBAC, UI TAB, CONTRIBUTOR GUIDE, 31 TABLES & v227 PARITY
 // =========================================================================
-test('v227 — 3. Leader API RBAC (401/403/200), UI Inspector Tab, Contributor Guide, Exact 31 Tables & fog-portal-v248 Parity', async () => {
+test('v227 — 3. Leader API RBAC (401/403/200), UI Inspector Tab, Contributor Guide, Exact 31 Tables & fog-portal-v249 Parity', async () => {
     // 3a. Live Express + SQLite RBAC test for GET /api/koinonia/torchlabs/assets
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fog-v227-'));
     const db = new sqlite3.Database(path.join(tmpDir, 'v227.sqlite'));
@@ -642,7 +642,7 @@ test('v227 — 3. Leader API RBAC (401/403/200), UI Inspector Tab, Contributor G
     assert.ok(ehJs.includes('/api/koinonia/torchlabs/assets'), 'ember-haven-3d.js must fetch /api/koinonia/torchlabs/assets');
     assert.ok(ehJs.includes('data-eh-copy-glb-cli="1"'), '3D Assets tab must provide delegated copy CLI button');
     assert.ok(ehJs.includes('mountTorchLabsGlbOverrides'), 'ember-haven-3d.js must invoke mountTorchLabsGlbOverrides');
-    assert.ok(ehJs.includes("from './koinonia-glb-loader.js?v=248'"), 'ember-haven-3d.js must import koinonia-glb-loader.js?v=248');
+    assert.ok(ehJs.includes("from './koinonia-glb-loader.js?v=249'"), 'ember-haven-3d.js must import koinonia-glb-loader.js?v=249');
     assert.ok(wmJs.includes('export function mountTorchLabsGlbOverrides'), 'koinonia-world-map.js must export mountTorchLabsGlbOverrides');
 
     // Exact 3 top-level ESM imports preserved in koinonia-obby-core.js
@@ -658,8 +658,8 @@ test('v227 — 3. Leader API RBAC (401/403/200), UI Inspector Tab, Contributor G
     const faqJs = fs.readFileSync(path.join(ROOT, 'public', 'faq', 'faq.js'), 'utf8');
     const ehCss = fs.readFileSync(path.join(ROOT, 'public', 'css', 'ember-haven-3d.css'), 'utf8');
 
-    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v248';"), 'SW must use fog-portal-v248');
-    assert.ok(sw.includes("'/js/koinonia-glb-loader.js?v=248'"), 'SW must precache /js/koinonia-glb-loader.js?v=248');
+    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v249';"), 'SW must use fog-portal-v249');
+    assert.ok(sw.includes("'/js/koinonia-glb-loader.js?v=249'"), 'SW must precache /js/koinonia-glb-loader.js?v=249');
     assert.equal(sw.includes('?v=226'), false, 'SW must have zero stale ?v=226 refs');
     assert.equal(indexHtml.includes('?v=226'), false, 'index.html must have zero stale ?v=226 refs');
     assert.equal(playHtml.includes('?v=226'), false, 'play.html must have zero stale ?v=226 refs');
@@ -673,9 +673,9 @@ test('v227 — 3. Leader API RBAC (401/403/200), UI Inspector Tab, Contributor G
         assert.equal(/preserveDrawingBuffer\s*:\s*true/.test(codeOnly), false, `public/js/${f} must NOT set preserveDrawingBuffer: true`);
     }
 
-    assert.equal(FAQ_ASSET_VERSION, '248');
-    assert.ok(faqJs.includes('?v=248'));
-    assert.ok(faqHtml.includes('Synced · v248'));
+    assert.equal(FAQ_ASSET_VERSION, '249');
+    assert.ok(faqJs.includes('?v=249'));
+    assert.ok(faqHtml.includes('Synced · v249'));
     assert.equal(faqHtml, renderFaqPageHtml({ authenticated: false }), 'public/faq/index.html must stay byte-synced with renderFaqPageHtml()');
 
     // v189 CSS guardrail intact

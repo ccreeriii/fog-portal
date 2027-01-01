@@ -58,6 +58,6 @@ test('v207 - Summit/Campaigns Persistent 360 Orbit + Pitch + Mini-Map, Real-Time
         assert.ok(horSrc.includes('resolveHorizonTimePhase') && horSrc.includes("activeTimePhase === 'day'"));
         assert.ok(dbSrc.includes('getManilaTimeOfDayPalette') && dbSrc.includes('this._rtSkyPalette ='));
         assert.ok(dbSrc.includes('flowerPalette'));
-        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v248'"));
+        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v249'"));
     });
 });

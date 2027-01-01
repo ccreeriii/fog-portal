@@ -4588,6 +4588,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
         if (cleanHub === 'summit_trials' || cleanHub === 'summit') return 'Summit Trials';
         if (cleanHub === 'builders_bay' || cleanHub === 'builders') return 'Builders Bay';
         if (cleanHub === 'sports_fest' || cleanHub === 'sports') {
+            if (/basketball[-_ ]?3v3/i.test(cleanRoom)) return 'Sports Fest · Coastal 3v3 Basketball';
             if (/beach[-_ ]?tennis/i.test(cleanRoom)) return 'Sports Fest · Beach Tennis';
             if (/pickleball/i.test(cleanRoom)) return 'Sports Fest · Pickleball';
             if (/volley/i.test(cleanRoom)) return 'Sports Fest · Volley Rally';
@@ -4615,6 +4616,9 @@ function mountKoinoniaRoutes(app, deps = {}) {
         }
         if (slug === 'hoops-showdown') {
             return 'Sports Fest · 3v3 Hoops Showdown';
+        }
+        if (slug === 'basketball-3v3') {
+            return 'Sports Fest · Coastal 3v3 Basketball';
         }
         const sportLabel = slug === 'volley-rally' ? 'Volley Rally' : 'Pickleball';
         return cleanMode
@@ -5046,6 +5050,7 @@ function mountKoinoniaRoutes(app, deps = {}) {
         beach_volley: Object.freeze({ mode: 'beach_volley', label: 'Beach Volley Rally', category: 'sports', icon: '🏐', maxPlayers: 6 }),
         beach_tennis: Object.freeze({ mode: 'beach_tennis', label: 'Beach Tennis', category: 'sports', icon: '🎾', maxPlayers: 4 }),
         hoops_showdown: Object.freeze({ mode: 'hoops_showdown', label: 'Hoops Showdown', category: 'sports', icon: '🏀', maxPlayers: 6 }),
+        basketball_3v3: Object.freeze({ mode: 'basketball_3v3', label: 'Coastal 3v3 Basketball', category: 'sports', icon: '🏀', maxPlayers: 6 }),
         penalty_showdown: Object.freeze({ mode: 'penalty_showdown', label: 'Penalty Showdown', category: 'sports', icon: '⚽', maxPlayers: 6 }),
         summit_race: Object.freeze({ mode: 'summit_race', label: 'Summit Trials Race', category: 'race', icon: '🏔️', maxPlayers: 4 }),
         lantern_coop: Object.freeze({ mode: 'lantern_coop', label: 'Lantern Co-Op', category: 'coop', icon: '🏮', maxPlayers: 4 })
