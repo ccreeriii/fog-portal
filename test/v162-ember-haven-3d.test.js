@@ -689,20 +689,20 @@ test('v162 — Ember Haven 3D Sanctuary, Rescue Campaign, Blessings & Precache P
         ]);
 
         // Precache parity & v162 bumps
-        assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v244';"));
-        assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v244';"));
-        assert.ok(swSource.includes("'/css/ember-haven-3d.css?v=244'"));
-        assert.ok(swSource.includes("'/js/ember-haven-3d.js?v=244'"));
+        assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v245';"));
+        assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v245';"));
+        assert.ok(swSource.includes("'/css/ember-haven-3d.css?v=245'"));
+        assert.ok(swSource.includes("'/js/ember-haven-3d.js?v=245'"));
         assert.ok(swSource.includes("'/vendor/three/three.module.min.js'"));
         assert.ok(swSource.includes("'/vendor/three/three.core.min.js'"));
-        assert.ok(swSource.includes("'/js/fog-offline-cache.js?v=244'"));
-        assert.ok(swSource.includes("'/js/fog-offline-outbox.js?v=244'"));
+        assert.ok(swSource.includes("'/js/fog-offline-cache.js?v=245'"));
+        assert.ok(swSource.includes("'/js/fog-offline-outbox.js?v=245'"));
         assert.ok(swSource.includes("'/js/app.js?v=13.42'"));
         assert.ok(swSource.includes("pathname.startsWith('/vendor/')"));
 
         assert.ok(indexHtml.includes('fog_sw_reloaded_v199'));
-        assert.ok(indexHtml.includes('/css/ember-haven-3d.css?v=244'));
-        assert.ok(indexHtml.includes('<script type="module" src="/js/ember-haven-3d.js?v=244"></script>'));
+        assert.ok(indexHtml.includes('/css/ember-haven-3d.css?v=245'));
+        assert.ok(indexHtml.includes('<script type="module" src="/js/ember-haven-3d.js?v=245"></script>'));
         assert.ok(indexHtml.includes('data-launch-ember-haven="1"'));
         assert.ok(indexHtml.includes('Koinonia'));
         assert.ok(indexHtml.includes('>KOINONIA<'));

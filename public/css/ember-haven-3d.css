@@ -18098,3 +18098,24 @@ body.eh-hud--studio-open #ehFloatingPartyPill {
 .fog-return-koinonia-pill:focus-visible {
     filter: brightness(1.06);
 }
+
+/* v245 universal modal back button */
+.eh-modal-back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+    white-space: nowrap;
+    padding: 6px 11px;
+    border-radius: 999px;
+    border: 1.5px solid #0E7490;
+    background: #FFFDF7;
+    color: #0F4C5C;
+    font-weight: 700;
+    font-size: 13px;
+    cursor: pointer;
+    margin-right: 8px;
+}
+.eh-modal-back-btn:hover {
+    background: #ECFEFF;
+}

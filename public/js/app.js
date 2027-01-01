@@ -15058,3 +15058,27 @@ setTimeout(() => {
         syncReturnToKoinoniaPill();
     }
 })();
+
+// v245: Instant SPA sync for floating <- Back to Koinonia pill (works without full page reload)
+(function initFogReturnToKoinoniaSpaSync() {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    function syncPill() {
+        const btn = document.getElementById('fogReturnToKoinoniaBtn');
+        if (!btn) return;
+        let shouldShow = false;
+        try {
+            shouldShow = sessionStorage.getItem('fog_return_to_koinonia') === '1';
+        } catch (_err) {}
+        const koinoniaOpen = Boolean(window.EmberHaven3D && typeof window.EmberHaven3D.isOpen === 'function' && window.EmberHaven3D.isOpen());
+        const showNow = shouldShow && !koinoniaOpen;
+        btn.hidden = !showNow;
+        btn.style.display = showNow ? 'inline-flex' : 'none';
+    }
+    window.syncFogReturnToKoinoniaBtn = syncPill;
+    window.addEventListener('fog:return-to-koinonia-sync', () => {
+        syncPill();
+        setTimeout(syncPill, 120);
+    });
+    document.addEventListener('DOMContentLoaded', syncPill);
+    syncPill();
+})();

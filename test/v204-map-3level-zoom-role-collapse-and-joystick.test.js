@@ -27,9 +27,9 @@ test('v204 - 3-Level Archipelago Map Zoom, Unclipped Region Strip, Working Role 
         assert.ok(css.includes('.eh-db-reg-strip') && css.includes('min-height: 40px;'));
         assert.ok(css.includes('.eh-db-map-nav-bar'));
     });
-    await t.test('3. Joystick matches Main Map (126px/112px + 50px orange-cream knob) & fog-portal-v244 parity', () => {
+    await t.test('3. Joystick matches Main Map (126px/112px + 50px orange-cream knob) & fog-portal-v245 parity', () => {
         assert.ok(css.includes('flex: 0 0 126px;') && css.includes('flex: 0 0 112px;'));
         assert.ok(css.includes('flex: 0 0 50px;') && css.includes('#EA580C 100%'));
-        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v244'"));
+        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v245'"));
     });
 });

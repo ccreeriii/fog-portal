@@ -540,7 +540,8 @@
         overlayEl.innerHTML = `
             <div class="kcf-sheet kcf-modal">
                 <div class="kcf-head">
-                    <div>
+                    <button type="button" class="eh-modal-back-btn" data-kcf-close="1" data-kcf-back-btn="1" aria-label="Back to Koinonia Island">← Back</button>
+<div>
                         <span class="kcf-eyebrow">Community-Stewarded Fellowship Groups</span>
                         <div class="kcf-title-row">
                             <h2 class="kcf-title">🔥 Campfires</h2>

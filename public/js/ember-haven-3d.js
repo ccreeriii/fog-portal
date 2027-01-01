@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=244';
+} from './ember-haven-chapters.js?v=245';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -63,38 +63,38 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=244';
+} from './koinonia-world-map.js?v=245';
 import {
     loadTorchLabsLandmark
-} from './koinonia-glb-loader.js?v=244';
+} from './koinonia-glb-loader.js?v=245';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=244';
+} from './koinonia-postcard.js?v=245';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=244';
+} from './koinonia-sports.js?v=245';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=244';
+} from './koinonia-story-rescue.js?v=245';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=244';
+} from './koinonia-obby-core.js?v=245';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=244';
+} from './koinonia-alpha-session1.js?v=245';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=244';
+} from './koinonia-alpha-session2.js?v=245';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=244';
+} from './koinonia-scenic-horizon.js?v=245';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=244';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=244';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=244';
-import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=244';
+} from './koinonia-alpha-hub.js?v=245';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=245';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=245';
+import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=245';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -2283,6 +2283,8 @@ const EmberHavenEngine = {
         } catch (_err) {}
     },
     openTesterNoteModal() {
+        this.ensureModalNavObserver();
+        this.pushModalNavCurrent('testernote');
         if (!this.sheetEl) return;
         this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
         this.sheetEl.hidden = false;
@@ -4439,6 +4441,8 @@ const EmberHavenEngine = {
         return list;
     },
     openQuickActionsModal(initialTab = 'greetings') {
+        this.ensureModalNavObserver();
+        this.pushModalNavCurrent('quickactions');
         if (!this.sheetEl) return;
         if (!this.quickActionsState) this.quickActionsState = { tab: 'greetings', targetKey: '__ALL__', emote: 'wave', missionSlug: 'bridge-crossing', sending: false };
         if (initialTab === 'greetings' || initialTab === 'coop') this.quickActionsState.tab = initialTab;
@@ -4761,6 +4765,8 @@ const EmberHavenEngine = {
     },
 
     openGreetingsInboxModal() {
+        this.ensureModalNavObserver();
+        this.pushModalNavCurrent('greetingsinbox');
         if (!this.sheetEl) return;
         this.loadHideGreetingPopupsPref();
         this.audio.playSoftClick();
@@ -5580,6 +5586,8 @@ const EmberHavenEngine = {
     },
 
     openCoopLobbyModal(extraOpts = {}) {
+        this.ensureModalNavObserver();
+        this.pushModalNavCurrent('cooplobby');
         if (this.isRestModeActive()) {
             this.showToast('🌙 Starry Rest Mode is active — Co-Op mini-games rest until tomorrow’s Manila reset. My Journey & your Island stay open!');
             return;
@@ -7199,6 +7207,8 @@ const EmberHavenEngine = {
     },
 
     openBriefingModal() {
+        this.ensureModalNavObserver();
+        this.pushModalNavCurrent('briefing');
         if (!this.briefingEl) return;
         this.briefingEl.hidden = false;
         this.briefingEl.innerHTML = `
@@ -7420,6 +7430,8 @@ const EmberHavenEngine = {
     },
 
     async openCampaignModal(preselectSession = null) {
+        this.ensureModalNavObserver();
+        this.pushModalNavCurrent('campaign');
         this.audio.playSoftClick();
         this.campaignState.selectedSession = preselectSession ? Number(preselectSession) : null;
         this.campaignState.errorMsg = '';
@@ -9249,6 +9261,7 @@ const EmberHavenEngine = {
     // HUD & Warm Minimalist Sheets Rendering (100% escapeHtml, ZERO inline handlers)
     // ========================================================================
     renderHUD() {
+        this.ensureModalNavObserver();
         if (!this.hudEl || !this.state) return;
         const muteIcon = this.audio.muted ? '🔇' : '🔊';
 
@@ -11208,6 +11221,8 @@ const EmberHavenEngine = {
     },
 
     openRescueModeModal() {
+        this.ensureModalNavObserver();
+        this.pushModalNavCurrent('rescuemode');
         this.audio.playSoftClick();
         this.closeHudPopovers(false);
         this.storyState.standingsSlug = null;
@@ -11286,6 +11301,8 @@ const EmberHavenEngine = {
     },
 
     async openStoryTreasuryModal() {
+        this.ensureModalNavObserver();
+        this.pushModalNavCurrent('storytreasury');
         this.audio.playSoftClick();
         this.closeHudPopovers(false);
         this.storyState.viewingStorySlug = null;
@@ -12101,6 +12118,8 @@ const EmberHavenEngine = {
     },
 
     async openWorldLoopDrawer() {
+        this.ensureModalNavObserver();
+        this.pushModalNavCurrent('worldloopdrawer');
         if (!this.sheetEl) return;
         this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
         this.sheetEl.hidden = false;
@@ -12264,7 +12283,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=244');
+                const mod = await import('./koinonia-sports-fest.js?v=245');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -12530,7 +12549,7 @@ const EmberHavenEngine = {
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=244');
+                const mod = await import('./koinonia-builders-bay.js?v=245');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -12581,6 +12600,8 @@ const EmberHavenEngine = {
     },
 
     async openDawnbreakHub() {
+        this.ensureModalNavObserver();
+        this.pushModalNavCurrent('dawnbreakhub');
         if (!this.sheetEl) return;
         if (!this.dawnbreakState) {
             this.dawnbreakState = { loading: false, data: null, selectedWeek: 1, selectedDay: 1, viewMode: 'map', activeTab: 'map', pulseLoading: false, pulseData: null, pulseError: '', errorMsg: '' };
@@ -13136,7 +13157,7 @@ const EmberHavenEngine = {
             : null;
         if (!dbApi) {
             try {
-                const mod = await import('./koinonia-dawnbreak-3d.js?v=244');
+                const mod = await import('./koinonia-dawnbreak-3d.js?v=245');
                 dbApi = (mod && (mod.default || mod.KoinoniaDawnbreak3D))
                     || (typeof window !== 'undefined' ? window.KoinoniaDawnbreak3D : null);
             } catch (_err) {
@@ -13183,12 +13204,14 @@ const EmberHavenEngine = {
     },
 
     async openCampaignsHub() {
+        this.ensureModalNavObserver();
+        this.pushModalNavCurrent('campaignshub');
         let campApi = (typeof window !== 'undefined' && window.KoinoniaCampaigns && typeof window.KoinoniaCampaigns.open === 'function')
             ? window.KoinoniaCampaigns
             : null;
         if (!campApi) {
             try {
-                const mod = await import('./koinonia-campaigns.js?v=244');
+                const mod = await import('./koinonia-campaigns.js?v=245');
                 campApi = (mod && (mod.default || mod.KoinoniaCampaigns))
                     || (typeof window !== 'undefined' ? window.KoinoniaCampaigns : null);
             } catch (_err) {
@@ -13970,6 +13993,12 @@ const EmberHavenEngine = {
         try {
             if (typeof sessionStorage !== 'undefined') {
                 sessionStorage.setItem('fog_return_to_koinonia', '1');
+            if (typeof window !== 'undefined') {
+                if (typeof window.syncFogReturnToKoinoniaBtn === 'function') window.syncFogReturnToKoinoniaBtn();
+                if (typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+                    window.dispatchEvent(new CustomEvent('fog:return-to-koinonia-sync'));
+                }
+            }
             }
         } catch (_err) {}
         this.close();
@@ -15907,6 +15936,8 @@ const EmberHavenEngine = {
     },
 
     openAvatarModal() {
+        this.ensureModalNavObserver();
+        this.pushModalNavCurrent('avatar');
         if (this.mode !== 'sanctuary') return;
         if (this.spotlightState && this.spotlightState.open) {
             this.closeCharacterSpotlight({ skipCloseSheet: true });
@@ -17525,6 +17556,8 @@ const EmberHavenEngine = {
     },
 
     async openShareModal() {
+        this.ensureModalNavObserver();
+        this.pushModalNavCurrent('share');
         this.audio.playSoftClick();
         // Capture current live 3D Sanctuary frame on demand via synchronous render readback
         this.postcardState.snapshotDataUrl = this.captureSnapshot();
@@ -17707,6 +17740,8 @@ const EmberHavenEngine = {
     },
 
     async openFellowshipModal(initialTab = 'cheers') {
+        this.ensureModalNavObserver();
+        this.pushModalNavCurrent('fellowship');
         this.audio.playSoftClick();
         this.fellowshipState.tab = initialTab === 'blessings' ? 'blessings' : 'cheers';
         this.fellowshipState.errorMsg = '';
@@ -19885,8 +19920,17 @@ const EmberHavenEngine = {
         if (this.sheetEl.querySelector('#ehSettingsModal')) {
             return { kind: 'settings' };
         }
-        if (this.sheetEl.querySelector('#ehWorldLoopModal')) {
+        if (this.sheetEl.querySelector('#ehWorldLoopModal') || this.sheetEl.querySelector('[data-eh-world-loop]')) {
             return { kind: 'world_loop' };
+        }
+        if (this.sheetEl.querySelector('#ehRescueModeModal')) {
+            return { kind: 'rescue_mode' };
+        }
+        if (this.sheetEl.querySelector('#ehStoryTreasuryModal')) {
+            return { kind: 'story_treasury' };
+        }
+        if (this.sheetEl.querySelector('#ehCampaignsModal') || this.sheetEl.querySelector('[data-eh-campaigns-modal]')) {
+            return { kind: 'campaigns' };
         }
         return null;
     },
@@ -19917,21 +19961,19 @@ const EmberHavenEngine = {
         const stack = this.ensureModalNavStack();
         const head = this.sheetEl.querySelector('.eh-sheet__head');
         if (!head) return;
-        const existing = head.querySelector('[data-eh-modal-back]');
+        let btn = head.querySelector('[data-eh-modal-back]');
         this._syncingBackBtn = true;
         try {
-            if (stack.length === 0) {
-                if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
-                return;
-            }
-            if (!existing && typeof document !== 'undefined' && typeof document.createElement === 'function') {
-                const btn = document.createElement('button');
+            if (!btn && typeof document !== 'undefined' && typeof document.createElement === 'function') {
+                btn = document.createElement('button');
                 btn.type = 'button';
                 btn.className = 'eh-modal-back-btn';
                 btn.setAttribute('data-eh-modal-back', '1');
-                btn.setAttribute('aria-label', 'Back to previous screen');
-                btn.textContent = '\u2190 Back';
                 head.insertBefore(btn, head.firstChild);
+            }
+            if (btn) {
+                btn.setAttribute('aria-label', stack.length > 0 ? 'Back to previous screen' : 'Back to Koinonia Island');
+                btn.textContent = '\u2190 Back';
             }
         } finally {
             this._syncingBackBtn = false;
@@ -19972,7 +20014,15 @@ const EmberHavenEngine = {
                 await this.openUpcomingEventsHubModal();
             } else if (prev.kind === 'play_hub') {
                 if (typeof this.openPublicPlayHubModal === 'function') this.openPublicPlayHubModal();
+                else if (typeof this.openPlayHubModal === 'function') this.openPlayHubModal();
                 else if (typeof this.renderPublicPlayHubModal === 'function') this.renderPublicPlayHubModal();
+                else if (typeof this.renderPlayHubModal === 'function') this.renderPlayHubModal();
+            } else if (prev.kind === 'rescue_mode' && typeof this.openRescueModeModal === 'function') {
+                this.openRescueModeModal();
+            } else if (prev.kind === 'story_treasury' && typeof this.openStoryTreasuryModal === 'function') {
+                await this.openStoryTreasuryModal();
+            } else if (prev.kind === 'campaigns' && typeof this.openCampaignsModal === 'function') {
+                await this.openCampaignsModal();
             } else if (prev.kind === 'dawnbreak_hub' && typeof this.openDawnbreakHubModal === 'function') {
                 await this.openDawnbreakHubModal();
             } else if (prev.kind === 'sports_hub' && typeof this.openPublicSportsHubModal === 'function') {
@@ -20066,7 +20116,7 @@ const EmberHavenEngine = {
                 <div class="eh-sheet__body" data-scrollable="1">
                     <p class="eh-chapter-card__sub" style="margin-top:0;">Save your seat right here without leaving Koinonia.</p>
                     ${cardsHtml}
-                    ${!isGuest ? '<div style="margin-top:12px;text-align:center;"><button type="button" class="eh-btn-secondary eh-btn-sm" data-eh-portal-jump="events">\uD83D\uDCC5 Open Full Calendar in Portal \u2192</button></div>' : ''}
+                    ${!isGuest ? '<div style="margin-top:12px;text-align:center;"><button type="button" class="eh-btn-secondary eh-btn-sm" data-eh-portal-jump="events" data-eh-force-portal="1">\uD83D\uDCC5 Open Full Calendar in Portal \u2192</button></div>' : ''}
                 </div>
             </div>
         `;
@@ -21538,6 +21588,12 @@ const EmberHavenEngine = {
                 }
                 const jumpBtn = target.closest('[data-eh-portal-jump]');
                 if (jumpBtn) {
+                    const _jumpTargetVal = String(jumpBtn.getAttribute('data-eh-portal-jump') || '').trim().toLowerCase();
+                    if (_jumpTargetVal === 'events' && !jumpBtn.hasAttribute('data-eh-force-portal')) {
+                        this.audio.playSoftClick();
+                        void this.openUpcomingEventsHubModal();
+                        return;
+                    }
                     this.audio.playSoftClick();
                     this.jumpToPortalTarget(jumpBtn.getAttribute('data-eh-portal-jump'));
                     return;
@@ -22360,6 +22416,8 @@ const EmberHavenEngine = {
     },
 
     openMemberAliasModal({ required = true, errorMsg = '' } = {}) {
+        this.ensureModalNavObserver();
+        this.pushModalNavCurrent('memberalias');
         if (!this.sheetEl) return;
         this.aliasGateActive = Boolean(required);
         const currentVal = (this.preferencesState && this.preferencesState.koinonia_alias) || '';
