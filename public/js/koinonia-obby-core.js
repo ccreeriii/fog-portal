@@ -21,8 +21,8 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=245';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, getManilaTimeOfDayPalette, buildMainMapScenicBase, createLiveRoomSync } from './koinonia-main-map-rig.js?v=245';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=246';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, getManilaTimeOfDayPalette, buildMainMapScenicBase, createLiveRoomSync } from './koinonia-main-map-rig.js?v=246';
 
 function safeSampleOceanWaveHeight(x = 0, z = 0, elapsed = 0, opts = null) {
     if (typeof window !== 'undefined' && window.KoinoniaScenicHorizon && typeof window.KoinoniaScenicHorizon.sampleOceanWaveHeight === 'function') {
@@ -426,7 +426,7 @@ export const KoinoniaObbyEngine = {
                 alpha: false
             });
             const rawDpr = (typeof window !== 'undefined' && Number(window.devicePixelRatio)) || 1;
-            const maxDpr = isEco ? 1.25 : 2;
+            const maxDpr = isEco ? 1.15 : 1.5;
             renderer.setPixelRatio(Math.min(rawDpr, maxDpr));
             const w = (typeof window !== 'undefined' && window.innerWidth) || 390;
             const h = (typeof window !== 'undefined' && window.innerHeight) || 844;
@@ -3540,7 +3540,23 @@ export const KoinoniaObbyEngine = {
             if (!btn) return;
             const action = btn.getAttribute('data-kob-action');
             if (action === 'close') {
+                if (this.raceState && this.raceState.active && (this.raceState.status === 'racing' || this.raceState.status === 'countdown')) {
+                    this.openRaceExitConfirm();
+                } else {
+                    this.close();
+                }
+            } else if (action === 'stay-match') {
+                if (this.modalEl) {
+                    this.modalEl.hidden = true;
+                    this.modalEl.innerHTML = '';
+                }
+            } else if (action === 'confirm-leave-match') {
+                const onRet = this._pendingReturnSummit && this.opts && typeof this.opts.onReturnSummit === 'function'
+                    ? this.opts.onReturnSummit
+                    : null;
+                this._pendingReturnSummit = false;
                 this.close();
+                if (onRet) onRet();
             } else if (action === 'open-guide') {
                 this.openGuideModal();
             } else if (action === 'resume-guide') {
@@ -3606,6 +3622,11 @@ export const KoinoniaObbyEngine = {
             } else if (action === 'race-leave') {
                 this.leaveSummitRaceRoom();
             } else if (action === 'race-back-summit') {
+                if (this.raceState && this.raceState.active && (this.raceState.status === 'racing' || this.raceState.status === 'countdown')) {
+                    this._pendingReturnSummit = true;
+                    this.openRaceExitConfirm();
+                    return;
+                }
                 const onRet = this.opts && typeof this.opts.onReturnSummit === 'function' ? this.opts.onReturnSummit : null;
                 this.close();
                 if (onRet) onRet();
@@ -4271,9 +4292,28 @@ export const KoinoniaObbyEngine = {
         }
     },
 
+    openRaceExitConfirm() {
+        if (!this.modalEl) {
+            this.close();
+            return;
+        }
+        this.modalEl.hidden = false;
+        this.modalEl.innerHTML = `
+            <div class="kob-race-lobby-card" role="dialog" aria-modal="true" aria-label="Leave active co-op match">
+                <div class="kob-card__eyebrow">🏁 ACTIVE LIVE RACE</div>
+                <h3>Leave active co-op match?</h3>
+                <p>You are currently racing live with other players. Leave now and disconnect from this race?</p>
+                <div class="k-match-exit-confirm__actions">
+                    <button type="button" class="kst-btn kst-btn--primary" data-kob-action="stay-match">Stay in Match</button>
+                    <button type="button" class="kst-btn kst-btn--ghost" data-kob-action="confirm-leave-match">Leave Match</button>
+                </div>
+            </div>
+        `;
+    },
+
     syncRemoteRacers(dt) {
         if (!this.raceState || !this.raceState.remoteRacers || this.raceState.remoteRacers.size === 0) return;
-        const alpha = 1 - Math.exp(-12 * Math.max(0.001, Math.min(0.1, Number(dt) || 0.016)));
+        const alpha = Math.min(1, Math.max(0.001, Math.min(0.1, Number(dt) || 0.016)) * 14);
         const simT = this.world ? this.world.simTime : 0;
         for (const rec of this.raceState.remoteRacers.values()) {
             rec.currentX += (rec.targetX - rec.currentX) * alpha;
@@ -4298,20 +4338,35 @@ export const KoinoniaObbyEngine = {
         const st = this.raceState;
         if (!st || !st.active || st.status !== 'racing' || !this.world) return;
         const now = Date.now();
-        if ((now - (st.lastPosSendAt || 0)) < 100) return;
-        st.lastPosSendAt = now;
+        if ((now - (st.lastPosSendAt || 0)) < 90) return;
         const pos = this._resolvePlayerPos();
         const prog = this._computeLocalRaceProgress();
+        const rx = Math.round(pos.x * 100) / 100;
+        const ry = Math.round(pos.y * 100) / 100;
+        const rz = Math.round(pos.z * 100) / 100;
+        const ryaw = Math.round((Number(this.world.facingYaw) || Math.PI) * 100) / 100;
+        const last = st._lastSentPos || null;
+        const movedEnough = !last
+            || Math.abs(rx - last.x) >= 0.02
+            || Math.abs(ry - last.y) >= 0.02
+            || Math.abs(rz - last.z) >= 0.02
+            || Math.abs(ryaw - last.yaw) >= 0.03
+            || prog.checkpointIndex !== last.cp
+            || (now - (st._lastSentPosAt || 0)) >= 600;
+        if (!movedEnough) return;
+        st.lastPosSendAt = now;
+        st._lastSentPosAt = now;
+        st._lastSentPos = { x: rx, y: ry, z: rz, yaw: ryaw, cp: prog.checkpointIndex };
         const speedXZ = Math.hypot(this.world.vel.x, this.world.vel.z);
         const pose = this.world.dashTimer > 0
             ? 'dash'
             : (!this.world.grounded ? 'jumping' : (speedXZ > 0.4 ? 'walking' : 'idle'));
         this._sendSummitWs({
             type: 'racer_pos',
-            x: pos.x,
-            y: pos.y,
-            z: pos.z,
-            yaw: Number(this.world.facingYaw) || Math.PI,
+            x: rx,
+            y: ry,
+            z: rz,
+            yaw: ryaw,
             pose,
             checkpointIndex: prog.checkpointIndex,
             progress: prog.progress
@@ -4719,20 +4774,24 @@ export const KoinoniaObbyEngine = {
     refreshRaceHudDom() {
         if (!this.hudEl || !this.raceState) return;
         const st = this.raceState;
+        const showStrip = Boolean(st.active && (st.status === 'racing' || st.status === 'countdown'));
+        const list = Array.isArray(st.standings) ? st.standings : [];
+        const myRow = list.find((r) => r.actorKey === st.selfActorKey);
+        const total = Math.max(1, list.length || (st.room ? st.room.playerCount : 1));
+        const rankStr = myRow ? formatRaceOrdinal(myRow.rank) : '🏁 1st';
+        const cpDone = this.runState ? (Number(this.runState.checkpointsReached) || 0) : 0;
+        const cpTot = this.runState ? (Number(this.runState.totalCheckpoints) || 5) : 5;
+        const rankText = `${rankStr} / ${total} · CP ${cpDone}/${cpTot}`;
+        const sig = `${showStrip}|${Boolean(st.reconnecting)}|${showStrip ? rankText : ''}`;
+        if (sig === st._lastHudSig) return;
+        st._lastHudSig = sig;
         const strip = this.hudEl.querySelector('[data-kob-race-strip="1"]');
         const rankEl = this.hudEl.querySelector('[data-kob-race-rank="1"]');
         const recEl = this.hudEl.querySelector('[data-kob-race-reconnect="1"]');
-        const showStrip = Boolean(st.active && (st.status === 'racing' || st.status === 'countdown'));
         if (strip) strip.hidden = !showStrip;
         if (recEl) recEl.hidden = !st.reconnecting;
         if (rankEl && showStrip) {
-            const list = Array.isArray(st.standings) ? st.standings : [];
-            const myRow = list.find((r) => r.actorKey === st.selfActorKey);
-            const total = Math.max(1, list.length || (st.room ? st.room.playerCount : 1));
-            const rankStr = myRow ? formatRaceOrdinal(myRow.rank) : '🏁 1st';
-            const cpDone = this.runState ? (Number(this.runState.checkpointsReached) || 0) : 0;
-            const cpTot = this.runState ? (Number(this.runState.totalCheckpoints) || 5) : 5;
-            rankEl.textContent = `${rankStr} / ${total} · CP ${cpDone}/${cpTot}`;
+            rankEl.textContent = rankText;
         }
     },
 

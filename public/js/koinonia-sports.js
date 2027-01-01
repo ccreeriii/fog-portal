@@ -18,7 +18,7 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=245';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=246';
 
 const SPORTS_OVERLAY_ID = 'koinoniaSportsOverlay';
 const MUTE_STORAGE_KEY = 'fog_ember_haven_muted';
@@ -930,7 +930,7 @@ const KoinoniaSportsEngine = {
             displayName: (this.options && this.options.displayName) || 'Friend',
             scale: 1.05,
             castShadow: !isEco,
-            showNameTag: true
+            showNameTag: false
         }) : null;
         if (builtAvatar && builtAvatar.group) {
             const avatarRoot = builtAvatar.group;
@@ -2193,9 +2193,11 @@ const KoinoniaSportsEngine = {
         </div>
         <div class="k-squad-chat-drawer" data-ks-squad-chat-drawer="1" hidden></div>`;
 
+        const playerIgn = String((this.options && this.options.displayName) || 'Friend').slice(0, 24);
         this.hudEl.innerHTML = `
             <div class="ks-topbar">
                 <div class="ks-stats-row">
+                    <span class="ks-ign-pill" data-ks-ign-pill="1">👤 ${escapeHtml(playerIgn)}</span>
                     <span class="ks-pill ks-pill--shots" data-ks-shots="1">🏀 ${gs.shotsMade} / ${SHOTS_PER_ROUND} Made</span>
                     <span class="ks-pill" data-ks-score="1">Score: ${gs.score}</span>
                     <span class="ks-pill ks-pill--best" data-ks-best="1">Best: ${gs.personalBest}</span>
@@ -2517,7 +2519,40 @@ const KoinoniaSportsEngine = {
             const actionEl = target.closest('[data-ks-action]');
             if (actionEl) {
                 const act = actionEl.getAttribute('data-ks-action');
+                if (act === 'stay-match') {
+                    const box = this.overlayEl && this.overlayEl.querySelector('[data-ks-exit-confirm="1"]');
+                    if (box) box.remove();
+                    return;
+                }
+                if (act === 'confirm-leave-match') {
+                    this.close();
+                    return;
+                }
                 if (act === 'close') {
+                    if (this.mpState && this.mpState.room && this.mpState.room.status === 'playing') {
+                        if (this.overlayEl && typeof document !== 'undefined') {
+                            let box = this.overlayEl.querySelector('[data-ks-exit-confirm="1"]');
+                            if (!box) {
+                                box = document.createElement('div');
+                                box.className = 'k-match-exit-confirm';
+                                box.setAttribute('data-ks-exit-confirm', '1');
+                                box.innerHTML = `
+                                    <div class="k-match-exit-confirm__card" role="dialog" aria-modal="true" aria-label="Leave active co-op match">
+                                        <h4>Leave active co-op match?</h4>
+                                        <p>You are in a live 3v3 Hoops Showdown right now. Leave and disconnect from this room?</p>
+                                        <div class="k-match-exit-confirm__actions">
+                                            <button type="button" class="kst-btn kst-btn--primary" data-ks-action="stay-match">Stay in Match</button>
+                                            <button type="button" class="kst-btn kst-btn--ghost" data-ks-action="confirm-leave-match">Leave Match</button>
+                                        </div>
+                                    </div>
+                                `;
+                                this.overlayEl.appendChild(box);
+                            } else {
+                                box.hidden = false;
+                            }
+                            return;
+                        }
+                    }
                     this.close();
                 } else if (act === 'open-guide') {
                     this.setGuideOpen(true);

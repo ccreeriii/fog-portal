@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=245';
+} from './ember-haven-chapters.js?v=246';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -63,38 +63,38 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=245';
+} from './koinonia-world-map.js?v=246';
 import {
     loadTorchLabsLandmark
-} from './koinonia-glb-loader.js?v=245';
+} from './koinonia-glb-loader.js?v=246';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=245';
+} from './koinonia-postcard.js?v=246';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=245';
+} from './koinonia-sports.js?v=246';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=245';
+} from './koinonia-story-rescue.js?v=246';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=245';
+} from './koinonia-obby-core.js?v=246';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=245';
+} from './koinonia-alpha-session1.js?v=246';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=245';
+} from './koinonia-alpha-session2.js?v=246';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=245';
+} from './koinonia-scenic-horizon.js?v=246';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=245';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=245';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=245';
-import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=245';
+} from './koinonia-alpha-hub.js?v=246';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=246';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=246';
+import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=246';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -3016,6 +3016,30 @@ const EmberHavenEngine = {
         if (!this.publicModeState.unlimitedBeta) {
             this.startPlaytimeHeartbeat();
         }
+    },
+
+    openExitConfirmModal() {
+        if (!this.sheetEl) {
+            this.close();
+            return;
+        }
+        const isGuest = typeof this.isPublicWorldMode === 'function' ? this.isPublicWorldMode() : false;
+        const copy = isGuest
+            ? 'Leaving Koinonia will return you to the welcome screen.'
+            : 'Leaving Koinonia will return you to the FOG Community Portal.';
+        const confirmLabel = isGuest ? 'Leave Koinonia' : 'Exit to Portal';
+        this.sheetEl.hidden = false;
+        this.sheetEl.innerHTML = `
+            <div id="ehExitConfirmModal" class="eh-sheet eh-exit-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="ehExitConfirmTitle">
+                <div class="eh-exit-confirm-modal__icon" aria-hidden="true">🏝️</div>
+                <h3 id="ehExitConfirmTitle" class="eh-exit-confirm-modal__title">Exit Koinonia?</h3>
+                <p class="eh-exit-confirm-modal__copy">${escapeHtml(copy)}</p>
+                <div class="eh-exit-confirm-modal__actions">
+                    <button type="button" class="eh-btn-primary" data-eh-cancel-exit-koinonia="1">Stay on Island</button>
+                    <button type="button" class="eh-btn-secondary" data-eh-confirm-exit-koinonia="1">${escapeHtml(confirmLabel)}</button>
+                </div>
+            </div>
+        `;
     },
 
     close() {
@@ -12283,7 +12307,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=245');
+                const mod = await import('./koinonia-sports-fest.js?v=246');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -12549,7 +12573,7 @@ const EmberHavenEngine = {
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=245');
+                const mod = await import('./koinonia-builders-bay.js?v=246');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -13157,7 +13181,7 @@ const EmberHavenEngine = {
             : null;
         if (!dbApi) {
             try {
-                const mod = await import('./koinonia-dawnbreak-3d.js?v=245');
+                const mod = await import('./koinonia-dawnbreak-3d.js?v=246');
                 dbApi = (mod && (mod.default || mod.KoinoniaDawnbreak3D))
                     || (typeof window !== 'undefined' ? window.KoinoniaDawnbreak3D : null);
             } catch (_err) {
@@ -13211,7 +13235,7 @@ const EmberHavenEngine = {
             : null;
         if (!campApi) {
             try {
-                const mod = await import('./koinonia-campaigns.js?v=245');
+                const mod = await import('./koinonia-campaigns.js?v=246');
                 campApi = (mod && (mod.default || mod.KoinoniaCampaigns))
                     || (typeof window !== 'undefined' ? window.KoinoniaCampaigns : null);
             } catch (_err) {
@@ -19478,7 +19502,7 @@ const EmberHavenEngine = {
         // 3. Countdown Banner (in-place digit update — zero flicker!)
         const cdSec = countdown ? Math.max(1, Number(countdown.remainingSec) || 1) : 0;
         const cdLabel = countdown ? (countdown.gameLabel || (party && party.gameLabel) || 'Game') : '';
-        const cdSig = countdown ? `${cdSec}|${cdLabel}` : 'none';
+        const cdSig = countdown ? `${cdSec}|${cdLabel}|${Boolean(st.confirmingLeave)}` : 'none';
         patchIfChanged('countdown', cdSig, () => {
             const el = modalEl.querySelector('[data-eh-party-countdown]');
             if (!el) return;
@@ -19489,10 +19513,19 @@ const EmberHavenEngine = {
             }
             el.hidden = false;
             const numNode = el.querySelector('.eh-party-countdown-banner__num');
-            if (numNode && el.getAttribute('data-cd-label') === cdLabel) {
+            const sigMatch = el.getAttribute('data-cd-label') === cdLabel
+                && el.getAttribute('data-cd-confirm') === String(Boolean(st.confirmingLeave));
+            if (numNode && sigMatch) {
                 numNode.textContent = String(cdSec);
             } else {
                 el.setAttribute('data-cd-label', cdLabel);
+                el.setAttribute('data-cd-confirm', String(Boolean(st.confirmingLeave)));
+                const leaveCtrl = st.confirmingLeave
+                    ? `<div class="eh-inline-confirm" data-eh-party-leave-confirm="1">
+                            <button type="button" class="eh-btn-danger eh-btn-sm" data-eh-party-confirm-leave="1">Confirm Leave</button>
+                            <button type="button" class="eh-btn-secondary eh-btn-sm" data-eh-party-cancel-leave="1">Stay</button>
+                       </div>`
+                    : `<button type="button" class="eh-btn-secondary eh-btn-sm" data-eh-party-leave="1">🚪 Leave Party</button>`;
                 el.innerHTML = `
                     <div class="eh-party-countdown-banner" role="alert" aria-live="assertive">
                         <div class="eh-party-countdown-banner__num">${cdSec}</div>
@@ -19500,7 +19533,7 @@ const EmberHavenEngine = {
                             <strong>🚀 Starting ${escapeHtml(cdLabel)}!</strong>
                             <small>Pulling every Campfire teammate into the match together…</small>
                         </div>
-                        <button type="button" class="eh-btn-secondary eh-btn-sm" data-eh-party-leave="1">🚪 Leave Party</button>
+                        ${leaveCtrl}
                     </div>
                 `;
             }
@@ -19558,7 +19591,7 @@ const EmberHavenEngine = {
         });
 
         // 6. Primary Actions (Start / Waiting / Leave)
-        const actionsSig = `${isHost}|${Boolean(countdown)}|${Boolean(st.starting)}|${joinedMembers.length}|${party.hostIgn || ''}`;
+        const actionsSig = `${isHost}|${Boolean(countdown)}|${Boolean(st.starting)}|${joinedMembers.length}|${party.hostIgn || ''}|${Boolean(st.confirmingLeave)}`;
         patchIfChanged('actions', actionsSig, () => {
             const el = modalEl.querySelector('[data-eh-party-actions]');
             if (!el) return;
@@ -19569,9 +19602,18 @@ const EmberHavenEngine = {
                        </button>`
                     : `<div class="eh-party-wait-pill">⏳ Ready! Waiting for Host <strong>${escapeHtml(party.hostIgn || 'Host')}</strong> to tap Start Game…</div>`)
                 : '';
+            const leaveControlHtml = !countdown
+                ? (st.confirmingLeave
+                    ? `<div class="eh-inline-confirm" data-eh-party-leave-confirm="1">
+                            <span class="eh-inline-confirm__label">Leave this party?</span>
+                            <button type="button" class="eh-btn-danger eh-btn-sm" data-eh-party-confirm-leave="1">Confirm Leave</button>
+                            <button type="button" class="eh-btn-secondary eh-btn-sm" data-eh-party-cancel-leave="1">Stay</button>
+                       </div>`
+                    : '<button type="button" class="eh-btn-secondary eh-btn-sm" data-eh-party-leave="1">🚪 Leave Party</button>')
+                : '';
             el.innerHTML = `
                 ${startControlHtml}
-                ${!countdown ? '<button type="button" class="eh-btn-secondary eh-btn-sm" data-eh-party-leave="1">🚪 Leave Party</button>' : ''}
+                ${leaveControlHtml}
             `;
         });
 
@@ -20815,7 +20857,29 @@ const EmberHavenEngine = {
                     return;
                 }
                 if (target.closest('[data-eh-party-leave]')) {
+                    const st = this.ensurePartyRoomState();
+                    st.confirmingLeave = true;
+                    this.renderPartyRoomModal();
+                    return;
+                }
+                if (target.closest('[data-eh-party-cancel-leave]')) {
+                    const st = this.ensurePartyRoomState();
+                    st.confirmingLeave = false;
+                    this.renderPartyRoomModal();
+                    return;
+                }
+                if (target.closest('[data-eh-party-confirm-leave]')) {
+                    const st = this.ensurePartyRoomState();
+                    st.confirmingLeave = false;
                     void this.leaveGamePartyRoom();
+                    return;
+                }
+                if (target.closest('[data-eh-cancel-exit-koinonia]')) {
+                    this.closeSheet();
+                    return;
+                }
+                if (target.closest('[data-eh-confirm-exit-koinonia]')) {
+                    this.close();
                     return;
                 }
                 if (target.closest('[data-eh-party-start]')) {
@@ -21769,7 +21833,7 @@ const EmberHavenEngine = {
                 const action = actionEl.getAttribute('data-ember-haven-action');
                 this.closeHudPopovers(false);
                 if (action === 'close') {
-                    this.close();
+                    this.openExitConfirmModal();
                 } else if (action === 'water') {
                     void this.handleWaterAction();
                 } else if (action === 'open-rescue-mode') {

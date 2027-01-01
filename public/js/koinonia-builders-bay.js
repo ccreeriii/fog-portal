@@ -19,9 +19,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=245';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=245';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, stepAvatarHeading } from './koinonia-main-map-rig.js?v=245';
+import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=246';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=246';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, stepAvatarHeading } from './koinonia-main-map-rig.js?v=246';
 
 const OVERLAY_ID = 'koinoniaBuildersBayOverlay';
 
@@ -456,7 +456,7 @@ export function createBuildersBayEngine(options = {}) {
             renderer = null;
             return false;
         }
-        const maxDpr = graphicsMode === 'eco' ? 1.25 : 2;
+        const maxDpr = graphicsMode === 'eco' ? 1.15 : 1.5;
         const dpr = Math.min(Number((typeof window !== 'undefined' && window.devicePixelRatio) || 1), maxDpr);
         if (typeof renderer.setPixelRatio === 'function') renderer.setPixelRatio(dpr);
         if (typeof renderer.setSize === 'function') renderer.setSize(w, h, true);
@@ -1138,12 +1138,51 @@ export function createBuildersBayEngine(options = {}) {
             horizon.update(state.elapsedMs * 0.001, false);
         }
 
-        // Periodic live pose broadcast in 2–4P Co-Op
+        // Smooth remote peer interpolation (lerp, zero per-frame allocations)
+        if (state.peers && state.peers.size > 0) {
+            const peerAlpha = Math.min(1, dt * 14);
+            for (const peer of state.peers.values()) {
+                if (!peer) continue;
+                const tx = Number.isFinite(peer.targetX) ? peer.targetX : peer.x;
+                const ty = Number.isFinite(peer.targetY) ? peer.targetY : peer.y;
+                const tz = Number.isFinite(peer.targetZ) ? peer.targetZ : peer.z;
+                const tr = Number.isFinite(peer.targetRotY) ? peer.targetRotY : peer.rotY;
+                peer.x += (tx - peer.x) * peerAlpha;
+                peer.y += (ty - peer.y) * peerAlpha;
+                peer.z += (tz - peer.z) * peerAlpha;
+                let dRot = tr - peer.rotY;
+                while (dRot > Math.PI) dRot -= Math.PI * 2;
+                while (dRot < -Math.PI) dRot += Math.PI * 2;
+                peer.rotY += dRot * peerAlpha;
+                if (peer.mesh) {
+                    peer.mesh.position.set(peer.x, peer.y, peer.z);
+                    peer.mesh.rotation.y = peer.rotY;
+                }
+            }
+        }
+
+        // Periodic compact live pose broadcast in 2–4P Co-Op (rounded + idle skip + 600ms keepalive)
         if (mode === 'coop') {
             poseSyncAcc += dt;
-            if (poseSyncAcc >= 0.14) {
-                poseSyncAcc = 0;
-                emitNetworkAction('move', { x: pl.x, y: pl.y, z: pl.z, rotY: pl.rotY, avatar: playerAvatarConfig });
+            if (poseSyncAcc >= 0.1) {
+                const rx = Math.round(pl.x * 100) / 100;
+                const ry = Math.round(pl.y * 100) / 100;
+                const rz = Math.round(pl.z * 100) / 100;
+                const rr = Math.round(pl.rotY * 100) / 100;
+                const last = state._lastSentPose || null;
+                const nowMs = state.elapsedMs;
+                const movedEnough = !last
+                    || Math.abs(rx - last.x) >= 0.02
+                    || Math.abs(ry - last.y) >= 0.02
+                    || Math.abs(rz - last.z) >= 0.02
+                    || Math.abs(rr - last.rotY) >= 0.03
+                    || (nowMs - (state._lastSentPoseMs || 0)) >= 600;
+                if (movedEnough) {
+                    poseSyncAcc = 0;
+                    state._lastSentPose = { x: rx, y: ry, z: rz, rotY: rr };
+                    state._lastSentPoseMs = nowMs;
+                    emitNetworkAction('move', { x: rx, y: ry, z: rz, rotY: rr, avatar: playerAvatarConfig });
+                }
             }
         }
 
@@ -1287,14 +1326,24 @@ export function createBuildersBayEngine(options = {}) {
                 peer.mesh.userData.appliedAvatarConfig = { ...incomingAvatar };
             }
         }
-        peer.x = Number(pose.x) || 0;
-        peer.y = Number(pose.y) || 0.62;
-        peer.z = Number(pose.z) || 0;
-        peer.rotY = Number(pose.rotY) || 0;
-        if (peer.mesh) {
-            peer.mesh.position.set(peer.x, peer.y, peer.z);
-            peer.mesh.rotation.y = peer.rotY;
+        const nx = Number(pose.x) || 0;
+        const ny = Number(pose.y) || 0.62;
+        const nz = Number(pose.z) || 0;
+        const nrot = Number(pose.rotY) || 0;
+        if (!Number.isFinite(peer.targetX)) {
+            peer.x = nx;
+            peer.y = ny;
+            peer.z = nz;
+            peer.rotY = nrot;
+            if (peer.mesh) {
+                peer.mesh.position.set(peer.x, peer.y, peer.z);
+                peer.mesh.rotation.y = peer.rotY;
+            }
         }
+        peer.targetX = nx;
+        peer.targetY = ny;
+        peer.targetZ = nz;
+        peer.targetRotY = nrot;
     }
 
     function start() {
@@ -1699,18 +1748,69 @@ const KoinoniaBuildersBay = {
         this.boundResize = null;
     },
 
+    openMatchExitConfirm(returnPlayHub = false) {
+        if (!this.overlayEl) {
+            const cb = returnPlayHub && this.opts && typeof this.opts.onReturnPlayHub === 'function' ? this.opts.onReturnPlayHub : null;
+            this.close();
+            if (cb) cb();
+            return;
+        }
+        this._pendingReturnPlayHub = Boolean(returnPlayHub);
+        let box = this.overlayEl.querySelector('[data-kbb-exit-confirm="1"]');
+        if (!box && typeof document !== 'undefined') {
+            box = document.createElement('div');
+            box.className = 'k-match-exit-confirm';
+            box.setAttribute('data-kbb-exit-confirm', '1');
+            box.innerHTML = `
+                <div class="k-match-exit-confirm__card" role="dialog" aria-modal="true" aria-label="Leave active co-op match">
+                    <h4>Leave active co-op match?</h4>
+                    <p>Your squad is building together right now. Leave and disconnect from this room?</p>
+                    <div class="k-match-exit-confirm__actions">
+                        <button type="button" class="kst-btn kst-btn--primary" data-kbb-stay-match="1">Stay in Match</button>
+                        <button type="button" class="kst-btn kst-btn--ghost" data-kbb-confirm-leave-match="1">Leave Match</button>
+                    </div>
+                </div>
+            `;
+            this.overlayEl.appendChild(box);
+        } else if (box) {
+            box.hidden = false;
+        }
+    },
+
     bindListeners() {
         this.unbindListeners();
         this.boundClick = (event) => {
             const target = event.target;
             if (!target || !target.closest) return;
+            if (target.closest('[data-kbb-stay-match]')) {
+                const box = this.overlayEl && this.overlayEl.querySelector('[data-kbb-exit-confirm="1"]');
+                if (box) box.remove();
+                this._pendingReturnPlayHub = false;
+                return;
+            }
+            if (target.closest('[data-kbb-confirm-leave-match]')) {
+                const retHub = Boolean(this._pendingReturnPlayHub);
+                this._pendingReturnPlayHub = false;
+                const cb = retHub && this.opts && typeof this.opts.onReturnPlayHub === 'function' ? this.opts.onReturnPlayHub : null;
+                this.close();
+                if (cb) cb();
+                return;
+            }
             if (target.closest('[data-kbb-back-play-hub]')) {
+                if (this.uiState && this.uiState.view === 'playing' && this.uiState.mode === 'coop' && this.uiState.room) {
+                    this.openMatchExitConfirm(true);
+                    return;
+                }
                 const cb = this.opts && typeof this.opts.onReturnPlayHub === 'function' ? this.opts.onReturnPlayHub : null;
                 this.close();
                 if (cb) cb();
                 return;
             }
             if (target.closest('[data-kbb-close]')) {
+                if (this.uiState && this.uiState.view === 'playing' && this.uiState.mode === 'coop' && this.uiState.room) {
+                    this.openMatchExitConfirm(false);
+                    return;
+                }
                 this.close();
                 return;
             }
@@ -2524,16 +2624,22 @@ const KoinoniaBuildersBay = {
 
     updatePlayingHud(snap) {
         if (!this.overlayEl || !snap) return;
+        const timerStr = formatBuildersTimeMs(snap.elapsedMs);
+        const objStr = snap.missionSlug === 'bridge-crossing'
+            ? `${snap.bridgesLockedCount}/3`
+            : (snap.missionSlug === 'lantern-relay'
+                ? `${snap.beaconsLitCount}/5 · ${snap.relaysCount} relays`
+                : `${snap.deliveredCount}/6`);
+        const promptStr = snap.statusPrompt || '';
+        const sig = `${timerStr}|${objStr}|${promptStr}`;
+        if (sig === this._lastHudSig) return;
+        this._lastHudSig = sig;
         const timerEl = this.overlayEl.querySelector('[data-kbb-timer]');
-        if (timerEl) timerEl.textContent = formatBuildersTimeMs(snap.elapsedMs);
+        if (timerEl) timerEl.textContent = timerStr;
         const objEl = this.overlayEl.querySelector('[data-kbb-objective]');
-        if (objEl) {
-            if (snap.missionSlug === 'bridge-crossing') objEl.textContent = `${snap.bridgesLockedCount}/3`;
-            else if (snap.missionSlug === 'lantern-relay') objEl.textContent = `${snap.beaconsLitCount}/5 · ${snap.relaysCount} relays`;
-            else objEl.textContent = `${snap.deliveredCount}/6`;
-        }
+        if (objEl) objEl.textContent = objStr;
         const promptEl = this.overlayEl.querySelector('[data-kbb-prompt]');
-        if (promptEl && snap.statusPrompt) promptEl.textContent = snap.statusPrompt;
+        if (promptEl && promptStr) promptEl.textContent = promptStr;
     },
 
     async handleMissionComplete(summary) {

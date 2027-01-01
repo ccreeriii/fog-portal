@@ -25,9 +25,9 @@ test('v203 - Zoomable Topographic Archipelago Map, Perfect-Circle Joystick, Stac
         assert.ok(css.includes('flex-direction: column') && css.includes('width: 54px') && css.includes('width: 62px'));
         assert.ok(db.includes('data-kdb-open-prayer="1"') && db.includes('<small>Peace</small>'));
     });
-    await t.test('3. Top-right collapsible Crew Role pill (collapsed by default) & fog-portal-v245 parity', () => {
+    await t.test('3. Top-right collapsible Crew Role pill (collapsed by default) & fog-portal-v246 parity', () => {
         assert.ok(db.includes('aria-expanded="false"') && db.includes('data-kdb-role-toggle="1"'));
         assert.ok(css.includes('top: calc(max(10px, env(safe-area-inset-top, 10px)) + 42px)'));
-        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v245'"));
+        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v246'"));
     });
 });

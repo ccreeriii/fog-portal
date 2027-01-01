@@ -29,9 +29,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=245';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=245';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading, getManilaTimeOfDayPalette, createLiveRoomSync } from './koinonia-main-map-rig.js?v=245';
+import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=246';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=246';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading, getManilaTimeOfDayPalette, createLiveRoomSync } from './koinonia-main-map-rig.js?v=246';
 import {
     createProceduralPBRTextureSet,
     applyHighContrastCitadelLighting,
@@ -63,7 +63,7 @@ import {
     createFriendlyIslandDogs,
     createStorybookSurfaceMaps,
     applyStorybookIslandAtmosphereAndTrim
-} from './koinonia-visual-pbr.js?v=245';
+} from './koinonia-visual-pbr.js?v=246';
 
 function _getPbrApi() {
     const winPbr = (typeof window !== 'undefined' && window.KoinoniaVisualPBR) ? window.KoinoniaVisualPBR : null;
@@ -2719,7 +2719,7 @@ export class DawnbreakMissionEngine {
 
         const isEco = this.graphicsMode === 'eco';
         if (canvas && typeof T.WebGLRenderer === 'function') {
-            const dpr = Math.min(isEco ? 1.25 : 2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
+            const dpr = Math.min((typeof window !== 'undefined' && window.devicePixelRatio) || 1, isEco ? 1.15 : 1.5);
             this.renderer = new T.WebGLRenderer({
                 canvas,
                 antialias: !isEco,
@@ -2926,6 +2926,7 @@ export class DawnbreakMissionEngine {
                 roomKey: 'dawnbreak:day-' + (Number(this.layout && this.layout.day) || 1),
                 getPlayerPose: () => ({ x: this.playerPos.x, y: this.playerPos.y, z: this.playerPos.z, heading: this.playerHeading }),
                 onPeersUpdated: (peerList) => {
+                    if (this.coopState && this.coopState.active) return;
                     this.crewTogether = Boolean((Array.isArray(peerList) && peerList.length > 0) || this.layout.isCoop);
                     this._refreshHudDom();
                 },
@@ -7715,7 +7716,7 @@ export class DawnbreakMissionEngine {
             this._stepCoopMechanics(dt);
         }
         this._checkObjectives();
-        if (this.liveRoomSync) {
+        if (this.liveRoomSync && !(this.coopState && this.coopState.active)) {
             this.liveRoomSync.syncPeerMeshes(dt);
             this.liveRoomSync.updateBeacons(this.elapsedSec);
         }
@@ -8708,10 +8709,17 @@ export class DawnbreakMissionEngine {
 
     _refreshHudDom() {
         if (!this.overlayEl) return;
+        const doneCount = this.layout.targets.filter((t) => t.completed).length;
+        const stageNum = this.buildProjectHandle && typeof this.buildProjectHandle.getStage === 'function'
+            ? this.buildProjectHandle.getStage()
+            : Math.min(3, doneCount);
+        const stepPrompt = this.getLiveStepPrompt();
+        const hudSig = `${Math.round(this.resolveLevel)}|${doneCount}/${this.layout.targets.length}|${Boolean(this.anchorPrayerUsed)}|${stepPrompt}|${stageNum}|${Boolean(this.crewTogether)}|${this.activeRole}|${this.roleAbilityActive}|${Boolean(this.roleDrawerOpen)}`;
+        if (hudSig === this._lastHudDomSig) return;
+        this._lastHudDomSig = hudSig;
         const resEl = this.overlayEl.querySelector('[data-kdb-resolve-val="1"]');
         if (resEl) resEl.textContent = `${Math.round(this.resolveLevel)}%`;
         const progEl = this.overlayEl.querySelector('[data-kdb-progress-val="1"]');
-        const doneCount = this.layout.targets.filter((t) => t.completed).length;
         if (progEl) progEl.textContent = `${doneCount}/${this.layout.targets.length}`;
         const anchorEl = this.overlayEl.querySelector('[data-kdb-anchor-badge="1"]');
         if (anchorEl) {
@@ -8719,13 +8727,10 @@ export class DawnbreakMissionEngine {
             if (anchorEl.classList) anchorEl.classList.toggle('is-active', Boolean(this.anchorPrayerUsed));
         }
         const stepEl = this.overlayEl.querySelector('[data-kdb-step-banner="1"]');
-        if (stepEl) stepEl.textContent = this.getLiveStepPrompt();
+        if (stepEl) stepEl.textContent = stepPrompt;
         const buildChipEl = this.overlayEl.querySelector('[data-kdb-build-chip="1"]');
         if (buildChipEl) {
             const pTitle = (this.buildProjectDef && this.buildProjectDef.projectTitle) || 'Harbor Project';
-            const stageNum = this.buildProjectHandle && typeof this.buildProjectHandle.getStage === 'function'
-                ? this.buildProjectHandle.getStage()
-                : Math.min(3, doneCount);
             buildChipEl.textContent = `🔨 ${pTitle} · ${stageNum}/3 Built`;
         }
         const crewChipEl = this.overlayEl.querySelector('[data-kdb-crew-chip="1"]');
@@ -8848,6 +8853,30 @@ export class DawnbreakMissionEngine {
         `;
     }
 
+    _openMatchExitConfirm() {
+        if (!this.overlayEl) {
+            this.close();
+            return;
+        }
+        const slot = this.overlayEl.querySelector('[data-kdb-modal-slot="1"]');
+        if (!slot) {
+            this.close();
+            return;
+        }
+        slot.hidden = false;
+        slot.innerHTML = `
+            <div class="kdb-card" role="dialog" aria-modal="true" aria-label="Leave active co-op match">
+                <span class="kdb-eyebrow">🤝 Active Co-Op Match</span>
+                <h3>Leave active co-op match?</h3>
+                <p class="kdb-sub">Your teammates are still on the island. Leave now and disconnect from this room?</p>
+                <div class="k-match-exit-confirm__actions">
+                    <button type="button" class="kdb-btn-primary" data-kdb-stay-match="1">Stay in Match</button>
+                    <button type="button" class="kdb-btn-ghost" data-kdb-confirm-leave-match="1">Leave Match</button>
+                </div>
+            </div>
+        `;
+    }
+
     _bindEvents() {
         if (!this.overlayEl) return;
         this.boundClick = (ev) => {
@@ -8876,7 +8905,20 @@ export class DawnbreakMissionEngine {
                 }
                 return;
             }
+            if (target.closest('[data-kdb-stay-match]')) {
+                const slot = this.overlayEl && this.overlayEl.querySelector('[data-kdb-modal-slot="1"]');
+                if (slot) { slot.hidden = true; slot.innerHTML = ''; }
+                return;
+            }
+            if (target.closest('[data-kdb-confirm-leave-match]')) {
+                this.close();
+                return;
+            }
             if (target.closest('[data-kdb-exit]')) {
+                if (this.coopState && this.coopState.active && !this.completed) {
+                    this._openMatchExitConfirm();
+                    return;
+                }
                 this.close();
                 return;
             }
@@ -9325,6 +9367,16 @@ export class DawnbreakMissionEngine {
         this.crewTogether = true;
         this.startedAtMs = Date.now();
 
+        // v246: Suspend HTTP/SSE liveRoomSync while WS Co-Op is active to prevent dual-sync collision & duplicate peers
+        if (this.liveRoomSync) {
+            if (typeof this.liveRoomSync.stop === 'function') {
+                try { this.liveRoomSync.stop(); } catch (_err) {}
+            } else if (typeof this.liveRoomSync.dispose === 'function') {
+                try { this.liveRoomSync.dispose(); } catch (_err) {}
+            }
+            this.liveRoomSync = null;
+        }
+
         if (Array.isArray(opts.peers)) {
             for (let i = 0; i < opts.peers.length; i += 1) {
                 this.upsertRemoteTeammate(opts.peers[i]);
@@ -9714,14 +9766,17 @@ export class DawnbreakMissionEngine {
         const obs = cs.obstacleMeshes;
         const nowMs = Date.now();
 
-        // 1. Smooth exponential lerp for remote teammate avatars (never hard-snapping)
-        const lerpAlpha = 1 - Math.exp(-dt * 12.0);
+        // 1. Smooth clamped lerp for remote teammate avatars (zero per-frame allocations, never hard-snapping)
+        const lerpAlpha = Math.min(1, dt * 14);
         for (const peer of cs.remotePeers.values()) {
             if (!peer) continue;
             peer.curX += (peer.targetX - peer.curX) * lerpAlpha;
             peer.curY += (peer.targetY - peer.curY) * lerpAlpha;
             peer.curZ += (peer.targetZ - peer.curZ) * lerpAlpha;
-            peer.curHeading += (peer.targetHeading - peer.curHeading) * lerpAlpha;
+            let dHeading = peer.targetHeading - peer.curHeading;
+            while (dHeading > Math.PI) dHeading -= Math.PI * 2;
+            while (dHeading < -Math.PI) dHeading += Math.PI * 2;
+            peer.curHeading += dHeading * lerpAlpha;
             if (peer.group) {
                 peer.group.position.set(peer.curX, peer.curY, peer.curZ);
                 peer.group.rotation.y = peer.curHeading;
@@ -9731,18 +9786,33 @@ export class DawnbreakMissionEngine {
             }
         }
 
-        // 2. Throttled ~10 Hz outbound player_pos over WS
-        if (cs.connected && (nowMs - cs.posBroadcastAt) >= 95) {
-            cs.posBroadcastAt = nowMs;
-            const pose = this.isBoatMode ? 'sailing' : (this.dashTimer > 0 ? 'dash' : ((Math.hypot(this.playerVelX, this.playerVelZ) > 0.25) ? 'walking' : 'idle'));
-            this._sendCoopWs({
-                type: 'player_pos',
-                x: this.playerPos.x,
-                y: this.playerPos.y,
-                z: this.playerPos.z,
-                heading: this.playerHeading,
-                pose
-            });
+        // 2. Compact throttled ~10-12 Hz outbound player_pos over WS (2-decimal rounding + idle delta skip + 600ms keepalive)
+        if (cs.connected && (nowMs - cs.posBroadcastAt) >= 90) {
+            const rx = Math.round(this.playerPos.x * 100) / 100;
+            const ry = Math.round(this.playerPos.y * 100) / 100;
+            const rz = Math.round(this.playerPos.z * 100) / 100;
+            const rh = Math.round(this.playerHeading * 100) / 100;
+            const lastSent = cs._lastSentPos || null;
+            const movedEnough = !lastSent
+                || Math.abs(rx - lastSent.x) >= 0.02
+                || Math.abs(ry - lastSent.y) >= 0.02
+                || Math.abs(rz - lastSent.z) >= 0.02
+                || Math.abs(rh - lastSent.h) >= 0.03
+                || (nowMs - (cs._lastSentPosAt || 0)) >= 600;
+            if (movedEnough) {
+                cs.posBroadcastAt = nowMs;
+                cs._lastSentPosAt = nowMs;
+                cs._lastSentPos = { x: rx, y: ry, z: rz, h: rh };
+                const pose = this.isBoatMode ? 'sailing' : (this.dashTimer > 0 ? 'dash' : ((Math.hypot(this.playerVelX, this.playerVelZ) > 0.25) ? 'walking' : 'idle'));
+                this._sendCoopWs({
+                    type: 'player_pos',
+                    x: rx,
+                    y: ry,
+                    z: rz,
+                    heading: rh,
+                    pose
+                });
+            }
         }
 
         const teamPeers = this._getSameTeamPeers();
@@ -9925,41 +9995,53 @@ export class DawnbreakMissionEngine {
     _refreshCoopHudDom() {
         if (!this.overlayEl || !this.coopState || !this.coopState.active) return;
         const cs = this.coopState;
-        const coopHud = this.overlayEl.querySelector('[data-kdb-coop-hud="1"]');
-        if (coopHud) {
-            const t0Done = Boolean(this.layout.targets[0] && this.layout.targets[0].completed);
-            const t1Done = Boolean(this.layout.targets[1] && this.layout.targets[1].completed);
-            let txt = '';
-            if (!t0Done) {
-                txt = cs.platesUnlocked
-                    ? '🎉 All-Hands Gate Unlocked!'
-                    : `🤝 Pads: ${cs.platesOccupied}/${cs.platesRequired} — No one left behind!`;
-            } else if (!t1Done) {
-                txt = cs.tetherStretched
-                    ? '🤝 Wait for your teammate!'
-                    : (cs.tetherCarrying ? '✨ Relic Tethered — Bring to Goal 2!' : '✨ Grab the Golden Master Relic together!');
-            } else {
-                const colMeta = DAWNBREAK_COOP_SLOT_COLORS[cs.selfColor] || DAWNBREAK_COOP_SLOT_COLORS.gold;
-                txt = cs.relaysUnlocked
-                    ? '🌟 All Relay Beacons Lit!'
-                    : `🌈 Step on your ${colMeta.label} Relay Beacon!`;
-            }
-            coopHud.textContent = txt;
-            coopHud.hidden = false;
+        const t0Done = Boolean(this.layout.targets[0] && this.layout.targets[0].completed);
+        const t1Done = Boolean(this.layout.targets[1] && this.layout.targets[1].completed);
+        let txt = '';
+        if (!t0Done) {
+            txt = cs.platesUnlocked
+                ? '🎉 All-Hands Gate Unlocked!'
+                : `🤝 Pads: ${cs.platesOccupied}/${cs.platesRequired} — No one left behind!`;
+        } else if (!t1Done) {
+            txt = cs.tetherStretched
+                ? '🤝 Wait for your teammate!'
+                : (cs.tetherCarrying ? '✨ Relic Tethered — Bring to Goal 2!' : '✨ Grab the Golden Master Relic together!');
+        } else {
+            const colMeta = DAWNBREAK_COOP_SLOT_COLORS[cs.selfColor] || DAWNBREAK_COOP_SLOT_COLORS.gold;
+            txt = cs.relaysUnlocked
+                ? '🌟 All Relay Beacons Lit!'
+                : `🌈 Step on your ${colMeta.label} Relay Beacon!`;
         }
-        const scoreStrip = this.overlayEl.querySelector('[data-kdb-coop-score-strip="1"]');
-        if (scoreStrip) {
-            if (cs.mode === 'clash_2v2') {
-                const dPts = (cs.scores.dawn && cs.scores.dawn.pulseScore) || 0;
-                const ePts = (cs.scores.ember && cs.scores.ember.pulseScore) || 0;
-                scoreStrip.innerHTML = `<span>☀️ Team Dawn: <strong>${dPts}</strong></span><span class="kdb-vs-sep">VS</span><span>🔥 Team Ember: <strong>${ePts}</strong></span>`;
-                scoreStrip.hidden = false;
-            } else if (cs.challengeRecord) {
-                const sPts = Math.max((cs.scores.squad && cs.scores.squad.pulseScore) || 0, this.dayPulsePoints || 0);
-                scoreStrip.innerHTML = `<span>🏆 Target (${escapeHtml(cs.challengeRecord.challengeCode)}): <strong>${cs.challengeRecord.squadPulseScore} pts</strong></span><span>🤝 Your Squad: <strong>${sPts} pts</strong></span>`;
-                scoreStrip.hidden = false;
-            } else {
-                scoreStrip.hidden = true;
+        if (txt !== cs._lastCoopHudSig) {
+            cs._lastCoopHudSig = txt;
+            const coopHud = this.overlayEl.querySelector('[data-kdb-coop-hud="1"]');
+            if (coopHud) {
+                coopHud.textContent = txt;
+                coopHud.hidden = false;
+            }
+        }
+        let scoreSig = 'hidden';
+        let scoreHtml = '';
+        if (cs.mode === 'clash_2v2') {
+            const dPts = (cs.scores.dawn && cs.scores.dawn.pulseScore) || 0;
+            const ePts = (cs.scores.ember && cs.scores.ember.pulseScore) || 0;
+            scoreSig = `clash:${dPts}:${ePts}`;
+            scoreHtml = `<span>☀️ Team Dawn: <strong>${dPts}</strong></span><span class="kdb-vs-sep">VS</span><span>🔥 Team Ember: <strong>${ePts}</strong></span>`;
+        } else if (cs.challengeRecord) {
+            const sPts = Math.max((cs.scores.squad && cs.scores.squad.pulseScore) || 0, this.dayPulsePoints || 0);
+            scoreSig = `chal:${cs.challengeRecord.challengeCode}:${cs.challengeRecord.squadPulseScore}:${sPts}`;
+            scoreHtml = `<span>🏆 Target (${escapeHtml(cs.challengeRecord.challengeCode)}): <strong>${cs.challengeRecord.squadPulseScore} pts</strong></span><span>🤝 Your Squad: <strong>${sPts} pts</strong></span>`;
+        }
+        if (scoreSig !== cs._lastCoopScoreSig) {
+            cs._lastCoopScoreSig = scoreSig;
+            const scoreStrip = this.overlayEl.querySelector('[data-kdb-coop-score-strip="1"]');
+            if (scoreStrip) {
+                if (scoreSig === 'hidden') {
+                    scoreStrip.hidden = true;
+                } else {
+                    scoreStrip.innerHTML = scoreHtml;
+                    scoreStrip.hidden = false;
+                }
             }
         }
     }

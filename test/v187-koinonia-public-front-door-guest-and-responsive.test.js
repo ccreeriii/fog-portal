@@ -24,7 +24,7 @@
  *    Events, Koinonia, and Help/FAQ accessible; regular FOG members remain unaffected.
  * 7. Responsive Portrait/Landscape contract, aspect-compensated FOV math & joystick reset on
  *    orientationchange, postcard deep link (koinonia.fogmin.site / ?ref=postcard).
- * 8. fog-portal-v245 SW precache parity (+ /api/koinonia/public/* bypass) & /faq/ v187 sync.
+ * 8. fog-portal-v246 SW precache parity (+ /api/koinonia/public/* bypass) & /faq/ v187 sync.
  */
 
 const assert = require('node:assert/strict');
@@ -271,7 +271,7 @@ test('v187 — 2. Hybrid routing: /play OG tags & koinonia.fogmin.site 200 OG vs
     assert.ok(playRes.text.includes('property="og:title"'));
     assert.ok(playRes.text.includes('property="og:description"'));
     assert.ok(playRes.text.includes('property="og:image"'));
-    assert.ok(playRes.text.includes('/js/koinonia-public-entry.js?v=245'));
+    assert.ok(playRes.text.includes('/js/koinonia-public-entry.js?v=246'));
 
     // Vanity subdomain -> social crawler receives 200 OG HTML
     const crawlerRes = await httpRequest(srv.port, '/?join=ABCD&ref=postcard', {
@@ -660,30 +660,30 @@ test('v187 — 7. Responsive Portrait/Landscape contract, camera FOV compensatio
 });
 
 // =========================================================================
-// 8. fog-portal-v245 SW PRECACHE PARITY & /faq/ v187 SYNC
+// 8. fog-portal-v246 SW PRECACHE PARITY & /faq/ v187 SYNC
 // =========================================================================
-test('v187 — 8. fog-portal-v245 SW precache parity, /api/koinonia/public/* bypass & /faq/ v187 sync', () => {
+test('v187 — 8. fog-portal-v246 SW precache parity, /api/koinonia/public/* bypass & /faq/ v187 sync', () => {
     const swText = fs.readFileSync(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const indexHtml = fs.readFileSync(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
     const faqHtmlDisk = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'index.html'), 'utf8');
     const faqJsDisk = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'faq.js'), 'utf8');
 
-    assert.ok(swText.includes("const CACHE_NAME = 'fog-portal-v245';"));
-    assert.ok(swText.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v245';"));
+    assert.ok(swText.includes("const CACHE_NAME = 'fog-portal-v246';"));
+    assert.ok(swText.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v246';"));
     assert.ok(swText.includes('staleWhileRevalidateStatic'));
     assert.ok(swText.includes("'/play-manifest.json'"));
-    assert.ok(swText.includes("'/css/koinonia-public.css?v=245'"));
-    assert.ok(swText.includes("'/js/koinonia-public-entry.js?v=245'"));
-    assert.ok(swText.includes("'/js/fog-explorer-view.js?v=245'"));
+    assert.ok(swText.includes("'/css/koinonia-public.css?v=246'"));
+    assert.ok(swText.includes("'/js/koinonia-public-entry.js?v=246'"));
+    assert.ok(swText.includes("'/js/fog-explorer-view.js?v=246'"));
     assert.ok(swText.includes("url.pathname.startsWith('/api/koinonia/public/')"));
     assert.ok(swText.includes("url.pathname === '/play'"));
 
     assert.ok(indexHtml.includes('fog_sw_reloaded_v199'));
-    assert.ok(indexHtml.includes('/js/fog-explorer-view.js?v=245'));
+    assert.ok(indexHtml.includes('/js/fog-explorer-view.js?v=246'));
 
-    assert.equal(FAQ_ASSET_VERSION, '245');
+    assert.equal(FAQ_ASSET_VERSION, '246');
     assert.equal(faqHtmlDisk, renderFaqPageHtml({ authenticated: false }));
-    assert.ok(faqHtmlDisk.includes('Synced · v245 / Current Portal Features'));
+    assert.ok(faqHtmlDisk.includes('Synced · v246 / Current Portal Features'));
     assert.ok(faqHtmlDisk.includes('Public Koinonia (/play)'));
     assert.ok(faqJsDisk.includes('v193'));
 });

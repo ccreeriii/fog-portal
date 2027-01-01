@@ -17,9 +17,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=245';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=245';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=245';
+import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=246';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=246';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=246';
 
 const OVERLAY_ID = 'koinoniaSportsFestOverlay';
 
@@ -225,20 +225,27 @@ function buildStylizedAthlete(T, robeHex = 0xEA580C, skinHex = 0xD99B6C, trackGe
     return group;
 }
 
-function buildCustomPlayerAthlete(T, avatarConfig, trackGeo, trackMat, trackedAvatarNodes, displayName = '') {
+function buildCustomPlayerAthlete(T, avatarConfig, trackGeo, trackMat, trackedAvatarNodes, displayName = '', athleteOpts = {}) {
     const clean = normalizeSportsAvatarConfig(avatarConfig);
+    const showNameTag = Boolean(athleteOpts && athleteOpts.showNameTag === true && displayName);
     if (typeof createActivePlayerAvatar === 'function') {
         const built = createActivePlayerAvatar(T, {
             avatarConfig: clean,
             displayName: displayName || 'Friend',
             scale: 1.0,
-            showNameTag: Boolean(displayName)
+            showNameTag
         });
         if (built && built.group) {
+            if (showNameTag && athleteOpts && athleteOpts.compactRemoteTag && built.nameTag) {
+                if (built.nameTag.position) built.nameTag.position.y = (Number(built.nameTag.position.y) || 2.15) + 0.35;
+                if (built.nameTag.scale && typeof built.nameTag.scale.multiplyScalar === 'function') {
+                    built.nameTag.scale.multiplyScalar(0.76);
+                }
+            }
             if (Array.isArray(trackedAvatarNodes) && built.avatarParts) trackedAvatarNodes.push(built.avatarParts);
             built.group.userData = built.group.userData || {};
             built.group.userData.appliedAvatarConfig = { ...built.avatarConfig };
-            built.group.userData.displayName = built.displayName;
+            built.group.userData.displayName = built.displayName || displayName || 'Friend';
             built.group._avatarHandle = built;
             return built.group;
         }
@@ -611,7 +618,7 @@ export function createSportsFestEngine(options = {}) {
             return false;
         }
 
-        const maxDpr = graphicsMode === 'eco' ? 1.25 : 2;
+        const maxDpr = graphicsMode === 'eco' ? 1.15 : 1.5;
         const dpr = Math.min(Number((typeof window !== 'undefined' && window.devicePixelRatio) || 1), maxDpr);
         if (typeof renderer.setPixelRatio === 'function') renderer.setPixelRatio(dpr);
         if (typeof renderer.setSize === 'function') renderer.setSize(w, h, true);
@@ -1494,7 +1501,10 @@ export function createSportsFestEngine(options = {}) {
             activeKeys.add(p.actorKey);
             let peer = remotePeers.get(p.actorKey);
             if (!peer) {
-                const grp = buildCustomPlayerAthlete(T, p.avatar || null, trackGeo, trackMat, trackedAvatarNodes, p.displayName || 'Friend');
+                const grp = buildCustomPlayerAthlete(T, p.avatar || null, trackGeo, trackMat, trackedAvatarNodes, p.displayName || 'Friend', {
+                    showNameTag: sportSlug !== 'penalty-kick',
+                    compactRemoteTag: true
+                });
                 const spawnX = sportSlug === 'penalty-kick' ? (p.team === 'wave' ? 5.2 : -5.2) : (Number(p.x) || 0);
                 const spawnZ = sportSlug === 'penalty-kick' ? (Number(p.z) || 5.2) : (Number(p.z) || -4.5);
                 grp.position.set(spawnX, 0, spawnZ);
@@ -1612,8 +1622,8 @@ export function createSportsFestEngine(options = {}) {
     }
 
     function updateRemotePeers(dt) {
+        const alpha = Math.min(1, dt * 14);
         for (const peer of remotePeers.values()) {
-            const alpha = Math.min(1, dt * 11);
             peer.x += (peer.targetX - peer.x) * alpha;
             peer.z += (peer.targetZ - peer.z) * alpha;
             if (peer.swingTimer > 0) peer.swingTimer = Math.max(0, peer.swingTimer - dt);
@@ -1623,12 +1633,21 @@ export function createSportsFestEngine(options = {}) {
         }
     }
 
+    let lastSentPosX = null;
+    let lastSentPosZ = null;
     function maybeEmitLocalPos(x, z, swing = false) {
         if (!liveMultiMode || typeof options.onLocalPlayerPos !== 'function') return;
         const now = state.elapsedMs;
-        if (!swing && (now - lastPosEmitMs) < 100) return;
+        if (!swing && (now - lastPosEmitMs) < 90) return;
+        const rx = Math.round(x * 100) / 100;
+        const rz = Math.round(z * 100) / 100;
+        if (!swing && lastSentPosX !== null && Math.abs(rx - lastSentPosX) < 0.02 && Math.abs(rz - lastSentPosZ) < 0.02 && (now - lastPosEmitMs) < 600) {
+            return;
+        }
         lastPosEmitMs = now;
-        options.onLocalPlayerPos({ x, z, swing });
+        lastSentPosX = rx;
+        lastSentPosZ = rz;
+        options.onLocalPlayerPos({ x: rx, z: rz, swing });
     }
 
     function resetPickleballServe(toPlayer = true) {
@@ -3320,12 +3339,51 @@ const KoinoniaSportsFest = {
         this.boundResize = null;
     },
 
+    openMatchExitConfirm() {
+        if (!this.overlayEl) {
+            this.close();
+            return;
+        }
+        let box = this.overlayEl.querySelector('[data-ksf-exit-confirm="1"]');
+        if (!box && typeof document !== 'undefined') {
+            box = document.createElement('div');
+            box.className = 'k-match-exit-confirm';
+            box.setAttribute('data-ksf-exit-confirm', '1');
+            box.innerHTML = `
+                <div class="k-match-exit-confirm__card" role="dialog" aria-modal="true" aria-label="Leave active co-op match">
+                    <h4>Leave active co-op match?</h4>
+                    <p>You are in a live multiplayer match right now. Leave and disconnect from this room?</p>
+                    <div class="k-match-exit-confirm__actions">
+                        <button type="button" class="kst-btn kst-btn--primary" data-ksf-stay-match="1">Stay in Match</button>
+                        <button type="button" class="kst-btn kst-btn--ghost" data-ksf-confirm-leave-match="1">Leave Match</button>
+                    </div>
+                </div>
+            `;
+            this.overlayEl.appendChild(box);
+        } else if (box) {
+            box.hidden = false;
+        }
+    },
+
     bindListeners() {
         this.unbindListeners();
         this.boundClick = (event) => {
             const target = event.target;
             if (!target || !target.closest) return;
+            if (target.closest('[data-ksf-stay-match]')) {
+                const box = this.overlayEl && this.overlayEl.querySelector('[data-ksf-exit-confirm="1"]');
+                if (box) box.remove();
+                return;
+            }
+            if (target.closest('[data-ksf-confirm-leave-match]')) {
+                this.close();
+                return;
+            }
             if (target.closest('[data-ksf-close]')) {
+                if (this.uiState && this.uiState.view === 'playing' && this.mpState && this.mpState.room) {
+                    this.openMatchExitConfirm();
+                    return;
+                }
                 this.close();
                 return;
             }
@@ -3847,44 +3905,53 @@ const KoinoniaSportsFest = {
 
     updateHud(snap) {
         if (!this.overlayEl || !snap) return;
+        let metaText = '';
+        if (snap.sportSlug === 'penalty-kick') {
+            if (snap.showdown && snap.showdown.active) {
+                metaText = `⚔️ 3v3 · ☀️ ${snap.showdown.teamScores.sun} – ${snap.showdown.teamScores.wave} 🌊`;
+            } else {
+                metaText = `Kick ${Math.min(snap.kicksTotal, snap.kicksTaken + 1)}/${snap.kicksTotal} · Power ${snap.powerPct}%`;
+            }
+        } else if (snap.sportSlug === 'pickleball') metaText = `Score ${snap.pbPlayerScore}–${snap.pbOpponentScore} · Rally ${snap.rallies}`;
+        else if (snap.sportSlug === 'beach-tennis') metaText = `Score ${snap.btPlayerScore}–${snap.btOpponentScore} · Rally ${snap.rallies}`;
+        else if (snap.sportSlug === 'volley-rally') metaText = snap.liveMultiplayer
+            ? `Live · ${snap.touchLabel} (${snap.touchCount}/3) · Rally ${snap.rallies}`
+            : `Rally ${snap.rallies} · ${'❤️'.repeat(Math.max(0, snap.lives))}`;
+        else metaText = `${formatSportTimeMs(snap.elapsedMs)} · ${snap.distance}/${snap.totalDistance}m`;
+
+        let sdBarText = '';
+        const sdActive = Boolean(snap.sportSlug === 'penalty-kick' && snap.showdown && snap.showdown.active);
+        if (sdActive) {
+            const sd = snap.showdown;
+            const turnSec = sd.turnDeadlineAt ? Math.max(0, Math.ceil((sd.turnDeadlineAt - Date.now()) / 1000)) : 12;
+            const turnPill = sd.status === 'finished'
+                ? (sd.winnerTeam === 'tie' ? '🤝 Tie!' : (sd.winnerTeam === 'sun' ? '🏆 Team Sun Wins!' : '🏆 Team Wave Wins!'))
+                : (sd.isMyTurn
+                    ? `🎯 Your Turn — ${turnSec}s`
+                    : `📣 Watching ${sd.activeDisplayName || 'Teammate'} (${sd.activeTeam === 'wave' ? 'Team Wave' : 'Team Sun'})`);
+            sdBarText = `☀️ Sun ${sd.teamScores.sun}  VS  ${sd.teamScores.wave} Wave 🌊 · ${turnPill}`;
+        }
+
+        const touchText = snap.sportSlug === 'volley-rally' && snap.liveMultiplayer
+            ? `🏐 ${snap.touchLabel} (${snap.touchCount}/3) · Bump → Set → Spike`
+            : '';
+        const hudSig = `${snap.score}|${metaText}|${sdActive ? sdBarText : ''}|${touchText}|${snap.statusPrompt || ''}|${snap.feedbackBanner || ''}`;
+        if (hudSig === this._lastHudSig) return;
+        this._lastHudSig = hudSig;
+
         const scoreEl = this.overlayEl.querySelector('[data-ksf-score]');
         if (scoreEl) scoreEl.textContent = `${snap.score} pts`;
         const metaEl = this.overlayEl.querySelector('[data-ksf-meta]');
-        if (metaEl) {
-            if (snap.sportSlug === 'penalty-kick') {
-                if (snap.showdown && snap.showdown.active) {
-                    metaEl.textContent = `⚔️ 3v3 · ☀️ ${snap.showdown.teamScores.sun} – ${snap.showdown.teamScores.wave} 🌊`;
-                } else {
-                    metaEl.textContent = `Kick ${Math.min(snap.kicksTotal, snap.kicksTaken + 1)}/${snap.kicksTotal} · Power ${snap.powerPct}%`;
-                }
-            }
-            else if (snap.sportSlug === 'pickleball') metaEl.textContent = `Score ${snap.pbPlayerScore}–${snap.pbOpponentScore} · Rally ${snap.rallies}`;
-            else if (snap.sportSlug === 'beach-tennis') metaEl.textContent = `Score ${snap.btPlayerScore}–${snap.btOpponentScore} · Rally ${snap.rallies}`;
-            else if (snap.sportSlug === 'volley-rally') metaEl.textContent = snap.liveMultiplayer
-                ? `Live · ${snap.touchLabel} (${snap.touchCount}/3) · Rally ${snap.rallies}`
-                : `Rally ${snap.rallies} · ${'❤️'.repeat(Math.max(0, snap.lives))}`;
-            else metaEl.textContent = `${formatSportTimeMs(snap.elapsedMs)} · ${snap.distance}/${snap.totalDistance}m`;
-        }
+        if (metaEl) metaEl.textContent = metaText;
         const sdBar = this.overlayEl.querySelector('[data-ksf-showdown-bar]');
         if (sdBar && snap.sportSlug === 'penalty-kick') {
-            const sd = snap.showdown;
-            if (sd && sd.active) {
-                sdBar.hidden = false;
-                const turnSec = sd.turnDeadlineAt ? Math.max(0, Math.ceil((sd.turnDeadlineAt - Date.now()) / 1000)) : 12;
-                const turnPill = sd.status === 'finished'
-                    ? (sd.winnerTeam === 'tie' ? '🤝 Tie!' : (sd.winnerTeam === 'sun' ? '🏆 Team Sun Wins!' : '🏆 Team Wave Wins!'))
-                    : (sd.isMyTurn
-                        ? `🎯 Your Turn — ${turnSec}s`
-                        : `📣 Watching ${sd.activeDisplayName || 'Teammate'} (${sd.activeTeam === 'wave' ? 'Team Wave' : 'Team Sun'})`);
-                sdBar.textContent = `☀️ Sun ${sd.teamScores.sun}  VS  ${sd.teamScores.wave} Wave 🌊 · ${turnPill}`;
-            } else {
-                sdBar.hidden = true;
-            }
+            sdBar.hidden = !sdActive;
+            if (sdActive) sdBar.textContent = sdBarText;
         }
         const touchEl = this.overlayEl.querySelector('[data-ksf-touch-indicator]');
         if (touchEl && snap.sportSlug === 'volley-rally') {
             touchEl.hidden = !snap.liveMultiplayer;
-            touchEl.textContent = `🏐 ${snap.touchLabel} (${snap.touchCount}/3) · Bump → Set → Spike`;
+            if (touchText) touchEl.textContent = touchText;
         }
         const promptEl = this.overlayEl.querySelector('[data-ksf-prompt]');
         if (promptEl && snap.statusPrompt) promptEl.textContent = snap.statusPrompt;
@@ -4103,6 +4170,7 @@ const KoinoniaSportsFest = {
             : '';
 
         const guide = this.getSportGuide(meta.slug);
+        const playerIgn = String((this.opts && this.opts.displayName) || 'Friend').slice(0, 24);
         this.overlayEl.innerHTML = `
             <div class="kbb-stage ksf-stage">
                 <div class="kbb-canvas-host" data-ksf-canvas-host="1"></div>
@@ -4113,6 +4181,7 @@ const KoinoniaSportsFest = {
                             <span data-ksf-meta="1">${escapeHtml(meta.timed ? '00:00.0 · 0/210m' : ((meta.slug === 'pickleball' || meta.slug === 'beach-tennis') ? 'Score 0–0 · Rally 0' : 'Ready!'))}</span>
                         </div>
                         <div class="kbb-topbar__right">
+                            <span class="ksf-ign-pill" data-ksf-ign-pill="1">👤 ${escapeHtml(playerIgn)}</span>
                             ${showPingBadge ? `<span class="ksf-ping-chip ksf-ping-chip--good" data-ksf-ping-chip="1" hidden>-- ms</span>` : ''}
                             <span class="kbb-pill kbb-pill--timer" data-ksf-score="1">0 pts</span>
                             ${supportsMp ? `<button type="button" class="kbb-hud-btn" data-ksf-open-mp="1" aria-label="Live Multiplayer Lobby" title="Live Multiplayer">🌐</button>` : ''}

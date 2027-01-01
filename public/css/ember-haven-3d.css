@@ -18119,3 +18119,123 @@ body.eh-hud--studio-open #ehFloatingPartyPill {
 .eh-modal-back-btn:hover {
     background: #ECFEFF;
 }
+
+/* v246 sunlit exit confirmation & inline leave-confirm controls */
+.eh-exit-confirm-modal {
+    max-width: 420px;
+    width: min(92vw, 420px);
+    background: linear-gradient(160deg, #FFFDF7 0%, #FEF3C7 100%);
+    border: 2px solid rgba(217, 119, 6, 0.35);
+    border-radius: 22px;
+    box-shadow: 0 22px 48px rgba(15, 23, 42, 0.28);
+    padding: 22px 20px 20px;
+    text-align: center;
+    color: #1E293B;
+}
+.eh-exit-confirm-modal__icon {
+    font-size: 32px;
+    line-height: 1;
+    margin-bottom: 8px;
+}
+.eh-exit-confirm-modal__title {
+    margin: 0 0 8px;
+    font-size: 20px;
+    font-weight: 800;
+    color: #0F4C5C;
+}
+.eh-exit-confirm-modal__copy {
+    margin: 0 0 18px;
+    font-size: 14px;
+    line-height: 1.5;
+    color: #475569;
+}
+.eh-exit-confirm-modal__actions {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+    flex-wrap: wrap;
+}
+.eh-inline-confirm {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 6px 10px;
+    border-radius: 12px;
+    background: rgba(254, 243, 199, 0.92);
+    border: 1.5px solid rgba(217, 119, 6, 0.35);
+}
+.eh-inline-confirm__label {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #92400E;
+}
+.eh-btn-danger {
+    background: linear-gradient(135deg, #DC2626 0%, #B91C1C 100%);
+    color: #FFFFFF;
+    border: 1px solid rgba(185, 28, 28, 0.4);
+    border-radius: 999px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.eh-btn-danger:hover {
+    filter: brightness(1.06);
+}
+.k-match-exit-confirm {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(15, 23, 42, 0.52);
+    backdrop-filter: blur(4px);
+    padding: 16px;
+}
+.k-match-exit-confirm__card {
+    max-width: 360px;
+    width: 100%;
+    background: linear-gradient(160deg, #FFFDF7 0%, #FEF3C7 100%);
+    border: 2px solid rgba(217, 119, 6, 0.38);
+    border-radius: 20px;
+    padding: 20px 18px;
+    text-align: center;
+    box-shadow: 0 20px 42px rgba(15, 23, 42, 0.32);
+    color: #0F172A;
+}
+.k-match-exit-confirm__card h4 {
+    margin: 0 0 8px;
+    font-size: 17px;
+    font-weight: 800;
+    color: #0F4C5C;
+}
+.k-match-exit-confirm__card p {
+    margin: 0 0 16px;
+    font-size: 13.5px;
+    line-height: 1.45;
+    color: #475569;
+}
+.k-match-exit-confirm__actions {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+    flex-wrap: wrap;
+}
+.ks-ign-pill,
+.ksf-ign-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgba(255, 253, 247, 0.92);
+    border: 1.5px solid rgba(15, 118, 110, 0.35);
+    color: #0F4C5C;
+    font-size: 11.5px;
+    font-weight: 800;
+    line-height: 1.2;
+    max-width: 132px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}

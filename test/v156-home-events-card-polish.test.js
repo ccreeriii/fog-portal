@@ -241,11 +241,11 @@ test('v156 (3): renderEventListCardHtml renders Title -> plain Venue -> 12h Date
 // =========================================================================
 // 3. CACHE-BUSTING (v156) ACROSS SW.JS & INDEX.HTML
 // =========================================================================
-test('v156 (4): fog-portal-v245 cache-busting is aligned across public/sw.js and public/index.html', async () => {
+test('v156 (4): fog-portal-v246 cache-busting is aligned across public/sw.js and public/index.html', async () => {
     const sw = await fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const html = await fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
 
-    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v245';"), 'public/sw.js must bump CACHE_NAME to fog-portal-v245');
+    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v246';"), 'public/sw.js must bump CACHE_NAME to fog-portal-v246');
     assert.ok(html.includes('fog_sw_reloaded_v199'), 'public/index.html must bump reload guard to fog_sw_reloaded_v199');
 
     const bumpedAssets = [
