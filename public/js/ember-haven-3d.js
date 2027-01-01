@@ -32,7 +32,7 @@ import {
     buildSanctuaryRelicsGroup,
     updateSanctuaryRelics,
     createChapterStage
-} from './ember-haven-chapters.js?v=246';
+} from './ember-haven-chapters.js?v=247';
 import {
     DEFAULT_ARCHIPELAGO_PLACES,
     PUBLIC_GENERAL_DISTRICTS,
@@ -63,38 +63,38 @@ import {
     stepFreeRoamWalker,
     createOuterCrowdManager,
     updatePlayerWalk
-} from './koinonia-world-map.js?v=246';
+} from './koinonia-world-map.js?v=247';
 import {
     loadTorchLabsLandmark
-} from './koinonia-glb-loader.js?v=246';
+} from './koinonia-glb-loader.js?v=247';
 import {
     composeKoinoniaPostcard
-} from './koinonia-postcard.js?v=246';
+} from './koinonia-postcard.js?v=247';
 import {
     KoinoniaSports
-} from './koinonia-sports.js?v=246';
+} from './koinonia-sports.js?v=247';
 import {
     KoinoniaStoryRescue
-} from './koinonia-story-rescue.js?v=246';
+} from './koinonia-story-rescue.js?v=247';
 import {
     KoinoniaObbyCore,
     formatSpeedrunMs
-} from './koinonia-obby-core.js?v=246';
+} from './koinonia-obby-core.js?v=247';
 import {
     KoinoniaAlphaSession1
-} from './koinonia-alpha-session1.js?v=246';
+} from './koinonia-alpha-session1.js?v=247';
 import {
     KoinoniaAlphaSession2
-} from './koinonia-alpha-session2.js?v=246';
+} from './koinonia-alpha-session2.js?v=247';
 import {
     buildScenicHorizonBackdrop
-} from './koinonia-scenic-horizon.js?v=246';
+} from './koinonia-scenic-horizon.js?v=247';
 import {
     KoinoniaAlphaHub
-} from './koinonia-alpha-hub.js?v=246';
-import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=246';
-import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=246';
-import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=246';
+} from './koinonia-alpha-hub.js?v=247';
+import { KoinoniaMobileControls } from './koinonia-mobile-controls.js?v=247';
+import { KoinoniaSummitTrials } from './koinonia-summit-trials.js?v=247';
+import { createMainMapCameraRig, stepAvatarHeading } from './koinonia-main-map-rig.js?v=247';
 
 const TREE_STAGE_THRESHOLDS = [0, 100, 300, 600, 1000, 1600, 2500];
 
@@ -2403,7 +2403,7 @@ const EmberHavenEngine = {
             if (!t || !t.closest) return;
             if (t.closest('[data-eh-closed-beta-exit]')) {
                 ev.preventDefault();
-                this.close();
+                this.openExitConfirmModal();
                 return;
             }
             if (t.closest('[data-eh-torchlabs-fab]')) {
@@ -3028,7 +3028,7 @@ const EmberHavenEngine = {
             ? 'Leaving Koinonia will return you to the welcome screen.'
             : 'Leaving Koinonia will return you to the FOG Community Portal.';
         const confirmLabel = isGuest ? 'Leave Koinonia' : 'Exit to Portal';
-        this.sheetEl.hidden = false;
+        this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';
         this.sheetEl.innerHTML = `
             <div id="ehExitConfirmModal" class="eh-sheet eh-exit-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="ehExitConfirmTitle">
                 <div class="eh-exit-confirm-modal__icon" aria-hidden="true">🏝️</div>
@@ -3040,6 +3040,8 @@ const EmberHavenEngine = {
                 </div>
             </div>
         `;
+        this.sheetEl.hidden = false;
+        if (typeof this.syncRoamJoystickVisibility === 'function') this.syncRoamJoystickVisibility();
     },
 
     close() {
@@ -12307,7 +12309,7 @@ const EmberHavenEngine = {
             : null;
         if (!sfApi) {
             try {
-                const mod = await import('./koinonia-sports-fest.js?v=246');
+                const mod = await import('./koinonia-sports-fest.js?v=247');
                 sfApi = (mod && (mod.default || mod.KoinoniaSportsFest))
                     || (typeof window !== 'undefined' ? window.KoinoniaSportsFest : null);
             } catch (_err) {
@@ -12573,7 +12575,7 @@ const EmberHavenEngine = {
             : null;
         if (!buildersApi) {
             try {
-                const mod = await import('./koinonia-builders-bay.js?v=246');
+                const mod = await import('./koinonia-builders-bay.js?v=247');
                 buildersApi = (mod && (mod.default || mod.KoinoniaBuildersBay))
                     || (typeof window !== 'undefined' ? window.KoinoniaBuildersBay : null);
             } catch (_err) {
@@ -13181,7 +13183,7 @@ const EmberHavenEngine = {
             : null;
         if (!dbApi) {
             try {
-                const mod = await import('./koinonia-dawnbreak-3d.js?v=246');
+                const mod = await import('./koinonia-dawnbreak-3d.js?v=247');
                 dbApi = (mod && (mod.default || mod.KoinoniaDawnbreak3D))
                     || (typeof window !== 'undefined' ? window.KoinoniaDawnbreak3D : null);
             } catch (_err) {
@@ -13235,7 +13237,7 @@ const EmberHavenEngine = {
             : null;
         if (!campApi) {
             try {
-                const mod = await import('./koinonia-campaigns.js?v=246');
+                const mod = await import('./koinonia-campaigns.js?v=247');
                 campApi = (mod && (mod.default || mod.KoinoniaCampaigns))
                     || (typeof window !== 'undefined' ? window.KoinoniaCampaigns : null);
             } catch (_err) {
@@ -20492,7 +20494,7 @@ const EmberHavenEngine = {
                 } else if (this.mode === 'rescue' || this.mode === 'chapter') {
                     this.returnToSanctuary();
                 } else {
-                    this.close();
+                    this.openExitConfirmModal();
                 }
                 return;
             }
@@ -21257,7 +21259,7 @@ const EmberHavenEngine = {
                     return;
                 }
                 if (target.closest('[data-eh-close]')) {
-                    this.close();
+                    this.openExitConfirmModal();
                     return;
                 }
                 if (target.closest('[data-eh-toggle-dock]')) {

@@ -4,7 +4,7 @@
  * FOG Portal v240 — Live Online Party/Co-Op/Duel Invite Lobby & Verified Lobby Chat,
  * Leader-Only Chat Safety Audit Log (coop_chat_audit_logs) & Universal Christian Youth Profanity Filter,
  * Clickable Sparks Counter Pill & Points Explainer Modal, Joystick Layer/Auto-Hide Fix,
- * Dawnbreak Wide/Short Collapsible HUD & Full fog-portal-v246 Parity
+ * Dawnbreak Wide/Short Collapsible HUD & Full fog-portal-v247 Parity
  *
  * test/v240-online-invite-lobby-chat-audit-sparks-and-joystick.test.js
  */
@@ -657,7 +657,7 @@ test('v240 — 2. Universal Christian Youth Profanity Filter (EN/TL/CEB + Evasio
 // ============================================================================
 // 3. SPARKS PILL, POINTS GUIDE, JOYSTICK LAYER/AUTO-HIDE, DAWNBREAK HUD & v240 PARITY
 // ============================================================================
-test('v240 — 3. Clickable Sparks Pill & Points Explainer, Joystick Z-Index/Auto-Hide, Dawnbreak Wide/Short Collapsible HUD, Permissions & fog-portal-v246 Parity', () => {
+test('v240 — 3. Clickable Sparks Pill & Points Explainer, Joystick Z-Index/Auto-Hide, Dawnbreak Wide/Short Collapsible HUD, Permissions & fog-portal-v247 Parity', () => {
     const ehJs = fs.readFileSync(path.join(ROOT, 'public', 'js', 'ember-haven-3d.js'), 'utf8');
     const dbJs = fs.readFileSync(path.join(ROOT, 'public', 'js', 'koinonia-dawnbreak-3d.js'), 'utf8');
     const sfJs = fs.readFileSync(path.join(ROOT, 'public', 'js', 'koinonia-sports-fest.js'), 'utf8');
@@ -724,8 +724,8 @@ test('v240 — 3. Clickable Sparks Pill & Points Explainer, Joystick Z-Index/Aut
     assert.ok(v240Css.includes('text-overflow: clip;'), 'Dawnbreak project/title chips must not clip mid-word with narrow ellipsis');
 
     // 3F. Full v240 Parity, Exact 3 Obby Imports, Zero Stale ?v=239, Clean FAQ Copy, Zero preserveDrawingBuffer/RingGeometry & v189 Guardrail
-    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v246';"));
-    assert.ok(sw.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v246';"));
+    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v247';"));
+    assert.ok(sw.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v247';"));
     for (const [label, src] of [
         ['sw.js', sw],
         ['index.html', indexHtml],
@@ -750,9 +750,9 @@ test('v240 — 3. Clickable Sparks Pill & Points Explainer, Joystick Z-Index/Aut
     const obbyImports = obbySrc.match(/^\s*import\s+[\s\S]*?from\s+['"][^'"]+['"];/gm) || [];
     assert.equal(obbyImports.length, 3, `Exact 3 top-level static ESM imports in koinonia-obby-core.js required (found ${obbyImports.length})`);
 
-    assert.equal(FAQ_ASSET_VERSION, '246');
+    assert.equal(FAQ_ASSET_VERSION, '247');
     assert.equal(faqHtml, renderFaqPageHtml({ authenticated: false }), 'public/faq/index.html must match renderFaqPageHtml() byte-for-byte');
-    assert.ok(faqHtml.includes('Synced · v246 / Current Portal Features'));
+    assert.ok(faqHtml.includes('Synced · v247 / Current Portal Features'));
     for (const gid of [
         'growth-koinonia-v240-live-online-party-and-coop-invite-lobby',
         'growth-koinonia-v240-sparks-and-life-points-guide',

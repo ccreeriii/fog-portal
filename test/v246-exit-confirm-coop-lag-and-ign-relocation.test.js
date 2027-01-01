@@ -324,3 +324,20 @@ test('v246 Guardrails: exact 31 koinonia_* tables, exact 3 static ESM imports in
         assert.doesNotMatch(blk, /margin-left\s*:\s*auto/i, `v189 CSS guardrail violated in block: ${blk}`);
     }
 });
+
+
+const { test: _v247HotfixTest } = require('node:test');
+_v247HotfixTest('v247 hotfix: real top-right [data-eh-close] opens #ehExitConfirmModal & WS servers honor alphanumeric Party roomCode', () => {
+    const _fs = require('node:fs');
+    const _path = require('node:path');
+    const _assert = require('node:assert/strict');
+    const ehLines = _fs.readFileSync(_path.join(process.cwd(), 'public/js/ember-haven-3d.js'), 'utf8').replace(/\r\n/g, '\n').split('\n');
+    const closeIdx = ehLines.findIndex((l) => l.includes('data-eh-close') && l.includes('closest'));
+    _assert.ok(closeIdx >= 0, 'Must locate [data-eh-close] handler');
+    _assert.ok(ehLines.slice(closeIdx, closeIdx + 4).join('\n').includes('this.openExitConfirmModal()'), 'Top-right X [data-eh-close] must call openExitConfirmModal()');
+    _assert.ok(ehLines.join('\n').includes("this.sheetEl.className = 'eh-sheet-backdrop eh-sheet-backdrop--center';"), 'openExitConfirmModal must apply centered backdrop class');
+    const dbWs = _fs.readFileSync(_path.join(process.cwd(), 'lib/koinonia-dawnbreak-ws.js'), 'utf8');
+    _assert.ok(dbWs.includes("replace(/[^A-Z0-9]/g, '')"), 'Dawnbreak WS must preserve alphanumeric Party roomCode');
+    const dbClient = _fs.readFileSync(_path.join(process.cwd(), 'public/js/koinonia-dawnbreak-3d.js'), 'utf8');
+    _assert.ok(dbClient.includes("if (cs.status === 'running' && !cs.active)"), 'Dawnbreak client must auto-activate WS Co-Op when joining an already-running room');
+});

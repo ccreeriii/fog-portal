@@ -35,3 +35,6 @@ runtime-data/carry-media/
 
 # FOG Equip private authenticated training videos
 private_uploads/
+
+# Local-only Koinonia gameplay trailer workspace & renders
+trailer/

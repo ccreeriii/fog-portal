@@ -14,7 +14,7 @@
  * 3. iOS Modal Touch Scrolling & Crisp Solid #FFFFFF Headers (zero blurry backdrop-filter top band)
  * 4. Guest Avatar Nameplate ("Mika" / rename -> "Alex" in place, NEVER "FOG")
  * 5. Unified Member Portal Koinonia (Campfires/Play/Goals + Formation) vs. Strict Public /play Isolation
- * 6. Parity: fog-portal-v246 SW precache, /faq/ v189 sync, and 24 koinonia_* tables intact
+ * 6. Parity: fog-portal-v247 SW precache, /faq/ v189 sync, and 24 koinonia_* tables intact
  */
 
 const assert = require('node:assert/strict');
@@ -530,31 +530,31 @@ test('v189 — 5. Member Portal Koinonia surfaces Campfires/Play/Goals + Formati
 });
 
 // =========================================================================
-// 6. PARITY: fog-portal-v246 SW PRECACHE, /faq/ v189 SYNC & 24 TABLES
+// 6. PARITY: fog-portal-v247 SW PRECACHE, /faq/ v189 SYNC & 24 TABLES
 // =========================================================================
-test('v189 — 6. SW fog-portal-v246 precache parity, /faq/ v189 sync & 24 koinonia_* tables intact', async () => {
+test('v189 — 6. SW fog-portal-v247 precache parity, /faq/ v189 sync & 24 koinonia_* tables intact', async () => {
     const sw = fs.readFileSync(path.join(repoRoot, 'public', 'sw.js'), 'utf8');
     const indexHtml = fs.readFileSync(path.join(repoRoot, 'public', 'index.html'), 'utf8');
     const playHtml = fs.readFileSync(path.join(repoRoot, 'public', 'play.html'), 'utf8');
     const faqHtml = fs.readFileSync(path.join(repoRoot, 'public', 'faq', 'index.html'), 'utf8');
     const faqJs = fs.readFileSync(path.join(repoRoot, 'public', 'faq', 'faq.js'), 'utf8');
 
-    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v246'"));
-    assert.ok(sw.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v246'"));
-    assert.ok(sw.includes('/js/koinonia-obby-core.js?v=246'));
-    assert.ok(sw.includes('/js/koinonia-summit-trials.js?v=246'));
-    assert.ok(sw.includes('/js/koinonia-campfires-ui.js?v=246'));
-    assert.ok(sw.includes('/js/ember-haven-3d.js?v=246'));
+    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v247'"));
+    assert.ok(sw.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v247'"));
+    assert.ok(sw.includes('/js/koinonia-obby-core.js?v=247'));
+    assert.ok(sw.includes('/js/koinonia-summit-trials.js?v=247'));
+    assert.ok(sw.includes('/js/koinonia-campfires-ui.js?v=247'));
+    assert.ok(sw.includes('/js/ember-haven-3d.js?v=247'));
     assert.ok(sw.includes("url.pathname.startsWith('/api/koinonia/public/')"));
     assert.ok(sw.includes("url.pathname.startsWith('/api/koinonia/campfires/')"));
     assert.ok(sw.includes('staleWhileRevalidateStatic'));
 
     assert.ok(indexHtml.includes('fog_sw_reloaded_v199'));
-    assert.ok(indexHtml.includes('/js/koinonia-summit-trials.js?v=246'));
-    assert.ok(playHtml.includes('/js/koinonia-summit-trials.js?v=246'));
-    assert.ok(playHtml.includes('/css/koinonia-public.css?v=246'));
-    assert.equal(FAQ_ASSET_VERSION, '246');
-    assert.ok(faqJs.includes('?v=246'));
+    assert.ok(indexHtml.includes('/js/koinonia-summit-trials.js?v=247'));
+    assert.ok(playHtml.includes('/js/koinonia-summit-trials.js?v=247'));
+    assert.ok(playHtml.includes('/css/koinonia-public.css?v=247'));
+    assert.equal(FAQ_ASSET_VERSION, '247');
+    assert.ok(faqJs.includes('?v=247'));
     assert.equal(faqHtml, renderFaqPageHtml({ authenticated: false }));
 
     // Verify all 24 koinonia_* tables intact under PRAGMA foreign_keys = ON

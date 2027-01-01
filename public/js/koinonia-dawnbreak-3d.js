@@ -29,9 +29,9 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=246';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=246';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading, getManilaTimeOfDayPalette, createLiveRoomSync } from './koinonia-main-map-rig.js?v=246';
+import { buildScenicHorizonBackdrop, sampleOceanWaveHeight } from './koinonia-scenic-horizon.js?v=247';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=247';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere, buildMainMapScenicBase, stepAvatarHeading, getManilaTimeOfDayPalette, createLiveRoomSync } from './koinonia-main-map-rig.js?v=247';
 import {
     createProceduralPBRTextureSet,
     applyHighContrastCitadelLighting,
@@ -63,7 +63,7 @@ import {
     createFriendlyIslandDogs,
     createStorybookSurfaceMaps,
     applyStorybookIslandAtmosphereAndTrim
-} from './koinonia-visual-pbr.js?v=246';
+} from './koinonia-visual-pbr.js?v=247';
 
 function _getPbrApi() {
     const winPbr = (typeof window !== 'undefined' && window.KoinoniaVisualPBR) ? window.KoinoniaVisualPBR : null;
@@ -10323,6 +10323,19 @@ export class DawnbreakMissionEngine {
                     if (!keep.has(ak)) this.removeRemoteTeammate(ak);
                 }
             }
+            if (cs.status === 'running' && !cs.active) {
+                cs.partyAutoStart = false;
+                const peers = cs.roomPlayers.filter((p) => p && p.actorKey !== cs.selfActorKey);
+                this.activateCoopMode({
+                    mode: room.mode || cs.mode,
+                    roomCode: room.code || cs.roomCode,
+                    selfActorKey: cs.selfActorKey,
+                    selfColor: cs.selfColor,
+                    selfTeam: cs.selfTeam,
+                    peers
+                });
+                return;
+            }
             if (cs.partyAutoStart && cs.status === 'waiting' && !cs.active && cs.isHost && cs.roomPlayers.length >= 2) {
                 cs.partyAutoStart = false;
                 this._sendCoopWs({ type: 'start_run' });
@@ -10763,6 +10776,10 @@ export const KoinoniaDawnbreak3D = {
                 activeEngine.coopState.preGameWaiting = false;
             }
             activeEngine.coopState.partyAutoStart = Boolean(opts.skipPreGameLobby);
+            if (activeEngine.liveRoomSync && typeof activeEngine.liveRoomSync.dispose === 'function') {
+                try { activeEngine.liveRoomSync.dispose(); } catch (_e) {}
+                activeEngine.liveRoomSync = null;
+            }
             activeEngine._connectCoopWs(() => {
                 activeEngine._sendCoopWs({
                     type: 'create_room',

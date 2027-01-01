@@ -75,8 +75,8 @@ test('v208 - Obby/Summit/Campaigns Live Mini-Map Runtime & Universal Back-to-Pla
         assert.ok(ehSrc.includes('data-eh-rescue-back-hub="1"'));
     });
 
-    await t.test('3. Unobstructed Mini-Map CSS (right: 58px; z-index: 26) & fog-portal-v246 parity', () => {
+    await t.test('3. Unobstructed Mini-Map CSS (right: 58px; z-index: 26) & fog-portal-v247 parity', () => {
         assert.ok(css.includes('right: 58px;') && css.includes('z-index: 26;') && css.includes('.kst-head-nav'));
-        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v246'"));
+        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v247'"));
     });
 });
