@@ -3,7 +3,7 @@
 /**
  * FOG Portal v236 — Main Island Sunlit Storybook Atmosphere (3-Point Lighting,
  * Coastal Mist & Eco-Aware Sunbeams), Bright Hero User Dashboard & Real-Life
- * Milestone Stepper, Diamond Top-3 Podium Leaderboards & fog-portal-v247 Parity
+ * Milestone Stepper, Diamond Top-3 Podium Leaderboards & fog-portal-v248 Parity
  *
  * test/v236-sunlit-island-atmosphere-hero-dashboard-and-diamond-podiums.test.js
  */
@@ -577,7 +577,7 @@ test('v236 — 2. Hero User Dashboard: Dual-Economy pills, Daily Visit Bonus ban
 // =========================================================================
 // 3. DIAMOND TOP-3 PODIUM LEADERBOARDS & v236 PARITY / GUARDRAILS PROOF
 // =========================================================================
-test('v236 — 3. Diamond Top-3 Podiums (0/1/2/5 entries, Incognito exclusion, all hubs) & fog-portal-v247 Parity', async () => {
+test('v236 — 3. Diamond Top-3 Podiums (0/1/2/5 entries, Incognito exclusion, all hubs) & fog-portal-v248 Parity', async () => {
     const { engine, windowObj } = loadEmberHavenEngineForV236();
     assert.equal(typeof engine.renderDiamondPodiumLeaderboardHtml, 'function');
     assert.ok(windowObj.KoinoniaDiamondPodium && typeof windowObj.KoinoniaDiamondPodium.renderDiamondPodiumLeaderboardHtml === 'function');
@@ -655,8 +655,8 @@ test('v236 — 3. Diamond Top-3 Podiums (0/1/2/5 entries, Incognito exclusion, a
     const ehCss = fs.readFileSync(path.join(ROOT, 'public', 'css', 'ember-haven-3d.css'), 'utf8');
     const obbySrc = fs.readFileSync(path.join(ROOT, 'public', 'js', 'koinonia-obby-core.js'), 'utf8');
 
-    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v247';"));
-    assert.ok(sw.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v247';"));
+    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v248';"));
+    assert.ok(sw.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v248';"));
     for (const [label, src] of [['sw.js', sw], ['index.html', indexHtml], ['play.html', playHtml], ['play-join.html', playJoinHtml], ['faq.js', faqJs]]) {
         assert.equal(src.includes('?v=235'), false, `${label} must have zero stale ?v=235 references`);
     }
@@ -673,9 +673,9 @@ test('v236 — 3. Diamond Top-3 Podiums (0/1/2/5 entries, Incognito exclusion, a
     assert.equal(obbyImports.length, 3, `Expected exact 3 top-level static ESM imports in koinonia-obby-core.js, found ${obbyImports.length}`);
 
     // FAQ v236 parity & Clean Copy Rule
-    assert.equal(FAQ_ASSET_VERSION, '247');
+    assert.equal(FAQ_ASSET_VERSION, '248');
     assert.equal(faqHtml, renderFaqPageHtml({ authenticated: false }), 'public/faq/index.html must match renderFaqPageHtml() byte-for-byte');
-    assert.ok(faqHtml.includes('Synced · v247 / Current Portal Features'));
+    assert.ok(faqHtml.includes('Synced · v248 / Current Portal Features'));
     for (const guideId of [
         'growth-koinonia-v236-hero-user-dashboard-and-milestone-stepper',
         'growth-koinonia-v236-diamond-top3-podium-standings'

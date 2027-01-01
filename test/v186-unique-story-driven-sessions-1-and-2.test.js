@@ -772,30 +772,30 @@ test('v186 — 4. Session 2 (galilee_harbor) Node VM Runtime: Lighthouse Fact-Ch
 // =========================================================================
 // 5. v186 CACHE-BUST, FAQ SYNC, v185 PRESERVATION & 17 KOINONIA TABLES PARITY
 // =========================================================================
-test('v186 — 5. fog-portal-v247 SW Precache Parity, /faq/ Sync, v185 Controls Preservation & 17 koinonia_* Tables Intact', async () => {
+test('v186 — 5. fog-portal-v248 SW Precache Parity, /faq/ Sync, v185 Controls Preservation & 17 koinonia_* Tables Intact', async () => {
     const swText = fs.readFileSync(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
     const indexHtml = fs.readFileSync(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
     const faqHtmlDisk = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'index.html'), 'utf8');
     const faqJsDisk = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'faq.js'), 'utf8');
 
-    assert.ok(swText.includes("const CACHE_NAME = 'fog-portal-v247';"));
-    assert.ok(swText.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v247';"));
+    assert.ok(swText.includes("const CACHE_NAME = 'fog-portal-v248';"));
+    assert.ok(swText.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v248';"));
     assert.ok(swText.includes('staleWhileRevalidateStatic'), 'SW must preserve staleWhileRevalidateStatic');
-    assert.ok(swText.includes('/js/koinonia-alpha-hub.js?v=247'));
-    assert.ok(swText.includes('/js/koinonia-alpha-session1.js?v=247'));
-    assert.ok(swText.includes('/js/koinonia-alpha-session2.js?v=247'));
-    assert.ok(swText.includes('/js/koinonia-scenic-horizon.js?v=247'));
-    assert.ok(swText.includes('/js/koinonia-mobile-controls.js?v=247'));
-    assert.ok(swText.includes('/css/ember-haven-3d.css?v=247'));
+    assert.ok(swText.includes('/js/koinonia-alpha-hub.js?v=248'));
+    assert.ok(swText.includes('/js/koinonia-alpha-session1.js?v=248'));
+    assert.ok(swText.includes('/js/koinonia-alpha-session2.js?v=248'));
+    assert.ok(swText.includes('/js/koinonia-scenic-horizon.js?v=248'));
+    assert.ok(swText.includes('/js/koinonia-mobile-controls.js?v=248'));
+    assert.ok(swText.includes('/css/ember-haven-3d.css?v=248'));
 
     assert.ok(indexHtml.includes("fog_sw_reloaded_v199"));
-    assert.ok(indexHtml.includes('/js/koinonia-alpha-hub.js?v=247'));
-    assert.ok(indexHtml.includes('/js/koinonia-mobile-controls.js?v=247'));
+    assert.ok(indexHtml.includes('/js/koinonia-alpha-hub.js?v=248'));
+    assert.ok(indexHtml.includes('/js/koinonia-mobile-controls.js?v=248'));
 
-    assert.equal(FAQ_ASSET_VERSION, '247');
+    assert.equal(FAQ_ASSET_VERSION, '248');
     const renderedFaq = renderFaqPageHtml({ authenticated: false });
     assert.equal(faqHtmlDisk, renderedFaq, 'public/faq/index.html must match renderFaqPageHtml()');
-    assert.ok(faqHtmlDisk.includes('Synced · v247 / Current Portal Features'));
+    assert.ok(faqHtmlDisk.includes('Synced · v248 / Current Portal Features'));
     assert.ok(faqHtmlDisk.includes('Sunset Festival Plaza'));
     assert.ok(faqHtmlDisk.includes('Sea of Galilee Crescent Harbor'));
     assert.ok(faqJsDisk.includes('v199') && faqJsDisk.includes('Sunset Festival Plaza'));

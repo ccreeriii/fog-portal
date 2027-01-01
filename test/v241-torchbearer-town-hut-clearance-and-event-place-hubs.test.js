@@ -4,7 +4,7 @@
  * FOG Portal v241 — Zero Nipa Hut / Tree Overlaps on Main Island Map,
  * Bridge-Connected "Torchbearer Town" Extension Island,
  * Real-Life FOG Event Place Hubs (Explainer + Video Placeholder/Embed + Live Upcoming Events
- * + Latest-to-Oldest Event Highlights Gallery & Zoomable Lightbox) & Full fog-portal-v247 Parity
+ * + Latest-to-Oldest Event Highlights Gallery & Zoomable Lightbox) & Full fog-portal-v248 Parity
  *
  * test/v241-torchbearer-town-hut-clearance-and-event-place-hubs.test.js
  */
@@ -865,13 +865,13 @@ test('v241 — 3. Sunlit Event Hub UI & Lightbox Contracts, v241 SW/FAQ Parity, 
     assert.equal(topImports.length, 3, `Expected exact 3 top-level static ESM imports in koinonia-obby-core.js, found ${topImports.length}`);
 
     // 3C. Full v241 Parity & zero stale ?v=240 references
-    assert.ok(swJs.includes("const CACHE_NAME = 'fog-portal-v247';"), 'sw.js must use fog-portal-v247');
-    assert.ok(swJs.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v247';"), 'sw.js must use fog-portal-media-v247');
+    assert.ok(swJs.includes("const CACHE_NAME = 'fog-portal-v248';"), 'sw.js must use fog-portal-v248');
+    assert.ok(swJs.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v248';"), 'sw.js must use fog-portal-media-v248');
     assert.equal(swJs.includes('?v=240'), false, 'sw.js must have zero stale ?v=240 refs');
     assert.equal(indexHtml.includes('?v=240'), false, 'public/index.html must have zero stale ?v=240 refs');
     assert.equal(playHtml.includes('?v=240'), false, 'public/play.html must have zero stale ?v=240 refs');
-    assert.equal(FAQ_ASSET_VERSION, '247');
-    assert.ok(faqHtml.includes('Synced · v247 / Current Portal Features'), 'public/faq/index.html must reflect Synced · v247');
+    assert.equal(FAQ_ASSET_VERSION, '248');
+    assert.ok(faqHtml.includes('Synced · v248 / Current Portal Features'), 'public/faq/index.html must reflect Synced · v248');
     assert.ok(faqHtml.includes('Torchbearer Town'), 'FAQ must include Torchbearer Town guide');
     assert.ok(faqHtml.includes('Real-Life FOG Event Place Hubs'), 'FAQ must include Real-Life FOG Event Place Hubs guide');
 

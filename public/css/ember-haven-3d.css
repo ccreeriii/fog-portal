@@ -18239,3 +18239,251 @@ body.eh-hud--studio-open #ehFloatingPartyPill {
     overflow: hidden;
     text-overflow: ellipsis;
 }
+
+/* ---------- v248 Play Sports Pro Overhaul: 3-Skill Bar, Penalty Sweet-Spot & Sprint Relay HUD ---------- */
+.ksf-skill-pad {
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-end;
+    pointer-events: auto;
+}
+.ksf-skill-bar {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+    pointer-events: auto;
+}
+.ksf-skill-btn {
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-width: 68px;
+    min-height: 64px;
+    padding: 6px 8px;
+    border-radius: 16px;
+    border: 2px solid rgba(255, 255, 255, 0.65);
+    background: rgba(15, 23, 42, 0.78);
+    color: #FFFFFF;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 8px 18px rgba(15, 23, 42, 0.32);
+    user-select: none;
+    touch-action: manipulation;
+    transition: transform 0.12s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+.ksf-skill-btn:active {
+    transform: scale(0.94);
+}
+.ksf-skill-btn__fill {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: linear-gradient(180deg, rgba(14, 165, 233, 0.55) 0%, rgba(15, 118, 110, 0.78) 100%);
+    pointer-events: none;
+    transition: height 0.12s linear;
+}
+.ksf-skill-btn--s1 .ksf-skill-btn__fill {
+    background: linear-gradient(180deg, rgba(20, 184, 166, 0.75) 0%, rgba(15, 118, 110, 0.92) 100%);
+}
+.ksf-skill-btn--s2 .ksf-skill-btn__fill {
+    background: linear-gradient(180deg, rgba(56, 189, 248, 0.68) 0%, rgba(2, 132, 199, 0.88) 100%);
+}
+.ksf-skill-btn--ulti .ksf-skill-btn__fill {
+    background: linear-gradient(180deg, rgba(250, 204, 21, 0.78) 0%, rgba(234, 88, 12, 0.92) 100%);
+}
+.ksf-skill-btn--ulti.is-ready {
+    border-color: #FDE047;
+    box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.45), 0 0 22px rgba(245, 158, 11, 0.72);
+    animation: ksfUltiPulse 1.6s ease-in-out infinite;
+}
+.ksf-skill-btn.is-cooling {
+    opacity: 0.76;
+    border-color: rgba(148, 163, 184, 0.55);
+}
+@keyframes ksfUltiPulse {
+    0%, 100% { box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.42), 0 0 18px rgba(245, 158, 11, 0.65); }
+    50% { box-shadow: 0 0 0 4px rgba(253, 224, 71, 0.65), 0 0 28px rgba(234, 88, 12, 0.88); }
+}
+.ksf-skill-btn__icon,
+.ksf-skill-btn__label,
+.ksf-skill-btn__cd {
+    position: relative;
+    z-index: 1;
+    line-height: 1.1;
+}
+.ksf-skill-btn__icon {
+    font-size: 1.18rem;
+}
+.ksf-skill-btn__label {
+    font-size: 0.68rem;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+}
+.ksf-skill-btn__cd {
+    font-size: 0.62rem;
+    padding: 1px 5px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.58);
+    color: #FEF3C7;
+}
+.ksf-skill-btn--ulti.is-ready .ksf-skill-btn__cd {
+    background: #FEF08A;
+    color: #9A3412;
+}
+
+/* Penalty Kick 5-Kick Shootout Status Pips & Sweet-Spot Power Meter */
+.ksf-pk-pips {
+    align-self: center;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1.5px solid rgba(253, 224, 71, 0.45);
+    color: #FEF9C3;
+    font-size: 0.88rem;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    pointer-events: none;
+}
+.ksf-pk-pips[hidden] { display: none !important; }
+.ksf-pk-hud-wrap,
+.ksf-sr-hud-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    pointer-events: none;
+}
+.ksf-pk-meter {
+    align-self: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    width: min(310px, 84vw);
+    padding: 6px 10px;
+    border-radius: 14px;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+}
+.ksf-pk-meter__track {
+    position: relative;
+    width: 100%;
+    height: 12px;
+    border-radius: 999px;
+    overflow: hidden;
+    display: flex;
+}
+.ksf-pk-meter__zone--weak { width: 37%; background: #FBBF24; }
+.ksf-pk-meter__zone--sweet { width: 30%; background: #22C55E; }
+.ksf-pk-meter__zone--over { width: 33%; background: #EF4444; }
+.ksf-pk-meter__cursor {
+    position: absolute;
+    top: -2px;
+    width: 6px;
+    height: 16px;
+    margin-left: -3px;
+    border-radius: 3px;
+    background: #FFFFFF;
+    box-shadow: 0 0 8px rgba(15, 23, 42, 0.9);
+}
+.ksf-pk-meter__legend {
+    font-size: 0.68rem;
+    color: #E2E8F0;
+}
+.ksf-pk-meter__legend strong {
+    color: #86EFAC;
+}
+
+/* Sprint Relay Stamina & Timed Baton Handoff Bar */
+.ksf-sr-stamina {
+    align-self: center;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: min(290px, 80vw);
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.7);
+    color: #FEF3C7;
+    font-size: 0.72rem;
+    font-weight: 800;
+}
+.ksf-sr-stamina__track {
+    flex: 1 1 auto;
+    height: 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.2);
+    overflow: hidden;
+}
+.ksf-sr-stamina__fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #F59E0B 0%, #22C55E 100%);
+    transition: width 0.1s linear;
+}
+.ksf-sr-handoff {
+    align-self: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    width: min(320px, 86vw);
+    padding: 8px 12px;
+    border-radius: 16px;
+    background: rgba(15, 23, 42, 0.86);
+    border: 2px solid #38BDF8;
+    box-shadow: 0 10px 24px rgba(2, 132, 199, 0.42);
+    pointer-events: auto;
+}
+.ksf-sr-handoff[hidden] { display: none !important; }
+.ksf-sr-handoff__bar {
+    position: relative;
+    width: 100%;
+    height: 14px;
+    border-radius: 999px;
+    background: #EF4444;
+    overflow: hidden;
+}
+.ksf-sr-handoff__good {
+    position: absolute;
+    left: 22%;
+    width: 56%;
+    top: 0;
+    bottom: 0;
+    background: #FACC15;
+}
+.ksf-sr-handoff__perfect {
+    position: absolute;
+    left: 38%;
+    width: 24%;
+    top: 0;
+    bottom: 0;
+    background: #22C55E;
+}
+.ksf-sr-handoff__cursor {
+    position: absolute;
+    top: -1px;
+    width: 6px;
+    height: 16px;
+    margin-left: -3px;
+    border-radius: 3px;
+    background: #FFFFFF;
+    box-shadow: 0 0 8px rgba(15, 23, 42, 0.9);
+}
+.ksf-sr-handoff__btn {
+    width: 100%;
+    background: linear-gradient(135deg, #0284C7 0%, #16A34A 100%);
+    color: #FFFFFF;
+    border-color: rgba(255, 255, 255, 0.65);
+}
+
+@media (max-width: 520px) {
+    .ksf-skill-bar { gap: 6px; }
+    .ksf-skill-btn { min-width: 58px; min-height: 58px; padding: 5px 6px; border-radius: 14px; }
+    .ksf-skill-btn__label { font-size: 0.62rem; }
+}

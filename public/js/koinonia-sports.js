@@ -18,7 +18,8 @@
    ========================================================================== */
 
 import * as THREE from '/vendor/three/three.module.min.js';
-import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=247';
+import { createMainMapCameraRig, createActivePlayerAvatar, applyMainMapLightingAndAtmosphere } from './koinonia-main-map-rig.js?v=248';
+import { configureCrispRendererAndShadows, createStorybookSurfaceMaps, getSunlitAtmospherePalette } from './koinonia-visual-pbr.js?v=248';
 
 const SPORTS_OVERLAY_ID = 'koinoniaSportsOverlay';
 const MUTE_STORAGE_KEY = 'fog_ember_haven_muted';
@@ -574,12 +575,12 @@ const KoinoniaSportsEngine = {
                 antialias: !isEco,
                 powerPreference: 'high-performance'
             });
-            const maxDpr = isEco ? 1.25 : 2;
+            const maxDpr = isEco ? 1.15 : 1.5;
             renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
             renderer.setSize(window.innerWidth, window.innerHeight);
             renderer.shadowMap.enabled = !isEco;
             if (!isEco) {
-                renderer.shadowMap.type = THREE.PCFShadowMap;
+                renderer.shadowMap.type = THREE.PCFSoftShadowMap !== undefined ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
             }
             renderer.toneMapping = THREE.ACESFilmicToneMapping;
             renderer.toneMappingExposure = 1.08;
@@ -657,30 +658,66 @@ const KoinoniaSportsEngine = {
             scene.add(new THREE.Points(starGeo, starMat));
         }
 
-        // Lighting via Main-Map Rig (SRGBColorSpace + ACESFilmicToneMapping + warm sun/hemi/fill)
+        // v238 Crisp Renderer, Manila Time-of-Day Palette & Procedural Surface Maps (with safe headless fallback)
+        const timePhase = isRestMode ? 'night' : String((this.options && this.options.timePhase) || 'day').toLowerCase();
+        const _getPalette = typeof getSunlitAtmospherePalette === 'function'
+            ? getSunlitAtmospherePalette
+            : (typeof window !== 'undefined' && window.KoinoniaVisualPBR && window.KoinoniaVisualPBR.getSunlitAtmospherePalette);
+        const crispPalette = typeof _getPalette === 'function' ? _getPalette(timePhase, isRestMode) : null;
+        const _createMaps = typeof createStorybookSurfaceMaps === 'function'
+            ? createStorybookSurfaceMaps
+            : (typeof window !== 'undefined' && window.KoinoniaVisualPBR && window.KoinoniaVisualPBR.createStorybookSurfaceMaps);
+        this.surfaceMaps = typeof _createMaps === 'function'
+            ? _createMaps(THREE, { graphicsMode: isEco ? 'eco' : 'standard', seed: 248099 })
+            : null;
+        if (crispPalette && scene.fog && scene.fog.color && typeof scene.fog.color.setHex === 'function') {
+            scene.fog.color.setHex(crispPalette.fogHex);
+        }
+
+        // Lighting via Main-Map Rig + v238 Crisp Shadow Calibration
         const _applyLight = typeof applyMainMapLightingAndAtmosphere === 'function'
             ? applyMainMapLightingAndAtmosphere
             : (typeof window !== 'undefined' && window.KoinoniaMainMapRig && window.KoinoniaMainMapRig.applyMainMapLightingAndAtmosphere);
+        let crispSunLight = null;
         if (typeof _applyLight === 'function') {
             this.lightingHandle = _applyLight(THREE, scene, this.renderer, {
                 preset: isRestMode ? 'twilight' : 'golden',
                 ecoGraphics: isEco,
                 isRestMode,
-                hemiSky: isRestMode ? 0x93c5fd : 0xfff7ed,
-                hemiGround: isRestMode ? 0x1e293b : 0x4c8d56,
-                hemiIntensity: isRestMode ? 0.78 : 1.05,
-                sunHex: isRestMode ? 0xfdba74 : 0xfff1d6,
-                sunIntensity: isRestMode ? 1.15 : 1.55,
+                hemiSky: crispPalette ? crispPalette.hemiSky : (isRestMode ? 0x93c5fd : 0xfff7ed),
+                hemiGround: crispPalette ? crispPalette.hemiGround : (isRestMode ? 0x1e293b : 0x4c8d56),
+                hemiIntensity: crispPalette ? crispPalette.hemiIntensity : (isRestMode ? 0.78 : 1.05),
+                sunHex: crispPalette ? crispPalette.sunHex : (isRestMode ? 0xfdba74 : 0xfff1d6),
+                sunIntensity: crispPalette ? crispPalette.sunIntensity : (isRestMode ? 1.15 : 1.55),
                 sunPosition: [8, 15, 10],
                 shadowExtent: 11,
                 addFog: false,
                 exposure: 1.08
             });
+            crispSunLight = this.lightingHandle && this.lightingHandle.sunLight ? this.lightingHandle.sunLight : null;
         } else {
-            scene.add(new THREE.HemisphereLight(isRestMode ? 0x93c5fd : 0xfff7ed, isRestMode ? 0x1e293b : 0x4c8d56, isRestMode ? 0.75 : 1.05));
-            const sunLight = new THREE.DirectionalLight(isRestMode ? 0xfdba74 : 0xfff1d6, isRestMode ? 1.15 : 1.55);
+            scene.add(new THREE.HemisphereLight(
+                crispPalette ? crispPalette.hemiSky : (isRestMode ? 0x93c5fd : 0xfff7ed),
+                crispPalette ? crispPalette.hemiGround : (isRestMode ? 0x1e293b : 0x4c8d56),
+                crispPalette ? crispPalette.hemiIntensity : (isRestMode ? 0.75 : 1.05)
+            ));
+            const sunLight = new THREE.DirectionalLight(
+                crispPalette ? crispPalette.sunHex : (isRestMode ? 0xfdba74 : 0xfff1d6),
+                crispPalette ? crispPalette.sunIntensity : (isRestMode ? 1.15 : 1.55)
+            );
             sunLight.position.set(8, 15, 10);
             scene.add(sunLight);
+            crispSunLight = sunLight;
+        }
+        const _configCrisp = typeof configureCrispRendererAndShadows === 'function'
+            ? configureCrispRendererAndShadows
+            : (typeof window !== 'undefined' && window.KoinoniaVisualPBR && window.KoinoniaVisualPBR.configureCrispRendererAndShadows);
+        if (typeof _configCrisp === 'function') {
+            _configCrisp(THREE, this.renderer, crispSunLight, {
+                graphicsMode: isEco ? 'eco' : 'standard',
+                isRestMode,
+                timePhase
+            });
         }
 
         // Main-Map Camera Rig for smooth drag-orbit, pinch-zoom, wheel zoom & recenter around the court
@@ -707,15 +744,32 @@ const KoinoniaSportsEngine = {
             scene.add(flood);
         }
 
-        // Meadow Surround
+        // Meadow Surround (v238 painterly grass surface map when available)
+        const meadowMatOpts = { color: (this.surfaceMaps && this.surfaceMaps.sunlitGrassMap && !isRestMode) ? 0xffffff : (isRestMode ? 0x264b36 : 0x4c8d56), roughness: 0.92, flatShading: true };
+        if (this.surfaceMaps && this.surfaceMaps.sunlitGrassMap && !isRestMode) meadowMatOpts.map = this.surfaceMaps.sunlitGrassMap;
         const meadow = new THREE.Mesh(
             new THREE.CircleGeometry(46, 32),
-            new THREE.MeshStandardMaterial({ color: isRestMode ? 0x264b36 : 0x4c8d56, roughness: 0.92, flatShading: true })
+            new THREE.MeshStandardMaterial(meadowMatOpts)
         );
         meadow.rotation.x = -Math.PI / 2;
         meadow.position.y = -0.05;
         meadow.receiveShadow = true;
         scene.add(meadow);
+
+        // Coastal Spectator Bleachers flanking the outdoor half-court
+        const bleacherWoodMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.78 });
+        const bleacherFrameMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.65 });
+        for (const side of [-1, 1]) {
+            for (let tier = 0; tier < 2; tier += 1) {
+                const bench = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.24, 7.6), bleacherWoodMat);
+                bench.position.set(side * (7.2 + tier * 0.72), 0.34 + tier * 0.42, 1.8);
+                bench.receiveShadow = true;
+                scene.add(bench);
+            }
+            const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.95, 7.6), bleacherFrameMat);
+            rail.position.set(side * 8.32, 0.55, 1.8);
+            scene.add(rail);
+        }
 
         // Low-poly Pine Tree Ring around the Outdoor Court (InstancedMesh for 60 FPS)
         const pinePositions = [
@@ -750,10 +804,12 @@ const KoinoniaSportsEngine = {
         crownInst.instanceMatrix.needsUpdate = true;
         scene.add(trunkInst, crownInst);
 
-        // Painted Outdoor Half-Court Slab
+        // Painted Outdoor Half-Court Slab (v238 cobblestone apron + crisp polygonOffset markings)
+        const slabMatOpts = { color: (this.surfaceMaps && this.surfaceMaps.cobblestonePlazaMap) ? 0xfaf5ee : 0xe7ddd1, roughness: 0.86 };
+        if (this.surfaceMaps && this.surfaceMaps.cobblestonePlazaMap) slabMatOpts.map = this.surfaceMaps.cobblestonePlazaMap;
         const slabBorder = new THREE.Mesh(
             new THREE.BoxGeometry(11.6, 0.14, 11.4),
-            new THREE.MeshStandardMaterial({ color: 0xe7ddd1, roughness: 0.86 })
+            new THREE.MeshStandardMaterial(slabMatOpts)
         );
         slabBorder.position.set(0, 0.02, 2.2);
         slabBorder.receiveShadow = true;
@@ -761,7 +817,7 @@ const KoinoniaSportsEngine = {
 
         const courtFloor = new THREE.Mesh(
             new THREE.BoxGeometry(10.4, 0.04, 10.2),
-            new THREE.MeshStandardMaterial({ color: 0xc86432, roughness: 0.76 })
+            new THREE.MeshStandardMaterial({ color: 0xc86432, roughness: 0.74 })
         );
         courtFloor.position.set(0, 0.1, 2.2);
         courtFloor.receiveShadow = true;
@@ -770,14 +826,14 @@ const KoinoniaSportsEngine = {
         // Painted Key Lane
         const keyLane = new THREE.Mesh(
             new THREE.BoxGeometry(3.4, 0.02, 4.9),
-            new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.72 })
+            new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.7 })
         );
         keyLane.position.set(0, 0.13, 0.95);
         keyLane.receiveShadow = true;
         scene.add(keyLane);
 
-        // Court Lines
-        const lineMat = new THREE.MeshBasicMaterial({ color: 0xfff7ed });
+        // Court Lines (polygonOffset anti-flicker separation)
+        const lineMat = new THREE.MeshBasicMaterial({ color: 0xfff7ed, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
         const ftLine = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.015, 0.09), lineMat);
         ftLine.position.set(0, 0.145, 3.4);
         const baseline = new THREE.Mesh(new THREE.BoxGeometry(10.0, 0.015, 0.09), lineMat);
@@ -788,7 +844,7 @@ const KoinoniaSportsEngine = {
         sideR.position.set(5.0, 0.145, 2.2);
         const keyCircle = new THREE.Mesh(
             new THREE.RingGeometry(1.62, 1.72, 28),
-            new THREE.MeshBasicMaterial({ color: 0xfff7ed, side: THREE.DoubleSide })
+            new THREE.MeshBasicMaterial({ color: 0xfff7ed, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })
         );
         keyCircle.rotation.x = -Math.PI / 2;
         keyCircle.position.set(0, 0.146, 3.4);
@@ -995,6 +1051,10 @@ const KoinoniaSportsEngine = {
         if (this.lightingHandle && typeof this.lightingHandle.dispose === 'function') {
             try { this.lightingHandle.dispose(); } catch (_err) {}
             this.lightingHandle = null;
+        }
+        if (this.surfaceMaps && typeof this.surfaceMaps.dispose === 'function') {
+            try { this.surfaceMaps.dispose(); } catch (_err) {}
+            this.surfaceMaps = null;
         }
         if (this.zoomBadgeTimer) {
             clearTimeout(this.zoomBadgeTimer);
