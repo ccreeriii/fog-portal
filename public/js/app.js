@@ -10305,25 +10305,41 @@ window.buildNav = function() {
         <button id="navBtnPrivateJournal" type="button" class="nav-btn" data-sidebar-action="open-private-journal">📖 Private Journal</button>
     `;
 
-    if (isAdmin) {
-        if (hamburger) hamburger.style.display = 'block';
-        sidebarHtml += `
-            <hr style="border-color: #334155; margin: 15px 0;">
-            <p style="color: #94A3B8; font-size: 0.75rem; margin-left: 15px; text-transform: uppercase;">Leadership Tools</p>
-            <button class="nav-btn" data-target="checkinTab" onclick="switchTab('checkinTab')">📸 Event Check-In</button>
-            <button class="nav-btn" data-target="eventsTab" onclick="switchTab('eventsTab')">📅 Events Admin</button>
-            <button class="nav-btn" data-target="directoryTab" onclick="switchTab('directoryTab')">👥 Directory</button>
-            <button class="nav-btn" data-target="membershipAdminTab" onclick="switchTab('membershipAdminTab'); if(window.loadMembershipAdminData) window.loadMembershipAdminData();">🛡️ Membership Logs</button>
-            <button class="nav-btn" data-target="ministriesTab" onclick="switchTab('ministriesTab')">🏛️ Ministries</button>
-            <button class="nav-btn" data-target="worshipTab" onclick="switchTab('worshipTab')">🎵 Worship Hub</button>
-            <button class="nav-btn" data-target="discipleshipAdminTab" onclick="switchTab('discipleshipAdminTab')">⚙️ Discipleship Admin</button>
-            <button class="nav-btn" data-target="communicationsAdminTab" onclick="switchTab('communicationsAdminTab')">📢 Broadcasts</button>
-            <button class="nav-btn" data-target="aiAssistantTab" onclick="switchTab('aiAssistantTab')">🤖 AI Assistant</button>
-            <button class="nav-btn" data-target="attendanceTab" onclick="switchTab('attendanceTab')">📋 Attendance Logs</button>
-            <button class="nav-btn" data-target="activityLogsTab" onclick="switchTab('activityLogsTab')">📝 Audit Logs</button>
-        `;
-    } else {
-        if (hamburger) hamburger.style.display = canManagePermissions ? 'block' : 'none';
+    const hasToolPerm = (p) => Boolean(window.hasPerm && window.hasPerm(p));
+    const canCheckin = isAdmin || hasToolPerm('access_checkin');
+    const canEvents = isAdmin || hasToolPerm('access_events');
+    const canDirectory = isAdmin || hasToolPerm('access_directory');
+    const canMembership = isAdmin;
+    const canMinistries = isAdmin || hasToolPerm('access_ministries');
+    const canWorship = isAdmin || hasToolPerm('access_worship');
+    const canDiscipleshipAdmin = isAdmin || hasToolPerm('access_discipleship');
+    const canCommunications = isAdmin || hasToolPerm('access_communications');
+    const canAi = isAdmin || hasToolPerm('access_ai');
+    const canAttendance = isAdmin || hasToolPerm('access_attendance');
+    const canActivity = isAdmin || hasToolPerm('access_activity');
+    const hasAnyLeaderTool = Boolean(
+        canCheckin || canEvents || canDirectory || canMembership ||
+        canMinistries || canWorship || canDiscipleshipAdmin ||
+        canCommunications || canAi || canAttendance || canActivity ||
+        canManagePermissions
+    );
+
+    if (hamburger) hamburger.style.display = hasAnyLeaderTool ? 'block' : 'none';
+
+    if (hasAnyLeaderTool) {
+        sidebarHtml += "<hr style=\"border-color: #334155; margin: 15px 0;\">";
+        sidebarHtml += "<p style=\"color: #94A3B8; font-size: 0.75rem; margin-left: 15px; text-transform: uppercase;\">Leadership Tools</p>";
+        if (canCheckin) sidebarHtml += "<button class=\"nav-btn\" data-target=\"checkinTab\" onclick=\"switchTab('checkinTab')\">📸 Event Check-In</button>";
+        if (canEvents) sidebarHtml += "<button class=\"nav-btn\" data-target=\"eventsTab\" onclick=\"switchTab('eventsTab')\">📅 Events Admin</button>";
+        if (canDirectory) sidebarHtml += "<button class=\"nav-btn\" data-target=\"directoryTab\" onclick=\"switchTab('directoryTab')\">👥 Directory</button>";
+        if (canMembership) sidebarHtml += "<button class=\"nav-btn\" data-target=\"membershipAdminTab\" onclick=\"switchTab('membershipAdminTab'); if(window.loadMembershipAdminData) window.loadMembershipAdminData();\">🛡️ Membership Logs</button>";
+        if (canMinistries) sidebarHtml += "<button class=\"nav-btn\" data-target=\"ministriesTab\" onclick=\"switchTab('ministriesTab')\">🏛️ Ministries</button>";
+        if (canWorship) sidebarHtml += "<button class=\"nav-btn\" data-target=\"worshipTab\" onclick=\"switchTab('worshipTab')\">🎵 Worship Hub</button>";
+        if (canDiscipleshipAdmin) sidebarHtml += "<button class=\"nav-btn\" data-target=\"discipleshipAdminTab\" onclick=\"switchTab('discipleshipAdminTab')\">⚙️ Discipleship Admin</button>";
+        if (canCommunications) sidebarHtml += "<button class=\"nav-btn\" data-target=\"communicationsAdminTab\" onclick=\"switchTab('communicationsAdminTab')\">📢 Broadcasts</button>";
+        if (canAi) sidebarHtml += "<button class=\"nav-btn\" data-target=\"aiAssistantTab\" onclick=\"switchTab('aiAssistantTab')\">🤖 AI Assistant</button>";
+        if (canAttendance) sidebarHtml += "<button class=\"nav-btn\" data-target=\"attendanceTab\" onclick=\"switchTab('attendanceTab')\">📋 Attendance Logs</button>";
+        if (canActivity) sidebarHtml += "<button class=\"nav-btn\" data-target=\"activityLogsTab\" onclick=\"switchTab('activityLogsTab')\">📝 Audit Logs</button>";
     }
 
     if (canManagePermissions) {

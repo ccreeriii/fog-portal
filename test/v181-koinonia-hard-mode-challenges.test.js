@@ -1002,29 +1002,29 @@ test('v181 Hard-Mode Pilot — 3. Node VM Runtime: Letter Cipher, Word Bank, Har
 });
 
 // =========================================================================
-// 4. SW fog-portal-v256, SWR PRESERVATION & /faq/ v181 PARITY
+// 4. SW fog-portal-v257, SWR PRESERVATION & /faq/ v181 PARITY
 // =========================================================================
-test('v181 Hard-Mode Pilot — 4. SW fog-portal-v256, SWR Preservation, index.html & FAQ v181 Parity', () => {
+test('v181 Hard-Mode Pilot — 4. SW fog-portal-v257, SWR Preservation, index.html & FAQ v181 Parity', () => {
     const swSrc = fs.readFileSync(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8');
-    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v256';"));
-    assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v256';"));
-    assert.ok(swSrc.includes('/js/koinonia-story-rescue.js?v=256'));
-    assert.ok(swSrc.includes('/css/ember-haven-3d.css?v=256'));
+    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v257';"));
+    assert.ok(swSrc.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v257';"));
+    assert.ok(swSrc.includes('/js/koinonia-story-rescue.js?v=257'));
+    assert.ok(swSrc.includes('/css/ember-haven-3d.css?v=257'));
     assert.ok(swSrc.includes('staleWhileRevalidateStatic'), 'SW must preserve staleWhileRevalidateStatic');
 
     const indexHtml = fs.readFileSync(path.join(repositoryRoot, 'public', 'index.html'), 'utf8');
     assert.ok(indexHtml.includes('fog_sw_reloaded_v199'));
-    assert.ok(indexHtml.includes('/js/koinonia-story-rescue.js?v=256'));
-    assert.ok(indexHtml.includes('/css/ember-haven-3d.css?v=256'));
+    assert.ok(indexHtml.includes('/js/koinonia-story-rescue.js?v=257'));
+    assert.ok(indexHtml.includes('/css/ember-haven-3d.css?v=257'));
 
-    assert.equal(FAQ_ASSET_VERSION, '256');
+    assert.equal(FAQ_ASSET_VERSION, '257');
     const faqHtml = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'index.html'), 'utf8');
     assert.equal(faqHtml, renderFaqPageHtml({ authenticated: false, role: 'guest' }));
-    assert.ok(faqHtml.includes('v256 / Current Portal Features'));
+    assert.ok(faqHtml.includes('v257 / Current Portal Features'));
     assert.ok(faqHtml.includes('Hard-Mode Story Challenge Pilot'));
     assert.ok(faqHtml.includes('Letter-Tile Scripture Ciphers'));
     assert.ok(faqHtml.includes('Scholar Bonus (+150 pts)'));
 
     const faqShim = fs.readFileSync(path.join(repositoryRoot, 'public', 'faq', 'faq.js'), 'utf8');
-    assert.ok(faqShim.includes('/js/fog-faq.js?v=256'));
+    assert.ok(faqShim.includes('/js/fog-faq.js?v=257'));
 });

@@ -614,44 +614,44 @@ function loadEmberHavenEngineModule({ withKoinoniaAvatar = true } = {}) {
     };
 }
 
-test('v172 Part 2 — Koinonia Avatar Customizer UI (#ehAvatarModal), 3D Island/Crowd Sync, Postcard Accent Tint, /faq/ Sync & fog-portal-v256 Parity', async (t) => {
-    await t.test('1. public/index.html Script Order & fog-portal-v256 SW Precache Parity', async () => {
+test('v172 Part 2 — Koinonia Avatar Customizer UI (#ehAvatarModal), 3D Island/Crowd Sync, Postcard Accent Tint, /faq/ Sync & fog-portal-v257 Parity', async (t) => {
+    await t.test('1. public/index.html Script Order & fog-portal-v257 SW Precache Parity', async () => {
         const [indexHtml, swSource, engineJs] = await Promise.all([
             fsp.readFile(path.join(repositoryRoot, 'public', 'index.html'), 'utf8'),
             fsp.readFile(path.join(repositoryRoot, 'public', 'sw.js'), 'utf8'),
             fsp.readFile(path.join(repositoryRoot, 'public', 'js', 'ember-haven-3d.js'), 'utf8')
         ]);
 
-        const avatarScriptTag = '<script src="/js/koinonia-avatar.js?v=256"></script>';
-        const mapScriptTag = '<script type="module" src="/js/koinonia-world-map.js?v=256"></script>';
+        const avatarScriptTag = '<script src="/js/koinonia-avatar.js?v=257"></script>';
+        const mapScriptTag = '<script type="module" src="/js/koinonia-world-map.js?v=257"></script>';
         const avatarIdx = indexHtml.indexOf(avatarScriptTag);
         const mapIdx = indexHtml.indexOf(mapScriptTag);
-        const engineIdx = indexHtml.indexOf('<script type="module" src="/js/ember-haven-3d.js?v=256"></script>');
+        const engineIdx = indexHtml.indexOf('<script type="module" src="/js/ember-haven-3d.js?v=257"></script>');
 
-        assert.ok(avatarIdx > 0, 'public/index.html must include <script src="/js/koinonia-avatar.js?v=256"></script>');
-        assert.ok(mapIdx > 0, 'public/index.html must include /js/koinonia-world-map.js?v=256');
-        assert.ok(avatarIdx < mapIdx, '/js/koinonia-avatar.js?v=256 must load strictly BEFORE /js/koinonia-world-map.js?v=256');
-        assert.ok(mapIdx < engineIdx, '/js/koinonia-world-map.js?v=256 must appear before /js/ember-haven-3d.js?v=256');
+        assert.ok(avatarIdx > 0, 'public/index.html must include <script src="/js/koinonia-avatar.js?v=257"></script>');
+        assert.ok(mapIdx > 0, 'public/index.html must include /js/koinonia-world-map.js?v=257');
+        assert.ok(avatarIdx < mapIdx, '/js/koinonia-avatar.js?v=257 must load strictly BEFORE /js/koinonia-world-map.js?v=257');
+        assert.ok(mapIdx < engineIdx, '/js/koinonia-world-map.js?v=257 must appear before /js/ember-haven-3d.js?v=257');
 
         assert.ok(indexHtml.includes('fog_sw_reloaded_v199'), 'index.html must bump reload guard to fog_sw_reloaded_v199');
-        assert.ok(indexHtml.includes('/css/ember-haven-3d.css?v=256'), 'index.html must link ember-haven-3d.css?v=256');
-        assert.ok(indexHtml.includes('<script type="module" src="/js/koinonia-sports.js?v=256"></script>'), 'index.html must link koinonia-sports.js?v=256');
+        assert.ok(indexHtml.includes('/css/ember-haven-3d.css?v=257'), 'index.html must link ember-haven-3d.css?v=257');
+        assert.ok(indexHtml.includes('<script type="module" src="/js/koinonia-sports.js?v=257"></script>'), 'index.html must link koinonia-sports.js?v=257');
 
-        assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v256';"), 'sw.js must bump CACHE_NAME to fog-portal-v256');
-        assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v256';"), 'sw.js must bump MEDIA_CACHE_NAME to fog-portal-media-v256');
+        assert.ok(swSource.includes("const CACHE_NAME = 'fog-portal-v257';"), 'sw.js must bump CACHE_NAME to fog-portal-v257');
+        assert.ok(swSource.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v257';"), 'sw.js must bump MEDIA_CACHE_NAME to fog-portal-media-v257');
 
         const requiredPrecacheAssets = [
-            '/css/fog-faq.css?v=256',
-            '/js/fog-faq.js?v=256',
-            '/css/ember-haven-3d.css?v=256',
-            '/js/fog-offline-cache.js?v=256',
-            '/js/fog-offline-outbox.js?v=256',
-            '/js/koinonia-avatar.js?v=256',
-            '/js/ember-haven-3d.js?v=256',
-            '/js/ember-haven-chapters.js?v=256',
-            '/js/koinonia-world-map.js?v=256',
-            '/js/koinonia-postcard.js?v=256',
-            '/js/koinonia-sports.js?v=256'
+            '/css/fog-faq.css?v=257',
+            '/js/fog-faq.js?v=257',
+            '/css/ember-haven-3d.css?v=257',
+            '/js/fog-offline-cache.js?v=257',
+            '/js/fog-offline-outbox.js?v=257',
+            '/js/koinonia-avatar.js?v=257',
+            '/js/ember-haven-3d.js?v=257',
+            '/js/ember-haven-chapters.js?v=257',
+            '/js/koinonia-world-map.js?v=257',
+            '/js/koinonia-postcard.js?v=257',
+            '/js/koinonia-sports.js?v=257'
         ];
         for (const asset of requiredPrecacheAssets) {
             assert.ok(swSource.includes(`'${asset}'`), `sw.js must precache ${asset}`);
@@ -664,11 +664,11 @@ test('v172 Part 2 — Koinonia Avatar Customizer UI (#ehAvatarModal), 3D Island/
             assert.ok(swSource.includes(`'${asset}'`), `sw.js must precache index.html asset ${asset}`);
         }
 
-        // Verify ES module imports in ember-haven-3d.js match ?v=256
-        assert.ok(engineJs.includes("from './ember-haven-chapters.js?v=256'"));
-        assert.ok(engineJs.includes("from './koinonia-world-map.js?v=256'"));
-        assert.ok(engineJs.includes("from './koinonia-postcard.js?v=256'"));
-        assert.ok(engineJs.includes("from './koinonia-sports.js?v=256'"));
+        // Verify ES module imports in ember-haven-3d.js match ?v=257
+        assert.ok(engineJs.includes("from './ember-haven-chapters.js?v=257'"));
+        assert.ok(engineJs.includes("from './koinonia-world-map.js?v=257'"));
+        assert.ok(engineJs.includes("from './koinonia-postcard.js?v=257'"));
+        assert.ok(engineJs.includes("from './koinonia-sports.js?v=257'"));
     });
 
     await t.test('2. #ehAvatarModal UI Triggers, Tabs, Live-Camera Hygiene & Zero Second WebGLRenderer', async () => {
@@ -918,17 +918,17 @@ test('v172 Part 2 — Koinonia Avatar Customizer UI (#ehAvatarModal), 3D Island/
             fsp.readFile(path.join(repositoryRoot, 'public', 'faq', 'faq.js'), 'utf8')
         ]);
 
-        assert.equal(FAQ_ASSET_VERSION, '256', 'FAQ_ASSET_VERSION must be 172');
+        assert.equal(FAQ_ASSET_VERSION, '257', 'FAQ_ASSET_VERSION must be 172');
         const renderedFaq = renderFaqPageHtml({ authenticated: false });
         assert.equal(staticFaqHtml, renderedFaq, 'public/faq/index.html must match renderFaqPageHtml({ authenticated: false }) byte-for-byte');
-        assert.ok(staticFaqHtml.includes('Synced · v256 / Current Portal Features'), 'FAQ must show v172 version pill');
-        assert.ok(staticFaqHtml.includes('/css/fog-faq.css?v=256'));
-        assert.ok(staticFaqHtml.includes('/js/fog-faq.js?v=256'));
+        assert.ok(staticFaqHtml.includes('Synced · v257 / Current Portal Features'), 'FAQ must show v172 version pill');
+        assert.ok(staticFaqHtml.includes('/css/fog-faq.css?v=257'));
+        assert.ok(staticFaqHtml.includes('/js/fog-faq.js?v=257'));
         assert.ok(staticFaqHtml.includes('Customize Look'), 'FAQ must document Customize Look trigger');
         assert.ok(staticFaqHtml.includes('growth-koinonia-avatar-customization'), 'FAQ must include dedicated avatar customization guide');
         assert.ok(staticFaqHtml.includes('Incognito'), 'FAQ must confirm Matthew 6 Incognito privacy is still honored');
         assert.ok(staticFaqHtml.includes('never a holiness score'), 'FAQ must clearly frame props as participation gear, never a holiness score');
-        assert.ok(faqShim.includes('/js/fog-faq.js?v=256'), 'public/faq/faq.js shim must reference v172');
+        assert.ok(faqShim.includes('/js/fog-faq.js?v=257'), 'public/faq/faq.js shim must reference v172');
     });
 
     await t.test('6. Daily Lantern Rescue (Solo & Co-Op) + Alpha Youth Chapters Avatar Reuse, Co-Op Ring & Clean Disposal', async () => {
