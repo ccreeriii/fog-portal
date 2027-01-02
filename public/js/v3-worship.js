@@ -1,20 +1,24 @@
 // ==============================================================================
-// FIRE OF GOD (FOG) — WORSHIP HUB V2.2 (STAGE TRAXX EDITION)
-// Features: Community Categories, Search-First Song Picker, Drag & Drop Ordering,
-// 95% Fullscreen Stage Focus Player, Wake Lock, 1-Pass Audio-Synced Chords,
-// Offline Guitar/Piano Chord SVG Diagrams, Live MD SSE Sync, & Offline Mode.
+// FIRE OF GOD (FOG) — WORSHIP HUB V2.3 (STAGE TRAXX 4 EDITION)
+// Features: Official FOG Branding, Crisp SVG Icons, 4-Zone Stage Traxx 4 Layout,
+// Live Safety Locks, Quantized Audio Regions (Arm-vs-Jump + 40ms Crossfade),
+// Spoken Voice Cues Channel, Per-Line Timestamp & Scroll Editor, Live Queue +
+// Loop/Autoplay, Bulletproof Offline Mode + Lyrics-Only Timer, & Full MD Sync.
 // Security: 100% delegated DOM events (zero inline dynamic onclick handlers).
 // ==============================================================================
 
 window.V3Worship = {
     OFFLINE_CACHE_KEY: 'fog_worship_offline_v2',
     DARK_STAGE_KEY: 'fog_worship_stage_dark',
+    SAFETY_LOCKS_KEY: 'fog_worship_safety_locks_v1',
 
     _isHooked: false,
     _eventsBound: false,
     _loaded: false,
+    _loadInFlight: null,
     _isOffline: false,
     _offlineSavedAt: null,
+    _scrollSaveTimer: null,
 
     _data: {
         songs: [],
@@ -34,6 +38,13 @@ window.V3Worship = {
     _calMonth: new Date().getMonth(),
     _calSelectedDate: '',
 
+    _safetyLocks: {
+        doubleStop: true,
+        lockScrub: false,
+        stopConfirmUntil: 0,
+        stopConfirmTimer: null
+    },
+
     _live: {
         activeSessions: [],
         pollTimer: null,
@@ -42,14 +53,19 @@ window.V3Worship = {
         eventSource: null,
         viewerCount: 0,
         lastCueSeq: 0,
-        cueToastTimer: null
+        cueToastTimer: null,
+        followerSynced: true,
+        lastRemoteState: null,
+        cueVoiceEnabled: true,
+        lastPlayheadBroadcast: 0
     },
 
     _drag: {
         setlistId: 0,
         mappingId: 0,
         touchRow: null,
-        touchSetlistId: 0
+        touchSetlistId: 0,
+        queueFromIdx: -1
     },
 
     _studio: {
@@ -61,34 +77,85 @@ window.V3Worship = {
         view: 'chords',
         fontSize: 16,
         darkStage: true,
-        dockMinimized: false,
-        toolsOpen: false,
-        autoScrollTimer: null,
+        sidePanelOpen: true,
+        sideTab: 'queue', // 'queue' | 'md' | 'mixer'
+        queueAdderOpen: false,
+        queueSearch: '',
+        autoScrollRaf: null,
+        autoScrollLastTs: 0,
+        autoScrollAccum: 0,
+        autoScrollRunning: false,
         autoScrollPausedUntil: 0,
+        scrollSpeed: 1.0,
+        syncOffset: 0,
         wakeLock: null,
         ytVisible: false,
         playlist: [],
         playlistIndex: 0,
+        queue: [],
+        queueIndex: 0,
+        loopSong: false,
+        autoplayNext: true,
         deckSemitones: 0,
         syncPitch: true,
         loopA: 0,
         loopB: 0,
         loopEnabled: false,
         hasPlayableAudio: false,
+        isSilentTimerMode: false,
+        beatSnapEnabled: false,
         sections: [],
+        regions: [],
         activeSectionIdx: -1,
+        activeRegionIdx: -1,
+        armedRegionIdx: -1,
         syncTimings: [],
         syncableLineIndices: [],
+        syncableLinesMeta: [],
         activeSyncLineIdx: -1,
         syncRecording: false,
         syncDraftTimings: [],
         syncNextCursor: 0
     },
 
+    _REGION_COLORS: ['#0EA5E9', '#3B82F6', '#8B5CF6', '#EA580C', '#E11D48', '#10B981', '#F59E0B', '#64748B'],
+
     _SHARPS: ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'],
     _FLATS:  ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'],
     _FLAT_KEYS: new Set(['F', 'Bb', 'Eb', 'Ab', 'Db', 'Gb', 'Dm', 'Gm', 'Cm', 'Fm', 'Bbm', 'Ebm']),
     _NASHVILLE: ['1', 'b2', '2', 'b3', '3', '4', '#4', '5', 'b6', '6', 'b7', '7'],
+
+    renderIcon: function(name, cls) {
+        const c = cls ? `ws-svg-icon ${cls}` : 'ws-svg-icon';
+        const icons = {
+            play: `<svg class="${c}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>`,
+            pause: `<svg class="${c}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>`,
+            stop: `<svg class="${c}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>`,
+            next: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>`,
+            prev: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg>`,
+            loop: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>`,
+            radio: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg>`,
+            copy: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
+            bell: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>`,
+            trash: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>`,
+            edit: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>`,
+            key: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>`,
+            sun: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>`,
+            moon: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`,
+            lock: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`,
+            mic: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>`,
+            volume: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`,
+            music: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`,
+            sliders: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/></svg>`,
+            clock: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`,
+            check: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>`,
+            plus: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
+            refresh: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>`,
+            jump: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="13 17 18 12 13 7"/><polyline points="6 17 11 12 6 7"/></svg>`,
+            calendar: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`
+        };
+        return icons[name] || '';
+    },
 
     // Common open & slash guitar voicings: [E2, A2, D3, G3, B3, E4] (-1 = muted, 0 = open, >0 = fret)
     _GUITAR_VOICINGS: {
@@ -150,12 +217,26 @@ window.V3Worship = {
         try {
             const savedDark = localStorage.getItem(this.DARK_STAGE_KEY);
             if (savedDark !== null) this._studio.darkStage = (savedDark === '1');
+            const savedLocks = localStorage.getItem(this.SAFETY_LOCKS_KEY);
+            if (savedLocks) {
+                const parsed = JSON.parse(savedLocks);
+                if (parsed && typeof parsed === 'object') {
+                    if (typeof parsed.doubleStop === 'boolean') this._safetyLocks.doubleStop = parsed.doubleStop;
+                    if (typeof parsed.lockScrub === 'boolean') this._safetyLocks.lockScrub = parsed.lockScrub;
+                }
+            }
         } catch (_) {}
+        this._studio.sidePanelOpen = (typeof window !== 'undefined' && window.innerWidth >= 900);
         this.hookIntoLifecycle();
         this.bindDomEvents();
         this.bindAudioCallbacks();
+        this.applySafetyLocksUi();
         this.updateOfflineStatusPill();
     },
+
+    // Offline-tab hydration aliases used by app.js offline-readonly switcher
+    loadSongs: function() { return this.loadModule(); },
+    loadSetlists: function() { return this.loadModule(); },
 
     getSession: function() {
         try {
@@ -180,6 +261,17 @@ window.V3Worship = {
                     V3Worship.stopLiveActivePolling();
                 }
             };
+        }
+
+        // Watch #worshipTab class changes so offline-readonly direct tab switches also hydrate immediately
+        const worshipTabEl = document.getElementById('worshipTab');
+        if (worshipTabEl && typeof MutationObserver !== 'undefined') {
+            const obs = new MutationObserver(() => {
+                if (worshipTabEl.classList.contains('active') && (!this._loaded || this._isOffline)) {
+                    this.loadModule();
+                }
+            });
+            obs.observe(worshipTabEl, { attributes: true, attributeFilter: ['class'] });
         }
 
         window.addEventListener('online', () => {
@@ -281,11 +373,16 @@ window.V3Worship = {
                 }
             }
 
+            const safetyMenu = document.getElementById('wsSafetyLockMenu');
+            if (safetyMenu && safetyMenu.style.display !== 'none' && !e.target.closest('.ws-safety-lock-wrap')) {
+                safetyMenu.style.display = 'none';
+            }
+
             const syncedLine = e.target.closest('.ws-chord-line.is-synced');
             if (syncedLine && !e.target.closest('.ws-chord-token.is-clickable') && !this._studio.syncRecording) {
                 const sec = parseFloat(syncedLine.dataset.syncTime);
-                if (Number.isFinite(sec) && window.WorshipAudioEngine && this._studio.hasPlayableAudio) {
-                    window.WorshipAudioEngine.seek(sec);
+                if (Number.isFinite(sec) && window.WorshipAudioEngine) {
+                    window.WorshipAudioEngine.seek(Math.max(0, sec - (this._studio.syncOffset || 0)));
                 }
                 return;
             }
@@ -296,12 +393,24 @@ window.V3Worship = {
             this.dispatchAction(action, actionEl, e);
         };
 
+        const handleScopedDblClick = (e) => {
+            const pad = e.target.closest('.ws-section-pill[data-region-idx]');
+            if (pad) {
+                e.preventDefault();
+                this.jumpToRegionNow(Number(pad.dataset.regionIdx));
+            }
+        };
+
         const handleScopedInput = (e) => {
             const id = e.target.id;
             if (id === 'wsLineupSearch') return this.renderLineups();
             if (id === 'wsSongSearch') return this.renderSongs();
             if (id === 'wsAssignMemberSearch') return this.renderAssignMemberOptions();
             if (id === 'wsPickerSearchInput') return this.renderSongPickerResults();
+            if (id === 'wsQueueAdderSearch') {
+                this._studio.queueSearch = e.target.value || '';
+                return this.renderQueuePanel();
+            }
             if (id === 'wsDeckSeek') return this.deckSeek(e.target.value);
             if (id === 'wsDeckTempo') return this.setDeckTempo(e.target.value);
             if (e.target.dataset && e.target.dataset.action === 'stem-vol') {
@@ -313,6 +422,23 @@ window.V3Worship = {
             const id = e.target.id;
             if (id === 'wsStudioCapo') return this.setStudioCapo(e.target.value);
             if (id === 'wsSyncAudioPitch') return this.onSyncPitchToggle();
+            if (id === 'wsBeatSnapToggle') {
+                this._studio.beatSnapEnabled = Boolean(e.target.checked);
+                return;
+            }
+            if (id === 'wsMdVoiceCueToggle') {
+                this._live.cueVoiceEnabled = Boolean(e.target.checked);
+                return;
+            }
+            if (e.target.dataset && e.target.dataset.action === 'toggle-safety-lock') {
+                return this.toggleSafetyLock(e.target.dataset.lock, Boolean(e.target.checked));
+            }
+            if (e.target.dataset && e.target.dataset.action === 'reg-edit-field') {
+                return this.updateRegionField(Number(e.target.dataset.regionIdx), e.target.dataset.field, e.target.value);
+            }
+            if (e.target.dataset && e.target.dataset.action === 'ts-edit-input') {
+                return this.setLineTimestampFromInput(Number(e.target.dataset.lineIdx), e.target.value);
+            }
             if (e.target.dataset && e.target.dataset.action === 'upload-media-slot') {
                 return this.uploadMediaSlot(Number(e.target.dataset.songId), e.target.dataset.slot, e.target);
             }
@@ -343,10 +469,43 @@ window.V3Worship = {
             const el = document.getElementById(id);
             if (!el) return;
             el.addEventListener('click', handleScopedClick);
+            el.addEventListener('dblclick', handleScopedDblClick);
             el.addEventListener('input', handleScopedInput);
             el.addEventListener('change', handleScopedChange);
             el.addEventListener('submit', handleScopedSubmit);
         });
+
+        // Drag-and-Drop Reordering inside Live Queue Panel
+        const queuePanel = document.getElementById('wsStageQueuePanel');
+        if (queuePanel) {
+            queuePanel.addEventListener('dragstart', (e) => {
+                const row = e.target.closest('.ws-queue-item[data-queue-idx]');
+                if (!row) return;
+                this._drag.queueFromIdx = Number(row.dataset.queueIdx);
+                if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+            });
+            queuePanel.addEventListener('dragover', (e) => {
+                const row = e.target.closest('.ws-queue-item[data-queue-idx]');
+                if (!row || this._drag.queueFromIdx < 0) return;
+                e.preventDefault();
+                queuePanel.querySelectorAll('.ws-queue-item.is-drag-over').forEach((r) => r.classList.remove('is-drag-over'));
+                row.classList.add('is-drag-over');
+            });
+            queuePanel.addEventListener('drop', (e) => {
+                const row = e.target.closest('.ws-queue-item[data-queue-idx]');
+                if (!row || this._drag.queueFromIdx < 0) return;
+                e.preventDefault();
+                const toIdx = Number(row.dataset.queueIdx);
+                const fromIdx = this._drag.queueFromIdx;
+                this._drag.queueFromIdx = -1;
+                queuePanel.querySelectorAll('.ws-queue-item.is-drag-over').forEach((r) => r.classList.remove('is-drag-over'));
+                if (fromIdx !== toIdx) this.reorderQueueItem(fromIdx, toIdx);
+            });
+            queuePanel.addEventListener('dragend', () => {
+                this._drag.queueFromIdx = -1;
+                queuePanel.querySelectorAll('.ws-queue-item.is-drag-over').forEach((r) => r.classList.remove('is-drag-over'));
+            });
+        }
 
         // Desktop & Touch Drag-and-Drop Reordering on Setlist Songs
         const setlistsBox = document.getElementById('worshipSetlistsContainer');
@@ -434,7 +593,7 @@ window.V3Worship = {
         const sheet = document.getElementById('wsStudioChordSheet');
         if (sheet) {
             const pauseAutoScrollBriefly = () => {
-                if (this._studio.autoScrollTimer) {
+                if (this._studio.autoScrollRunning) {
                     this._studio.autoScrollPausedUntil = Date.now() + 1400;
                 }
             };
@@ -516,23 +675,33 @@ window.V3Worship = {
             case 'auto-convert-edit': return this.autoConvertEditBox();
             case 'insert-sample-chordpro': return this.insertSampleChordPro();
             case 'delete-media-slot': return this.deleteMediaSlot(Number(d.songId), d.slot);
-            // Stage Focus Player actions
+            // Stage Traxx 4 Focus Player actions
             case 'studio-view': return this.setStudioView(d.view);
             case 'toggle-stage-dark': return this.toggleDarkStageMode();
+            case 'toggle-safety-menu': return this.toggleSafetyMenu();
+            case 'toggle-follower-sync': return this.toggleFollowerSync();
             case 'close-studio': return this.closeStudio();
-            case 'jump-section': return this.jumpToSection(Number(d.sectionIdx), true);
+            case 'jump-section': return this.handleRegionPadTap(Number(d.regionIdx != null ? d.regionIdx : d.sectionIdx));
+            case 'jump-region-now': return this.jumpToRegionNow(Number(d.regionIdx));
+            case 'cancel-armed-region': return this.cancelArmedRegion();
+            case 'arm-region-md': return this.handleRegionPadTap(Number(d.regionIdx));
             case 'close-chord-popover': return this.closeChordDiagramPopover();
             case 'deck-toggle-play': return this.deckTogglePlay();
             case 'deck-stop': return this.deckStop();
             case 'studio-prev': return this.studioPrevSong();
             case 'studio-next': return this.studioNextSong();
+            case 'toggle-loop-song': return this.toggleLoopSong();
+            case 'toggle-autoplay': return this.toggleAutoplay();
             case 'studio-transpose': return this.transposeStudio(Number(d.delta));
             case 'studio-reset-transpose': return this.resetStudioTranspose();
             case 'studio-font': return this.adjustStudioFont(Number(d.delta));
             case 'toggle-autoscroll': return this.toggleAutoScroll();
+            case 'scroll-speed-step': return this.stepScrollSpeed(Number(d.delta));
+            case 'sync-offset-step': return this.stepSyncOffset(Number(d.delta));
+            case 'sync-offset-reset': return this.setSyncOffset(0);
+            case 'switch-side-tab': return this.switchSideTab(d.sideTab);
             case 'toggle-tools-drawer': return this.toggleToolsDrawer();
             case 'close-tools-drawer': return this.closeToolsDrawer();
-            case 'toggle-dock-collapse': return this.toggleDockCollapse();
             case 'toggle-metronome': return this.toggleStudioMetronome();
             case 'toggle-youtube': return this.toggleStudioYoutube();
             case 'open-studio-pdf': return this.openStudioPdf();
@@ -542,11 +711,31 @@ window.V3Worship = {
             case 'deck-loop-toggle': return this.toggleDeckLoop();
             case 'stem-mute': return this.toggleStemMute(d.slot);
             case 'stem-solo': return this.toggleStemSolo(d.slot);
-            // Tap-to-Sync actions
+            // Queue actions
+            case 'queue-select': return this.playQueueIndex(Number(d.queueIdx));
+            case 'queue-move': return this.moveQueueItem(Number(d.queueIdx), Number(d.dir));
+            case 'queue-remove': return this.removeQueueItem(Number(d.queueIdx));
+            case 'queue-toggle-adder': {
+                this._studio.queueAdderOpen = !this._studio.queueAdderOpen;
+                return this.renderQueuePanel();
+            }
+            case 'queue-add-next': return this.addSongToQueue(Number(d.songId), true);
+            case 'queue-add-end': return this.addSongToQueue(Number(d.songId), false);
+            // Regions Editor actions
+            case 'reg-set-playhead': return this.setRegionBoundToPlayhead(Number(d.regionIdx), d.field);
+            case 'reg-add': return this.addCustomRegion();
+            case 'reg-delete': return this.deleteRegionAt(Number(d.regionIdx));
+            case 'reg-autogen': return this.regenerateAutoRegions();
+            case 'reg-save': return this.saveSongSyncSettings({ saveRegions: true });
+            // Tap-to-Sync & Per-Line Timestamp Editor actions
             case 'sync-toggle': return this.toggleSyncRecorder();
             case 'sync-stamp-next': return this.stampNextSyncLine();
             case 'sync-save': return this.saveSyncTimings();
             case 'sync-clear': return this.clearSyncTimings();
+            case 'ts-nudge': return this.nudgeLineTimestamp(Number(d.lineIdx), Number(d.delta));
+            case 'ts-stamp-now': return this.stampLineNow(Number(d.lineIdx));
+            case 'ts-clear-line': return this.clearSingleLineTimestamp(Number(d.lineIdx));
+            case 'ts-save-all': return this.saveSongSyncSettings({ saveTimings: true, saveOffset: true, saveSpeed: true });
             // Live MD Phone Sync actions
             case 'start-live-md': return this.startLiveMdSession(Number(d.setlistId));
             case 'join-live-md': return this.joinLiveMdSession(Number(d.setlistId));
@@ -586,6 +775,26 @@ window.V3Worship = {
         return null;
     },
 
+    updateCachedSongSyncLocal: function(songId, patch) {
+        const sid = Number(songId);
+        if (!sid || !patch) return;
+        const applyPatch = (target) => {
+            if (!target) return;
+            if (Object.prototype.hasOwnProperty.call(patch, 'sync_timings')) target.sync_timings = patch.sync_timings;
+            if (Object.prototype.hasOwnProperty.call(patch, 'audio_regions')) target.audio_regions = patch.audio_regions;
+            if (Object.prototype.hasOwnProperty.call(patch, 'scroll_speed')) target.scroll_speed = patch.scroll_speed;
+            if (Object.prototype.hasOwnProperty.call(patch, 'sync_offset')) target.sync_offset = patch.sync_offset;
+        };
+        (this._data.songs || []).forEach((s) => { if (Number(s.id) === sid) applyPatch(s); });
+        (this._data.setlists || []).forEach((sl) => {
+            (sl.songs || []).forEach((s) => { if (Number(s.song_id || s.id) === sid) applyPatch(s); });
+        });
+        if (this._studio.song && Number(this._studio.song.id) === sid) applyPatch(this._studio.song);
+        if (this._data && Array.isArray(this._data.setlists)) {
+            this.saveOfflineSnapshot(this._data);
+        }
+    },
+
     formatSavedTimeLabel: function(isoStr) {
         if (!isoStr) return '';
         try {
@@ -600,31 +809,40 @@ window.V3Worship = {
     updateOfflineStatusPill: function() {
         const pill = document.getElementById('wsOfflineStatusPill');
         if (!pill) return;
-        if (!this._offlineSavedAt) {
-            const snap = this.readOfflineSnapshot();
-            if (snap && snap.savedAt) this._offlineSavedAt = snap.savedAt;
-        }
+        const snap = this.readOfflineSnapshot();
+        const cachedData = (this._data && Array.isArray(this._data.setlists) && this._data.setlists.length + (this._data.songs || []).length > 0)
+            ? this._data
+            : (snap && snap.data ? snap.data : null);
+        const slCount = cachedData && Array.isArray(cachedData.setlists) ? cachedData.setlists.length : 0;
+        const songCount = cachedData && Array.isArray(cachedData.songs) ? cachedData.songs.length : 0;
+        const countLabel = `${slCount} Setlist${slCount === 1 ? '' : 's'}, ${songCount} Song${songCount === 1 ? '' : 's'}`;
         const tLabel = this.formatSavedTimeLabel(this._offlineSavedAt);
-        if (this._isOffline || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+        const navOffline = (typeof navigator !== 'undefined' && navigator.onLine === false)
+            || (typeof window !== 'undefined' && window.koinoniaAuthStatus === 'offline-readonly');
+
+        if (this._isOffline || navOffline) {
             pill.classList.add('is-offline');
-            pill.innerText = tLabel ? `Offline Mode (Saved ${tLabel})` : 'Offline Mode';
+            pill.innerText = cachedData
+                ? `Offline Mode \u00B7 Cached ${countLabel}`
+                : 'Offline Mode \u00B7 No Cache Yet';
         } else {
             pill.classList.remove('is-offline');
-            pill.innerText = tLabel ? `Offline Ready \u00B7 ${tLabel}` : 'Offline Ready';
+            pill.innerText = cachedData
+                ? `Offline Ready \u00B7 ${countLabel}${tLabel ? ' (' + tLabel + ')' : ''}`
+                : 'Offline Ready';
         }
     },
 
     refreshOfflineBackup: async function() {
         const btn = document.getElementById('wsSaveOfflineBtn');
-        if (btn) { btn.disabled = true; btn.innerText = 'Saving...'; }
+        if (btn) { btn.disabled = true; btn.innerHTML = `${this.renderIcon('refresh')}<span>Saving...</span>`; }
         try {
             await this.loadModule();
-            const pill = document.getElementById('wsOfflineStatusPill');
-            if (!this._isOffline && pill) {
-                pill.innerText = `Offline Ready \u00B7 Saved ${this.formatSavedTimeLabel(this._offlineSavedAt)}`;
+            if (!this._isOffline && this._data && Array.isArray(this._data.setlists)) {
+                this.saveOfflineSnapshot(this._data);
             }
         } finally {
-            if (btn) { btn.disabled = false; btn.innerText = '\u21BB Save Offline'; }
+            if (btn) { btn.disabled = false; btn.innerHTML = `${this.renderIcon('refresh')}<span>Save Offline</span>`; }
         }
     },
 
@@ -645,31 +863,54 @@ window.V3Worship = {
     },
 
     loadModule: async function() {
-        const resp = await this.api('/api/worship/v2/bootstrap');
-        if (!resp.ok || !resp.data) {
-            const snap = this.readOfflineSnapshot();
-            if (snap && snap.data) {
-                this._isOffline = true;
-                this._data = snap.data;
-                this._loaded = true;
+        if (this._loadInFlight) return this._loadInFlight;
+        const run = async () => {
+            const isOfflineEnv = (typeof navigator !== 'undefined' && navigator.onLine === false)
+                || (typeof window !== 'undefined' && window.koinoniaAuthStatus === 'offline-readonly');
+
+            let resp = null;
+            if (!isOfflineEnv) {
+                try {
+                    resp = await this.api('/api/worship/v2/bootstrap');
+                } catch (_err) {
+                    resp = { ok: false, status: 0, data: null, networkError: true };
+                }
+            }
+
+            // Fall back immediately to fog_worship_offline_v2 on BOTH thrown errors AND synthetic 503 / non-OK / invalid payload
+            if (!resp || !resp.ok || !resp.data || !Array.isArray(resp.data.setlists)) {
+                const snap = this.readOfflineSnapshot();
+                if (snap && snap.data && Array.isArray(snap.data.setlists)) {
+                    this._isOffline = true;
+                    this._data = snap.data;
+                    this._loaded = true;
+                    this.updateOfflineStatusPill();
+                    this.afterDataLoaded();
+                    return;
+                }
+                const box = document.getElementById('worshipSetlistsContainer');
+                if (box) {
+                    const errText = (resp && resp.data && resp.data.error)
+                        || 'Offline Mode: Open Worship Hub once while online to cache your setlists and songs.';
+                    box.innerHTML = `<div class="card"><p style="color:#DC2626; text-align:center;">${this.esc(errText)}</p></div>`;
+                }
                 this.updateOfflineStatusPill();
-                this.afterDataLoaded();
                 return;
             }
-            const box = document.getElementById('worshipSetlistsContainer');
-            if (box) {
-                box.innerHTML = `<div class="card"><p style="color:#DC2626; text-align:center;">${this.esc((resp.data && resp.data.error) || 'Unable to load Worship Hub data.')}</p></div>`;
-            }
-            return;
-        }
 
-        this._isOffline = false;
-        this._data = resp.data;
-        this._loaded = true;
-        this.saveOfflineSnapshot(resp.data);
-        this.afterDataLoaded();
-        this.fetchLiveActiveSessions();
-        this.startLiveActivePolling();
+            this._isOffline = false;
+            this._data = resp.data;
+            this._loaded = true;
+            this.saveOfflineSnapshot(resp.data);
+            this.afterDataLoaded();
+            this.fetchLiveActiveSessions();
+            this.startLiveActivePolling();
+        };
+
+        this._loadInFlight = run().finally(() => {
+            this._loadInFlight = null;
+        });
+        return this._loadInFlight;
     },
 
     afterDataLoaded: function() {
@@ -877,8 +1118,8 @@ window.V3Worship = {
                             </div>
                         </div>
                         <div style="display:flex; gap:4px; flex-wrap:wrap; align-items:center;">
-                            <button type="button" class="ws-mini-btn studio" data-action="play-playlist" data-setlist-id="${Number(l.id)}" data-index="${idx}">&#x25B6; Stage</button>
-                            <button type="button" class="ws-mini-btn" title="Edit Key / Slot / Note" data-action="edit-song-override" data-setlist-id="${Number(l.id)}" data-mapping-id="${Number(s.mapping_id)}">&#x1F511;</button>
+                            <button type="button" class="ws-mini-btn studio" data-action="play-playlist" data-setlist-id="${Number(l.id)}" data-index="${idx}">${this.renderIcon('play')}<span>Stage</span></button>
+                            <button type="button" class="ws-mini-btn" title="Edit Key / Slot / Note" data-action="edit-song-override" data-setlist-id="${Number(l.id)}" data-mapping-id="${Number(s.mapping_id)}">${this.renderIcon('key')}</button>
                             ${idx > 0 ? `<button type="button" class="ws-mini-btn" title="Move Up" data-action="move-lineup-song" data-setlist-id="${Number(l.id)}" data-mapping-id="${Number(s.mapping_id)}" data-dir="-1">&uarr;</button>` : ''}
                             ${idx < songs.length - 1 ? `<button type="button" class="ws-mini-btn" title="Move Down" data-action="move-lineup-song" data-setlist-id="${Number(l.id)}" data-mapping-id="${Number(s.mapping_id)}" data-dir="1">&darr;</button>` : ''}
                             <button type="button" class="ws-mini-btn danger" title="Remove Song" data-action="remove-lineup-song" data-setlist-id="${Number(l.id)}" data-mapping-id="${Number(s.mapping_id)}">&times;</button>
@@ -894,25 +1135,25 @@ window.V3Worship = {
                         <h3 class="ws-lineup-title">${this.esc(l.name)}</h3>
                         <div class="ws-meta-chips">
                             <span class="ws-chip ${this.getCategoryBadgeClass(cat)}">${this.esc(cat)}</span>
-                            <span class="ws-chip date">&#x1F4C5; ${this.esc(l.scheduled_date || 'Date TBA')}${l.service_time ? ' &middot; ' + this.esc(l.service_time) : ''}</span>
+                            <span class="ws-chip date">${this.renderIcon('calendar')} ${this.esc(l.scheduled_date || 'Date TBA')}${l.service_time ? ' &middot; ' + this.esc(l.service_time) : ''}</span>
                             ${l.rehearsal_date ? `<span class="ws-chip rehearsal">Reh: ${this.esc(l.rehearsal_date)}${l.rehearsal_time ? ' ' + this.esc(l.rehearsal_time) : ''}</span>` : ''}
-                            ${l.venue ? `<span class="ws-chip">&#x1F4CD; ${this.esc(l.venue)}</span>` : ''}
+                            ${l.venue ? `<span class="ws-chip">${this.esc(l.venue)}</span>` : ''}
                             ${l.theme ? `<span class="ws-chip">${this.esc(l.theme)}</span>` : ''}
                             ${l.status === 'Draft' ? `<span class="ws-chip status-pending">Draft</span>` : ''}
-                            ${liveSession ? `<span class="ws-chip live">&#x25CF; LIVE MD (${Number(liveSession.viewerCount) || 0})</span>` : ''}
+                            ${liveSession ? `<span class="ws-chip live">${this.renderIcon('radio')} LIVE MD (${Number(liveSession.viewerCount) || 0})</span>` : ''}
                         </div>
                         ${l.notes ? `<p style="font-size:0.81rem; color:#57534E; margin:7px 0 0 0;">${this.esc(l.notes)}</p>` : ''}
                     </div>
                     <div class="ws-lineup-actions">
-                        ${songs.length > 0 ? `<button type="button" class="btn btn-sm ws-btn-emerald" data-action="play-playlist" data-setlist-id="${Number(l.id)}" data-index="0">&#x25B6; Stage Player</button>` : ''}
+                        ${songs.length > 0 ? `<button type="button" class="btn btn-sm ws-btn-emerald ws-btn-icon" data-action="play-playlist" data-setlist-id="${Number(l.id)}" data-index="0">${this.renderIcon('play')}<span>Stage Player</span></button>` : ''}
                         ${songs.length > 0 ? (liveSession
-                            ? `<button type="button" class="ws-mini-btn play" data-action="join-live-md" data-setlist-id="${Number(l.id)}">&#x1F4E1; Join Live</button>`
-                            : `<button type="button" class="ws-mini-btn studio" data-action="start-live-md" data-setlist-id="${Number(l.id)}">&#x1F4E1; Start Live MD</button>`) : ''}
-                        <button type="button" class="ws-mini-btn" data-action="copy-setlist-gc" data-setlist-id="${Number(l.id)}" title="Copy formatted lineup for Messenger / GC">&#x1F4CB; Copy GC</button>
-                        <button type="button" class="ws-mini-btn" data-action="duplicate-setlist" data-setlist-id="${Number(l.id)}" title="Duplicate as Draft">&#x2398; Duplicate</button>
-                        <button type="button" class="ws-mini-btn" data-action="notify-team" data-setlist-id="${Number(l.id)}">&#x1F514; Remind</button>
-                        <button type="button" class="ws-mini-btn" data-action="open-lineup-modal" data-setlist-id="${Number(l.id)}">Edit</button>
-                        ${this._data.canDelete ? `<button type="button" class="ws-mini-btn danger" data-action="delete-lineup" data-setlist-id="${Number(l.id)}" title="Delete Setlist">&#x1F5D1;&#xFE0F;</button>` : ''}
+                            ? `<button type="button" class="ws-mini-btn play" data-action="join-live-md" data-setlist-id="${Number(l.id)}">${this.renderIcon('radio')}<span>Join Live</span></button>`
+                            : `<button type="button" class="ws-mini-btn studio" data-action="start-live-md" data-setlist-id="${Number(l.id)}">${this.renderIcon('radio')}<span>Start Live MD</span></button>`) : ''}
+                        <button type="button" class="ws-mini-btn" data-action="copy-setlist-gc" data-setlist-id="${Number(l.id)}" title="Copy formatted lineup for Messenger / GC">${this.renderIcon('copy')}<span>Copy GC</span></button>
+                        <button type="button" class="ws-mini-btn" data-action="duplicate-setlist" data-setlist-id="${Number(l.id)}" title="Duplicate as Draft">${this.renderIcon('plus')}<span>Duplicate</span></button>
+                        <button type="button" class="ws-mini-btn" data-action="notify-team" data-setlist-id="${Number(l.id)}">${this.renderIcon('bell')}<span>Remind</span></button>
+                        <button type="button" class="ws-mini-btn" data-action="open-lineup-modal" data-setlist-id="${Number(l.id)}">${this.renderIcon('edit')}<span>Edit</span></button>
+                        ${this._data.canDelete ? `<button type="button" class="ws-mini-btn danger" data-action="delete-lineup" data-setlist-id="${Number(l.id)}" title="Delete Setlist">${this.renderIcon('trash')}</button>` : ''}
                     </div>
                 </div>
 
@@ -1754,9 +1995,9 @@ window.V3Worship = {
                         </div>
                     </div>
                     <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-                        <button type="button" class="ws-mini-btn studio" data-action="open-studio-song" data-song-id="${Number(s.id)}">&#x25B6; Stage Player</button>
-                        <button type="button" class="ws-mini-btn" data-action="open-song-modal" data-song-id="${Number(s.id)}">Edit / Stems</button>
-                        ${this._data.canDelete ? `<button type="button" class="ws-mini-btn danger" data-action="delete-song" data-song-id="${Number(s.id)}">&#x1F5D1;&#xFE0F;</button>` : ''}
+                        <button type="button" class="ws-mini-btn studio" data-action="open-studio-song" data-song-id="${Number(s.id)}">${this.renderIcon('play')}<span>Stage Player</span></button>
+                        <button type="button" class="ws-mini-btn" data-action="open-song-modal" data-song-id="${Number(s.id)}">${this.renderIcon('sliders')}<span>Edit / Stems</span></button>
+                        ${this._data.canDelete ? `<button type="button" class="ws-mini-btn danger" data-action="delete-song" data-song-id="${Number(s.id)}" title="Delete Song">${this.renderIcon('trash')}</button>` : ''}
                     </div>
                 </div>
             `;
@@ -2043,13 +2284,14 @@ window.V3Worship = {
         const raw = (song.chordpro || '').trim();
         st.sections = [];
         st.syncableLineIndices = [];
+        st.syncableLinesMeta = [];
 
         if (!raw) {
             this.renderSectionRibbon();
             sheet.innerHTML = `
                 <div style="text-align:center; padding:32px; font-family:system-ui,sans-serif;">
                     <p style="color:#78716C; margin-bottom:12px;">No ChordPro chart added for <strong>${this.esc(song.title)}</strong> yet.</p>
-                    <button type="button" class="btn btn-primary btn-sm" data-action="edit-studio-song">&#x270F;&#xFE0F; Add Chords &amp; Lyrics</button>
+                    <button type="button" class="btn btn-primary btn-sm" data-action="edit-studio-song">${this.renderIcon('edit')}<span>Add Chords &amp; Lyrics</span></button>
                 </div>
             `;
             return;
@@ -2057,9 +2299,6 @@ window.V3Worship = {
 
         const activeTimings = st.syncRecording ? st.syncDraftTimings : st.syncTimings;
         const syncMap = new Map(activeTimings.map((t) => [t.lineIdx, t.time]));
-        const nextStampLineIdx = st.syncRecording && st.syncNextCursor < st.syncableLineIndices.length
-            ? st.syncableLineIndices[st.syncNextCursor]
-            : -1;
 
         const lines = raw.split(/\r?\n/);
         const htmlLines = lines.map((line, lineIdx) => {
@@ -2080,6 +2319,8 @@ window.V3Worship = {
             }
 
             st.syncableLineIndices.push(lineIdx);
+            const plainLyric = line.replace(/\[[^\]]+\]/g, '').trim() || line.trim();
+            st.syncableLinesMeta.push({ lineIdx, text: plainLyric.slice(0, 48) });
             const parts = line.split(/(\[[^\]]+\])/g);
             let segs = [];
             let pendingChord = '';
@@ -2128,19 +2369,268 @@ window.V3Worship = {
         this.renderSectionRibbon();
     },
 
+    parseRegionsArray: function(raw) {
+        if (!raw) return [];
+        let arr = raw;
+        if (typeof raw === 'string') {
+            try { arr = JSON.parse(raw); } catch (_) { return []; }
+        }
+        if (!Array.isArray(arr)) return [];
+        const validModes = new Set(['continue', 'repeat_once', 'repeat', 'skip', 'pause']);
+        return arr
+            .filter((r) => r && typeof r === 'object' && r.name)
+            .map((r, i) => ({
+                id: String(r.id || `reg_${i + 1}`),
+                name: String(r.name).trim().slice(0, 60),
+                start: Math.max(0, Math.round((Number(r.start) || 0) * 100) / 100),
+                end: Math.max(Number(r.start) || 0, Math.round((Number(r.end) || 0) * 100) / 100),
+                color: /^#[0-9a-fA-F]{6}$/.test(String(r.color || '')) ? String(r.color) : this.getDefaultRegionColor(r.name),
+                mode: validModes.has(r.mode) ? r.mode : 'continue'
+            }))
+            .sort((a, b) => a.start - b.start);
+    },
+
+    getDefaultRegionColor: function(name) {
+        const lower = String(name || '').toLowerCase();
+        if (/intro|interlude/.test(lower)) return '#0EA5E9';
+        if (/pre-?chorus/.test(lower)) return '#8B5CF6';
+        if (/chorus|refrain/.test(lower)) return '#EA580C';
+        if (/bridge|vamp/.test(lower)) return '#E11D48';
+        if (/outro|ending|tag/.test(lower)) return '#10B981';
+        return '#3B82F6';
+    },
+
+    deriveDefaultRegions: function(sections, syncTimings, durationSec) {
+        if (!Array.isArray(sections) || sections.length === 0) return [];
+        const dur = Math.max(30, Number(durationSec) || 240);
+        const timings = Array.isArray(syncTimings) ? syncTimings : [];
+        const rawStarts = sections.map((sec, idx) => {
+            const firstSync = timings.find((t) => t.lineIdx > sec.lineIdx);
+            if (firstSync && Number.isFinite(firstSync.time)) return firstSync.time;
+            return Math.round(((dur / sections.length) * idx) * 10) / 10;
+        });
+        return sections.map((sec, idx) => {
+            const start = rawStarts[idx];
+            const nextStart = (idx + 1 < rawStarts.length && rawStarts[idx + 1] > start)
+                ? rawStarts[idx + 1]
+                : dur;
+            return {
+                id: `reg_${idx + 1}`,
+                name: sec.name,
+                start: Math.max(0, Math.round(start * 100) / 100),
+                end: Math.max(start + 1, Math.round(nextStart * 100) / 100),
+                color: this.getDefaultRegionColor(sec.name),
+                mode: 'continue',
+                sectionIdx: sec.idx
+            };
+        });
+    },
+
+    syncRegionsToEngine: function() {
+        const st = this._studio;
+        if (window.WorshipAudioEngine && typeof window.WorshipAudioEngine.setRegions === 'function') {
+            window.WorshipAudioEngine.setRegions(st.regions || []);
+        }
+        this.renderSectionRibbon();
+        this.renderRegionsEditor();
+        this.renderStageLiveUi();
+    },
+
+    getRegionModeBadgeText: function(mode) {
+        if (mode === 'repeat_once') return '1x';
+        if (mode === 'repeat') return '\u221E';
+        if (mode === 'skip') return 'Skip';
+        if (mode === 'pause') return 'Pause';
+        return '';
+    },
+
     renderSectionRibbon: function() {
         const ribbon = document.getElementById('wsStageSectionRibbon');
         if (!ribbon) return;
-        const secs = this._studio.sections || [];
-        if (secs.length === 0) {
+        const st = this._studio;
+        const items = (st.regions && st.regions.length > 0)
+            ? st.regions
+            : (st.sections || []).map((s, idx) => ({
+                id: `sec_${idx}`,
+                name: s.name,
+                color: this.getDefaultRegionColor(s.name),
+                mode: 'continue'
+            }));
+
+        if (items.length === 0) {
             ribbon.style.display = 'none';
             ribbon.innerHTML = '';
             return;
         }
+
         ribbon.style.display = 'flex';
-        ribbon.innerHTML = secs.map((sec) => `
-            <button type="button" class="ws-section-pill ${this._studio.activeSectionIdx === sec.idx ? 'active' : ''}" data-action="jump-section" data-section-idx="${sec.idx}">${this.esc(sec.name)}</button>
-        `).join('');
+        const armedIdx = st.armedRegionIdx;
+        const activeIdx = st.activeRegionIdx >= 0 ? st.activeRegionIdx : st.activeSectionIdx;
+        const armedItem = (armedIdx >= 0 && items[armedIdx]) ? items[armedIdx] : null;
+
+        ribbon.innerHTML = items.map((reg, idx) => {
+            const isArmed = armedIdx === idx;
+            const isActive = activeIdx === idx;
+            const modeTag = isArmed ? 'NEXT' : this.getRegionModeBadgeText(reg.mode);
+            const cls = [
+                'ws-section-pill',
+                isActive ? 'active' : '',
+                isArmed ? 'is-armed' : '',
+                reg.mode === 'skip' ? 'mode-skip' : ''
+            ].filter(Boolean).join(' ');
+            return `
+                <button type="button" class="${cls}" style="--ws-reg-color:${this.esc(reg.color || '#3B82F6')};" data-action="jump-section" data-region-idx="${idx}" data-section-idx="${idx}" title="Tap to Arm (or cycle mode on current) · Double-tap for Instant Jump">
+                    <span>${this.esc(reg.name)}</span>
+                    ${modeTag ? `<span class="ws-reg-mode-tag">${this.esc(modeTag)}</span>` : ''}
+                </button>
+            `;
+        }).join('') + (armedItem ? `
+            <span class="ws-armed-bar-pill">
+                <span>NEXT: ${this.esc(armedItem.name.toUpperCase())}</span>
+                <button type="button" class="ws-armed-bar-btn" data-action="jump-region-now" data-region-idx="${armedIdx}">Jump Now</button>
+                <button type="button" class="ws-armed-bar-btn cancel" data-action="cancel-armed-region">&times;</button>
+            </span>
+        ` : '');
+    },
+
+    scrollToSectionByNameOrIdx: function(idx, name) {
+        const st = this._studio;
+        const sheet = document.getElementById('wsStudioChordSheet');
+        if (!sheet) return;
+        let secIdx = -1;
+        if (name) {
+            const lower = String(name).trim().toLowerCase();
+            const found = (st.sections || []).find((s) => s.name.toLowerCase() === lower);
+            if (found) secIdx = found.idx;
+        }
+        if (secIdx < 0 && st.sections && st.sections[idx]) secIdx = idx;
+        if (secIdx >= 0) {
+            st.activeSectionIdx = secIdx;
+            const targetEl = sheet.querySelector(`[data-section-idx="${secIdx}"]`);
+            if (targetEl) sheet.scrollTo({ top: Math.max(0, targetEl.offsetTop - 16), behavior: 'smooth' });
+        }
+    },
+
+    handleRegionPadTap: async function(idx) {
+        const st = this._studio;
+        const regions = st.regions || [];
+        if (!regions[idx]) {
+            this.jumpToSection(idx, true);
+            return;
+        }
+
+        const eng = window.WorshipAudioEngine;
+        const engState = eng ? eng.getState() : { isPlaying: false };
+        const reg = regions[idx];
+
+        if (!engState.isPlaying) {
+            st.activeRegionIdx = idx;
+            st.armedRegionIdx = -1;
+            if (eng) await eng.armRegion(idx);
+            this.scrollToSectionByNameOrIdx(idx, reg.name);
+            this.renderSectionRibbon();
+            if (this._live.mode === 'host') {
+                this.broadcastLiveState({
+                    sectionIdx: idx,
+                    sectionName: reg.name,
+                    activeRegionIdx: idx,
+                    activeRegionName: reg.name,
+                    armedRegionIdx: -1,
+                    armedRegionName: '',
+                    playheadSec: reg.start
+                });
+            }
+            return;
+        }
+
+        // Playing: tapping the CURRENTLY playing region cycles its live mode
+        if (st.activeRegionIdx === idx) {
+            const cycle = ['continue', 'repeat_once', 'repeat', 'pause'];
+            const nextMode = cycle[(cycle.indexOf(reg.mode || 'continue') + 1) % cycle.length];
+            reg.mode = nextMode;
+            if (eng) eng.setRegionMode(idx, nextMode);
+            this.renderSectionRibbon();
+            this.renderRegionsEditor();
+            const labelMap = { continue: 'Continue', repeat_once: 'Repeat Once', repeat: 'Repeat Loop', pause: 'Pause After' };
+            this.showLiveCueToast(`${reg.name}: ${labelMap[nextMode] || nextMode}`);
+            if (nextMode === 'repeat' || nextMode === 'repeat_once') {
+                this.speakVoiceCue(`Repeat ${reg.name}`, 'cue');
+            }
+            if (this._live.mode === 'host') {
+                const modesMap = {};
+                regions.forEach((r) => { modesMap[r.id] = r.mode; });
+                this.broadcastLiveState({ regionModes: modesMap, cueText: `${reg.name}: ${labelMap[nextMode]}`, cueVoice: nextMode !== 'continue' });
+            }
+            return;
+        }
+
+        // Playing & tapping a DIFFERENT region -> ARM it for seamless quantized transition
+        st.armedRegionIdx = idx;
+        if (eng) await eng.armRegion(idx);
+        this.renderSectionRibbon();
+        this.showLiveCueToast(`NEXT: ${reg.name.toUpperCase()}`, true);
+        this.speakVoiceCue(reg.name, 'arm');
+        if (this._live.mode === 'host') {
+            this.broadcastLiveState({
+                armedRegionIdx: idx,
+                armedRegionName: reg.name,
+                cueText: `NEXT: ${reg.name}`,
+                cueVoice: true
+            });
+        }
+    },
+
+    jumpToRegionNow: async function(idx) {
+        const st = this._studio;
+        const reg = (st.regions || [])[idx];
+        if (!reg) return;
+        st.armedRegionIdx = -1;
+        st.activeRegionIdx = idx;
+        if (window.WorshipAudioEngine) await window.WorshipAudioEngine.jumpToRegionNow(idx);
+        this.scrollToSectionByNameOrIdx(idx, reg.name);
+        this.renderSectionRibbon();
+        this.showLiveCueToast(`Jumped to ${reg.name}`);
+        if (this._live.mode === 'host') {
+            this.broadcastLiveState({
+                sectionIdx: idx,
+                sectionName: reg.name,
+                activeRegionIdx: idx,
+                activeRegionName: reg.name,
+                armedRegionIdx: -1,
+                armedRegionName: '',
+                playheadSec: reg.start
+            });
+        }
+    },
+
+    cancelArmedRegion: function() {
+        this._studio.armedRegionIdx = -1;
+        if (window.WorshipAudioEngine) window.WorshipAudioEngine.clearArmedRegion();
+        this.renderSectionRibbon();
+        if (this._live.mode === 'host') {
+            this.broadcastLiveState({ armedRegionIdx: -1, armedRegionName: '' });
+        }
+    },
+
+    speakVoiceCue: function(text, cueType) {
+        if (!text) return;
+        const gain = (window.WorshipAudioEngine && typeof window.WorshipAudioEngine.getCueGain === 'function')
+            ? window.WorshipAudioEngine.getCueGain()
+            : 0.85;
+        if (gain <= 0.005) return;
+        if (window.WorshipAudioEngine && typeof window.WorshipAudioEngine.playCueTone === 'function') {
+            window.WorshipAudioEngine.playCueTone(cueType || 'cue');
+        }
+        try {
+            if (typeof window !== 'undefined' && window.speechSynthesis && typeof SpeechSynthesisUtterance !== 'undefined') {
+                window.speechSynthesis.cancel();
+                const u = new SpeechSynthesisUtterance(String(text));
+                u.volume = Math.max(0.05, Math.min(1, gain));
+                u.rate = 1.08;
+                u.pitch = 1.0;
+                window.speechSynthesis.speak(u);
+            }
+        } catch (_) {}
     },
 
     jumpToSection: function(sectionIdx, shouldBroadcast) {
@@ -2152,9 +2642,7 @@ window.V3Worship = {
         if (targetEl && sheet) {
             sheet.scrollTo({ top: Math.max(0, targetEl.offsetTop - 16), behavior: 'smooth' });
         }
-        document.querySelectorAll('#wsStageSectionRibbon .ws-section-pill').forEach((p) => {
-            p.classList.toggle('active', Number(p.dataset.sectionIdx) === sectionIdx);
-        });
+        this.renderSectionRibbon();
         if (shouldBroadcast && this._live.mode === 'host') {
             this.broadcastLiveState({ sectionIdx, sectionName: sec.name });
         }
@@ -2386,20 +2874,17 @@ window.V3Worship = {
     },
 
     // ==========================================================================
-    // 1-PASS TAP-TO-SYNC RECORDER & SYNCED PLAYBACK HIGHLIGHTING
+    // 1-PASS TAP-TO-SYNC, PER-LINE TIMESTAMP EDITOR, GLOBAL OFFSET & REGIONS EDITOR
     // ==========================================================================
     toggleSyncRecorder: function() {
         const st = this._studio;
-        if (!st.hasPlayableAudio) {
-            return alert('Upload or attach a practice MP3 / 4-stems first to record audio-synced chord timings.');
-        }
         st.syncRecording = !st.syncRecording;
         const bar = document.getElementById('wsSyncRecorderBar');
         const btn = document.getElementById('wsSyncToggleBtn');
         if (st.syncRecording) {
             st.syncDraftTimings = [];
             st.syncNextCursor = 0;
-            this.closeToolsDrawer();
+            if (typeof window !== 'undefined' && window.innerWidth < 900) this.closeToolsDrawer();
             if (bar) bar.style.display = 'flex';
             if (btn) btn.classList.add('active');
             this.updateSyncRecorderStatus();
@@ -2441,55 +2926,355 @@ window.V3Worship = {
         }
     },
 
-    saveSyncTimings: async function() {
-        if (!this.guardOnlineWrite('Save audio sync')) return;
+    saveSongSyncSettings: async function(opts = {}) {
         const st = this._studio;
-        if (!st.song) return;
+        if (!st.song) return false;
+        const payload = {};
+        if (opts.saveTimings) payload.sync_timings = st.syncTimings;
+        if (opts.saveRegions) payload.audio_regions = st.regions;
+        if (opts.saveSpeed) payload.scroll_speed = st.scrollSpeed;
+        if (opts.saveOffset) payload.sync_offset = st.syncOffset;
+
+        // Always update local offline cache immediately so changes stick even offline
+        this.updateCachedSongSyncLocal(st.song.id, {
+            sync_timings: opts.saveTimings ? (st.syncTimings.length ? JSON.stringify(st.syncTimings) : null) : st.song.sync_timings,
+            audio_regions: opts.saveRegions ? (st.regions.length ? JSON.stringify(st.regions) : null) : st.song.audio_regions,
+            scroll_speed: opts.saveSpeed ? st.scrollSpeed : st.song.scroll_speed,
+            sync_offset: opts.saveOffset ? st.syncOffset : st.song.sync_offset
+        });
+
+        if (this._isOffline || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+            if (!opts.silent) this.showLiveCueToast('Saved locally (Offline Mode)');
+            return true;
+        }
+
         const resp = await this.api(`/api/worship/v2/songs/${st.song.id}/sync`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ sync_timings: st.syncDraftTimings })
+            body: JSON.stringify(payload)
         });
-        if (!resp.ok) return alert((resp.data && resp.data.error) || 'Failed to save sync timings.');
-        st.syncTimings = resp.data.sync_timings || [];
-        st.song.sync_timings = JSON.stringify(st.syncTimings);
+        if (!resp.ok) {
+            if (!opts.silent) alert((resp.data && resp.data.error) || 'Failed to save sync settings.');
+            return false;
+        }
+        if (opts.saveTimings && Array.isArray(resp.data.sync_timings)) {
+            st.syncTimings = resp.data.sync_timings;
+            st.song.sync_timings = st.syncTimings.length ? JSON.stringify(st.syncTimings) : null;
+        }
+        if (opts.saveRegions && Array.isArray(resp.data.audio_regions)) {
+            st.regions = resp.data.audio_regions;
+            st.song.audio_regions = st.regions.length ? JSON.stringify(st.regions) : null;
+            this.syncRegionsToEngine();
+        }
+        if (opts.saveSpeed && typeof resp.data.scroll_speed === 'number') {
+            st.scrollSpeed = resp.data.scroll_speed;
+            st.song.scroll_speed = st.scrollSpeed;
+        }
+        if (opts.saveOffset && typeof resp.data.sync_offset === 'number') {
+            st.syncOffset = resp.data.sync_offset;
+            st.song.sync_offset = st.syncOffset;
+        }
+        this.updateCachedSongSyncLocal(st.song.id, st.song);
+        if (!opts.silent) this.showLiveCueToast('Saved sync settings!');
+        return true;
+    },
+
+    saveSyncTimings: async function() {
+        const st = this._studio;
+        if (!st.song) return;
+        st.syncTimings = [...st.syncDraftTimings];
+        const ok = await this.saveSongSyncSettings({ saveTimings: true, saveOffset: true, saveSpeed: true });
+        if (!ok) return;
         st.syncRecording = false;
         const bar = document.getElementById('wsSyncRecorderBar');
         const btn = document.getElementById('wsSyncToggleBtn');
         if (bar) bar.style.display = 'none';
         if (btn) btn.classList.remove('active');
         this.renderChordProSheet();
-        await this.loadModule();
-        alert(`Saved ${st.syncTimings.length} synced line markers!`);
+        this.renderTimestampEditor();
     },
 
     clearSyncTimings: async function() {
-        if (!this.guardOnlineWrite('Clear audio sync')) return;
         const st = this._studio;
         if (!st.song) return;
         if (!window.confirm('Clear all saved audio-sync timings for this song?')) return;
-        const resp = await this.api(`/api/worship/v2/songs/${st.song.id}/sync`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ sync_timings: [] })
-        });
-        if (!resp.ok) return alert('Failed to clear sync timings.');
         st.syncTimings = [];
         st.syncDraftTimings = [];
         st.syncNextCursor = 0;
         st.activeSyncLineIdx = -1;
-        st.song.sync_timings = null;
+        await this.saveSongSyncSettings({ saveTimings: true });
         this.updateSyncRecorderStatus();
         this.renderChordProSheet();
-        await this.loadModule();
+        this.renderTimestampEditor();
+    },
+
+    parseTimeString: function(str) {
+        const clean = String(str || '').trim();
+        if (!clean) return null;
+        if (/^\d+(?:\.\d+)?$/.test(clean)) return Math.max(0, Math.min(7200, parseFloat(clean)));
+        const m = clean.match(/^(\d+):(\d{1,2}(?:\.\d+)?)$/);
+        if (!m) return null;
+        const mins = parseInt(m[1], 10);
+        const secs = parseFloat(m[2]);
+        if (!Number.isFinite(mins) || !Number.isFinite(secs)) return null;
+        return Math.max(0, Math.min(7200, Math.round((mins * 60 + secs) * 100) / 100));
+    },
+
+    fmtTimePrecise: function(sec) {
+        const val = Math.max(0, Number(sec) || 0);
+        const m = Math.floor(val / 60);
+        const s = (val - m * 60).toFixed(1).padStart(4, '0');
+        return `${m}:${s}`;
+    },
+
+    upsertLineTimestamp: function(lineIdx, timeSec) {
+        const st = this._studio;
+        const clamped = Math.max(0, Math.min(7200, Math.round((Number(timeSec) || 0) * 100) / 100));
+        const map = new Map(st.syncTimings.map((t) => [t.lineIdx, t.time]));
+        map.set(lineIdx, clamped);
+        st.syncTimings = Array.from(map.entries())
+            .sort((a, b) => a[0] - b[0])
+            .map(([idx, time]) => ({ lineIdx: idx, time }));
+        this.renderChordProSheet();
+        this.renderTimestampEditor();
+    },
+
+    setLineTimestampFromInput: function(lineIdx, rawVal) {
+        const parsed = this.parseTimeString(rawVal);
+        if (parsed === null) {
+            this.clearSingleLineTimestamp(lineIdx);
+            return;
+        }
+        this.upsertLineTimestamp(lineIdx, parsed);
+    },
+
+    nudgeLineTimestamp: function(lineIdx, delta) {
+        const existing = this._studio.syncTimings.find((t) => t.lineIdx === lineIdx);
+        const base = existing ? existing.time : (window.WorshipAudioEngine ? window.WorshipAudioEngine.getState().currentTime : 0);
+        this.upsertLineTimestamp(lineIdx, Math.max(0, base + delta));
+    },
+
+    stampLineNow: function(lineIdx) {
+        const cur = window.WorshipAudioEngine ? (window.WorshipAudioEngine.getState().currentTime || 0) : 0;
+        this.upsertLineTimestamp(lineIdx, cur);
+    },
+
+    clearSingleLineTimestamp: function(lineIdx) {
+        this._studio.syncTimings = this._studio.syncTimings.filter((t) => t.lineIdx !== lineIdx);
+        this.renderChordProSheet();
+        this.renderTimestampEditor();
+    },
+
+    stepSyncOffset: function(delta) {
+        const next = Math.round(Math.max(-2.0, Math.min(2.0, (this._studio.syncOffset || 0) + delta)) * 10) / 10;
+        this.setSyncOffset(next);
+    },
+
+    setSyncOffset: function(val) {
+        const next = Math.round(Math.max(-5.0, Math.min(5.0, Number(val) || 0)) * 10) / 10;
+        this._studio.syncOffset = next;
+        this.renderTimestampEditor();
+        this.scheduleAutoSaveScrollOrOffset();
+    },
+
+    stepScrollSpeed: function(delta) {
+        const next = Math.round(Math.max(0.3, Math.min(3.0, (this._studio.scrollSpeed || 1.0) + delta)) * 10) / 10;
+        this._studio.scrollSpeed = next;
+        this.updateScrollSpeedUi();
+        this.renderTimestampEditor();
+        this.scheduleAutoSaveScrollOrOffset();
+    },
+
+    updateScrollSpeedUi: function() {
+        const el = document.getElementById('wsScrollSpeedVal');
+        if (el) el.innerText = `${(this._studio.scrollSpeed || 1.0).toFixed(1)}x`;
+    },
+
+    scheduleAutoSaveScrollOrOffset: function() {
+        if (this._scrollSaveTimer) clearTimeout(this._scrollSaveTimer);
+        this._scrollSaveTimer = setTimeout(() => {
+            this.saveSongSyncSettings({ saveSpeed: true, saveOffset: true, silent: true });
+        }, 700);
+    },
+
+    snapTimeToBeatGrid: function(sec) {
+        const st = this._studio;
+        if (!st.beatSnapEnabled || !st.song) return Math.round(sec * 100) / 100;
+        const bpm = parseFloat(st.song.bpm);
+        if (!Number.isFinite(bpm) || bpm < 40 || bpm > 240) return Math.round(sec * 100) / 100;
+        const beatDur = 60 / bpm;
+        return Math.max(0, Math.round(Math.round(sec / beatDur) * beatDur * 100) / 100);
+    },
+
+    updateRegionField: function(idx, field, val) {
+        const reg = (this._studio.regions || [])[idx];
+        if (!reg) return;
+        if (field === 'name') reg.name = String(val || '').trim().slice(0, 60) || reg.name;
+        else if (field === 'start') {
+            const p = this.parseTimeString(val);
+            if (p !== null) {
+                reg.start = this.snapTimeToBeatGrid(p);
+                if (reg.end < reg.start) reg.end = reg.start;
+            }
+        } else if (field === 'end') {
+            const p = this.parseTimeString(val);
+            if (p !== null) reg.end = Math.max(reg.start, this.snapTimeToBeatGrid(p));
+        } else if (field === 'color') {
+            if (/^#[0-9a-fA-F]{6}$/.test(String(val))) reg.color = String(val);
+        } else if (field === 'mode') {
+            reg.mode = String(val || 'continue');
+        }
+        this.syncRegionsToEngine();
+    },
+
+    setRegionBoundToPlayhead: function(idx, field) {
+        const reg = (this._studio.regions || [])[idx];
+        if (!reg) return;
+        const cur = window.WorshipAudioEngine ? (window.WorshipAudioEngine.getState().currentTime || 0) : 0;
+        const snapped = this.snapTimeToBeatGrid(cur);
+        if (field === 'start') {
+            reg.start = snapped;
+            if (reg.end < reg.start) reg.end = reg.start + 1;
+        } else {
+            reg.end = Math.max(reg.start + 0.5, snapped);
+        }
+        this.syncRegionsToEngine();
+    },
+
+    addCustomRegion: function() {
+        const st = this._studio;
+        const cur = window.WorshipAudioEngine ? (window.WorshipAudioEngine.getState().currentTime || 0) : 0;
+        const dur = window.WorshipAudioEngine ? (window.WorshipAudioEngine.getState().duration || 240) : 240;
+        const start = this.snapTimeToBeatGrid(cur);
+        const end = Math.min(dur, Math.round((start + 16) * 100) / 100);
+        const n = st.regions.length + 1;
+        st.regions.push({
+            id: `reg_${Date.now()}_${n}`,
+            name: `Section ${n}`,
+            start,
+            end,
+            color: this._REGION_COLORS[n % this._REGION_COLORS.length],
+            mode: 'continue'
+        });
+        this.syncRegionsToEngine();
+    },
+
+    deleteRegionAt: function(idx) {
+        this._studio.regions.splice(idx, 1);
+        this.syncRegionsToEngine();
+    },
+
+    regenerateAutoRegions: function() {
+        const st = this._studio;
+        const dur = window.WorshipAudioEngine ? (window.WorshipAudioEngine.getState().duration || 240) : 240;
+        st.regions = this.deriveDefaultRegions(st.sections, st.syncTimings, dur);
+        this.syncRegionsToEngine();
+    },
+
+    renderRegionsEditor: function() {
+        const box = document.getElementById('wsRegionsEditorContainer');
+        if (!box) return;
+        const st = this._studio;
+        const regions = st.regions || [];
+        const bpm = st.song && st.song.bpm ? `${this.esc(st.song.bpm)} BPM` : 'No BPM';
+        box.innerHTML = `
+            <div class="ws-editor-head">
+                <strong>${this.renderIcon('sliders')} Audio Regions (${regions.length})</strong>
+                <div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap;">
+                    <label style="font-size:0.68rem; color:#CBD5E1; display:inline-flex; align-items:center; gap:3px; cursor:pointer;" title="Snap region boundaries to song BPM beat grid (${bpm})">
+                        <input type="checkbox" id="wsBeatSnapToggle"${st.beatSnapEnabled ? ' checked' : ''}> Beat Snap
+                    </label>
+                    <button type="button" class="ws-ctrl-btn" data-action="reg-autogen">Auto</button>
+                    <button type="button" class="ws-ctrl-btn" data-action="reg-add">+ Add</button>
+                    <button type="button" class="ws-ctrl-btn active" data-action="reg-save">Save</button>
+                </div>
+            </div>
+            ${regions.length === 0 ? `<div style="color:#94A3B8; font-size:0.74rem;">No regions yet. Tap <strong>Auto</strong> (from section headers) or <strong>+ Add</strong>.</div>` : regions.map((r, idx) => `
+                <div class="ws-reg-edit-row" style="--ws-reg-color:${this.esc(r.color)};">
+                    <div class="ws-reg-edit-line">
+                        <input type="text" class="ws-dark-input" style="flex:1; min-width:85px; font-weight:700;" value="${this.esc(r.name)}" data-action="reg-edit-field" data-region-idx="${idx}" data-field="name">
+                        <input type="color" class="ws-dark-input" style="width:28px; height:24px; padding:1px;" value="${this.esc(r.color)}" data-action="reg-edit-field" data-region-idx="${idx}" data-field="color">
+                        <select class="ws-ctrl-select" data-action="reg-edit-field" data-region-idx="${idx}" data-field="mode">
+                            <option value="continue"${r.mode === 'continue' ? ' selected' : ''}>Continue</option>
+                            <option value="repeat_once"${r.mode === 'repeat_once' ? ' selected' : ''}>Repeat 1x</option>
+                            <option value="repeat"${r.mode === 'repeat' ? ' selected' : ''}>Repeat Loop</option>
+                            <option value="skip"${r.mode === 'skip' ? ' selected' : ''}>Skip</option>
+                            <option value="pause"${r.mode === 'pause' ? ' selected' : ''}>Pause</option>
+                        </select>
+                        <button type="button" class="ws-ctrl-btn danger" data-action="reg-delete" data-region-idx="${idx}" title="Delete region">&times;</button>
+                    </div>
+                    <div class="ws-reg-edit-line">
+                        <span style="color:#94A3B8;">In:</span>
+                        <input type="text" class="ws-dark-input ws-ts-input" value="${this.esc(this.fmtTimePrecise(r.start))}" data-action="reg-edit-field" data-region-idx="${idx}" data-field="start">
+                        <button type="button" class="ws-ctrl-btn" data-action="reg-set-playhead" data-region-idx="${idx}" data-field="start" title="Set Start to Playhead">Now</button>
+                        <span style="color:#94A3B8;">Out:</span>
+                        <input type="text" class="ws-dark-input ws-ts-input" value="${this.esc(this.fmtTimePrecise(r.end))}" data-action="reg-edit-field" data-region-idx="${idx}" data-field="end">
+                        <button type="button" class="ws-ctrl-btn" data-action="reg-set-playhead" data-region-idx="${idx}" data-field="end" title="Set End to Playhead">Now</button>
+                    </div>
+                </div>
+            `).join('')}
+        `;
+    },
+
+    renderTimestampEditor: function() {
+        const box = document.getElementById('wsTimestampEditorContainer');
+        if (!box) return;
+        const st = this._studio;
+        const syncMap = new Map((st.syncTimings || []).map((t) => [t.lineIdx, t.time]));
+        const offsetVal = Number(st.syncOffset) || 0;
+        const offsetText = `${offsetVal > 0 ? '+' : ''}${offsetVal.toFixed(1)}s`;
+        const speedText = `${(Number(st.scrollSpeed) || 1.0).toFixed(1)}x`;
+        const linesMeta = st.syncableLinesMeta || [];
+
+        box.innerHTML = `
+            <div class="ws-editor-head">
+                <strong>${this.renderIcon('clock')} Timestamps &amp; Scroll</strong>
+                <div style="display:flex; gap:4px; flex-wrap:wrap;">
+                    <button type="button" class="ws-ctrl-btn ${st.syncRecording ? 'active' : ''}" id="wsSyncToggleBtn" data-action="sync-toggle">1-Pass Tap</button>
+                    <button type="button" class="ws-ctrl-btn active" data-action="ts-save-all">Save</button>
+                </div>
+            </div>
+            <div class="ws-tools-row" style="margin-bottom:8px;">
+                <div class="ws-ctrl-group">
+                    <span>Offset:</span>
+                    <button type="button" class="ws-ctrl-btn" data-action="sync-offset-step" data-delta="-0.1">-0.1</button>
+                    <span style="min-width:40px; text-align:center; color:#FBBF24;">${this.esc(offsetText)}</span>
+                    <button type="button" class="ws-ctrl-btn" data-action="sync-offset-step" data-delta="0.1">+0.1</button>
+                    <button type="button" class="ws-ctrl-btn" data-action="sync-offset-reset">0</button>
+                </div>
+                <div class="ws-ctrl-group">
+                    <span>Scroll:</span>
+                    <button type="button" class="ws-ctrl-btn" data-action="scroll-speed-step" data-delta="-0.1">&minus;</button>
+                    <span style="min-width:34px; text-align:center; color:#38BDF8;">${this.esc(speedText)}</span>
+                    <button type="button" class="ws-ctrl-btn" data-action="scroll-speed-step" data-delta="0.1">+</button>
+                </div>
+            </div>
+            <div class="ws-ts-list">
+                ${linesMeta.length === 0 ? `<div style="color:#94A3B8; font-size:0.74rem;">Add ChordPro lyrics to edit per-line timestamps.</div>` : linesMeta.map((lm) => {
+                    const hasT = syncMap.has(lm.lineIdx);
+                    const valStr = hasT ? this.fmtTimePrecise(syncMap.get(lm.lineIdx)) : '';
+                    return `
+                        <div class="ws-ts-row">
+                            <span class="ws-ts-lyric" title="${this.esc(lm.text)}">${this.esc(lm.text)}</span>
+                            <input type="text" class="ws-dark-input ws-ts-input" placeholder="--:--" value="${this.esc(valStr)}" data-action="ts-edit-input" data-line-idx="${lm.lineIdx}">
+                            <button type="button" class="ws-ctrl-btn" data-action="ts-nudge" data-line-idx="${lm.lineIdx}" data-delta="-0.5" title="-0.5s">-0.5</button>
+                            <button type="button" class="ws-ctrl-btn" data-action="ts-nudge" data-line-idx="${lm.lineIdx}" data-delta="0.5" title="+0.5s">+0.5</button>
+                            <button type="button" class="ws-ctrl-btn active" data-action="ts-stamp-now" data-line-idx="${lm.lineIdx}" title="Bind to current playhead">Now</button>
+                            ${hasT ? `<button type="button" class="ws-ctrl-btn danger" data-action="ts-clear-line" data-line-idx="${lm.lineIdx}" title="Clear line timestamp">&times;</button>` : ''}
+                        </div>
+                    `;
+                }).join('')}
+            </div>
+        `;
     },
 
     updateSyncedPlaybackLine: function(curTime) {
         const st = this._studio;
         if (st.syncRecording || !st.syncTimings || st.syncTimings.length === 0) return;
+        const effectiveTime = curTime + (Number(st.syncOffset) || 0);
         let matchedIdx = -1;
         for (let i = 0; i < st.syncTimings.length; i++) {
-            if (curTime + 0.08 >= st.syncTimings[i].time) {
+            if (effectiveTime + 0.08 >= st.syncTimings[i].time) {
                 matchedIdx = st.syncTimings[i].lineIdx;
             } else {
                 break;
@@ -2563,6 +3348,15 @@ window.V3Worship = {
         `;
     },
 
+    getLightweightLiveQueue: function() {
+        return (this._studio.queue || []).slice(0, 50).map((q) => ({
+            songId: Number(q.songId),
+            title: q.title || '',
+            overrideKey: q.overrideKey || '',
+            slotLabel: q.slotLabel || ''
+        }));
+    },
+
     startLiveMdSession: async function(setlistId) {
         if (!this.guardOnlineWrite('Start Live MD')) return;
         const sl = (this._data.setlists || []).find((s) => s.id === setlistId);
@@ -2580,19 +3374,27 @@ window.V3Worship = {
         }
 
         const st = this._studio;
+        const engState = window.WorshipAudioEngine ? window.WorshipAudioEngine.getState() : { isPlaying: false, currentTime: 0 };
         await this.broadcastLiveState({
             claimHost: true,
-            songIndex: st.playlistIndex,
+            songIndex: st.queueIndex,
             songId: st.song ? st.song.id : null,
             songTitle: st.song ? st.song.title : '',
             overrideKey: st.song ? this.formatKeyName(st.baseKey, st.transpose) : '',
             transpose: st.transpose,
+            queue: this.getLightweightLiveQueue(),
+            activeRegionIdx: st.activeRegionIdx,
+            activeRegionName: (st.regions[st.activeRegionIdx] && st.regions[st.activeRegionIdx].name) || '',
+            armedRegionIdx: st.armedRegionIdx,
+            armedRegionName: (st.regions[st.armedRegionIdx] && st.regions[st.armedRegionIdx].name) || '',
+            isPlaying: Boolean(engState.isPlaying),
+            playheadSec: engState.currentTime || 0,
             sectionIdx: st.activeSectionIdx,
             sectionName: ''
         });
         this.connectLiveStream(setlistId);
         this.renderStageLiveUi();
-        this.showLiveCueToast('Live MD Started — Band phones can now Join Live!');
+        this.showLiveCueToast('Live MD Started — Band devices can now Join Live!');
         this.fetchLiveActiveSessions();
     },
 
@@ -2604,6 +3406,7 @@ window.V3Worship = {
         }
         this.disconnectLiveStream();
         this._live.mode = 'follower';
+        this._live.followerSynced = true;
         this._live.setlistId = setlistId;
         this._live.lastCueSeq = 0;
 
@@ -2622,6 +3425,18 @@ window.V3Worship = {
         this.showLiveCueToast('Joined Live MD — Synced with Musical Director');
     },
 
+    toggleFollowerSync: async function() {
+        if (this._live.mode !== 'follower') return;
+        this._live.followerSynced = !this._live.followerSynced;
+        this.renderStageLiveUi();
+        if (this._live.followerSynced && this._live.lastRemoteState) {
+            await this.applyFollowerLiveState(this._live.lastRemoteState);
+            this.showLiveCueToast('Re-Synced to Musical Director');
+        } else {
+            this.showLiveCueToast('Free Browse — Tap "Re-Sync to MD" anytime');
+        }
+    },
+
     connectLiveStream: function(setlistId) {
         this.disconnectLiveStream();
         if (typeof EventSource === 'undefined') return;
@@ -2633,6 +3448,7 @@ window.V3Worship = {
             try { payload = JSON.parse(ev.data); } catch (_) { return; }
             if (!payload) return;
             this._live.viewerCount = Number(payload.viewerCount) || 0;
+            this._live.lastRemoteState = payload;
             this.renderStageLiveUi();
 
             if (this._live.mode === 'follower') {
@@ -2655,24 +3471,42 @@ window.V3Worship = {
             this.leaveLiveMdSession();
             return;
         }
+        if (!this._live.followerSynced) return;
 
         const st = this._studio;
-        // Preserve musician's own view (Chords/1-4-5/Lyrics), personal Capo, fontSize, and Dark/Light theme!
+        // Preserve musician's own view (Chords/1-4-5/Lyrics), personal Capo, fontSize, Dark/Light theme & local Cue mute!
         const preservedView = st.view;
         const preservedCapo = st.capo;
         const preservedFont = st.fontSize;
 
+        // Mirror MD's live Queue ("Now Playing" + "Up Next")
+        if (Array.isArray(state.queue) && state.queue.length > 0) {
+            st.queue = state.queue.map((q, i) => {
+                const match = (this._data.songs || []).find((s) => Number(s.id) === Number(q.songId));
+                return {
+                    uid: `mdq_${i}_${q.songId}`,
+                    songId: Number(q.songId),
+                    title: q.title || (match ? match.title : 'Song'),
+                    artist: match ? (match.artist || '') : '',
+                    overrideKey: q.overrideKey || '',
+                    slotLabel: q.slotLabel || '',
+                    setlistId: st.setlistId
+                };
+            });
+            st.playlist = st.queue;
+            this.renderQueuePanel();
+        }
+
         if (state.songId && (!st.song || Number(st.song.id) !== Number(state.songId))) {
-            const nextIdx = st.playlist.findIndex((p) => Number(p.songId) === Number(state.songId));
-            if (nextIdx >= 0) {
-                const item = st.playlist[nextIdx];
-                await this.openStudioForSong(item.songId, state.overrideKey || item.overrideKey, st.playlist, nextIdx, {
-                    preservePersonal: true,
-                    preservedView,
-                    preservedCapo,
-                    preservedFont
-                });
-            }
+            const nextIdx = st.queue.findIndex((p) => Number(p.songId) === Number(state.songId));
+            const targetIdx = nextIdx >= 0 ? nextIdx : 0;
+            const item = st.queue[targetIdx] || { songId: state.songId, overrideKey: state.overrideKey || '' };
+            await this.openStudioForSong(item.songId, state.overrideKey || item.overrideKey, st.queue, targetIdx, {
+                preservePersonal: true,
+                preservedView,
+                preservedCapo,
+                preservedFont
+            });
         }
 
         if (typeof state.transpose === 'number' && state.transpose !== st.transpose) {
@@ -2680,13 +3514,30 @@ window.V3Worship = {
             this.renderChordProSheet();
         }
 
-        if (Number.isInteger(state.sectionIdx) && state.sectionIdx >= 0 && state.sectionIdx !== st.activeSectionIdx) {
+        if (state.regionModes && typeof state.regionModes === 'object' && st.regions.length > 0) {
+            st.regions.forEach((r) => {
+                if (state.regionModes[r.id]) r.mode = state.regionModes[r.id];
+            });
+        }
+
+        if (Number.isInteger(state.armedRegionIdx)) {
+            st.armedRegionIdx = state.armedRegionIdx;
+        }
+        if (Number.isInteger(state.activeRegionIdx) && state.activeRegionIdx >= 0 && state.activeRegionIdx !== st.activeRegionIdx) {
+            st.activeRegionIdx = state.activeRegionIdx;
+            this.scrollToSectionByNameOrIdx(state.activeRegionIdx, state.activeRegionName);
+        } else if (Number.isInteger(state.sectionIdx) && state.sectionIdx >= 0 && state.sectionIdx !== st.activeSectionIdx) {
             this.jumpToSection(state.sectionIdx, false);
         }
+        this.renderSectionRibbon();
 
         if (state.cueSeq && state.cueSeq > this._live.lastCueSeq && state.cueText) {
             this._live.lastCueSeq = state.cueSeq;
-            this.showLiveCueToast(`MD Cue: ${state.cueText}`);
+            const isArmed = state.cueText.toUpperCase().startsWith('NEXT:');
+            this.showLiveCueToast(isArmed ? state.cueText : `MD Cue: ${state.cueText}`, isArmed);
+            if (state.cueVoice) {
+                this.speakVoiceCue(state.cueText.replace(/^NEXT:\s*/i, ''), isArmed ? 'arm' : 'cue');
+            }
         }
     },
 
@@ -2701,8 +3552,10 @@ window.V3Worship = {
 
     broadcastLiveCue: async function(cueText) {
         if (!cueText) return;
-        await this.broadcastLiveState({ cueText });
-        this.showLiveCueToast(`Sent Cue: ${cueText}`);
+        const voiceOn = Boolean(this._live.cueVoiceEnabled);
+        await this.broadcastLiveState({ cueText, cueVoice: voiceOn });
+        this.showLiveCueToast(`Cue: ${cueText}`);
+        if (voiceOn) this.speakVoiceCue(cueText, 'cue');
     },
 
     endLiveMdSession: async function() {
@@ -2718,6 +3571,7 @@ window.V3Worship = {
         this._live.mode = 'off';
         this._live.setlistId = 0;
         this._live.viewerCount = 0;
+        this._live.lastRemoteState = null;
         this.renderStageLiveUi();
         this.fetchLiveActiveSessions();
     },
@@ -2725,27 +3579,32 @@ window.V3Worship = {
     leaveLiveMdSession: function() {
         this.disconnectLiveStream();
         this._live.mode = 'off';
+        this._live.followerSynced = true;
         this._live.setlistId = 0;
         this._live.viewerCount = 0;
+        this._live.lastRemoteState = null;
         this.renderStageLiveUi();
     },
 
-    showLiveCueToast: function(text) {
+    showLiveCueToast: function(text, isArmed) {
         const toast = document.getElementById('wsLiveCueToast');
         if (!toast) return;
         toast.innerText = text;
+        toast.classList.toggle('is-armed-cue', Boolean(isArmed));
         toast.style.display = 'block';
         if (this._live.cueToastTimer) clearTimeout(this._live.cueToastTimer);
         this._live.cueToastTimer = setTimeout(() => {
             toast.style.display = 'none';
-        }, 4800);
+        }, 4200);
     },
 
     renderStageLiveUi: function() {
         const pill = document.getElementById('wsStageLivePill');
+        const syncPill = document.getElementById('wsFollowerSyncPill');
         const panel = document.getElementById('wsStageLiveMdPanel');
         const mode = this._live.mode;
         const setlistId = this._studio.setlistId;
+        const regions = this._studio.regions || [];
 
         if (pill) {
             if (mode === 'host') {
@@ -2753,50 +3612,88 @@ window.V3Worship = {
                 pill.innerText = `MD LIVE (${this._live.viewerCount})`;
             } else if (mode === 'follower') {
                 pill.style.display = 'inline-flex';
-                pill.innerText = 'FOLLOWING MD';
+                pill.innerText = 'LIVE MD';
             } else {
                 pill.style.display = 'none';
             }
         }
-
-        if (!panel) return;
-        if (!setlistId && mode === 'off') {
-            panel.style.display = 'none';
-            panel.innerHTML = '';
-            return;
+        if (syncPill) {
+            if (mode === 'follower') {
+                syncPill.style.display = 'inline-flex';
+                syncPill.classList.toggle('is-free', !this._live.followerSynced);
+                syncPill.innerText = this._live.followerSynced ? 'Synced to MD' : 'Free Browse (Re-Sync)';
+            } else {
+                syncPill.style.display = 'none';
+            }
         }
 
-        panel.style.display = 'block';
+        if (!panel) return;
+        const cues = ['Repeat Chorus', 'Go to Bridge', 'Soft Pads', 'Build Up', 'A Cappella', 'Ending'];
+        const regionsHtml = regions.length > 0 ? `
+            <div class="ws-editor-card">
+                <div class="ws-editor-head">
+                    <strong>Section Arm &amp; Instant Jump</strong>
+                </div>
+                ${regions.map((r, idx) => `
+                    <div class="ws-md-region-row" style="--ws-reg-color:${this.esc(r.color)};">
+                        <strong style="color:#F8FAFC;">${this.esc(r.name)}</strong>
+                        <div style="display:flex; gap:4px;">
+                            <button type="button" class="ws-ctrl-btn ${this._studio.armedRegionIdx === idx ? 'active' : ''}" data-action="arm-region-md" data-region-idx="${idx}">${this._studio.armedRegionIdx === idx ? 'Armed' : 'Arm Next'}</button>
+                            <button type="button" class="ws-ctrl-btn" data-action="jump-region-now" data-region-idx="${idx}" title="Jump immediately (rehearsal)">${this.renderIcon('jump')} Jump</button>
+                        </div>
+                    </div>
+                `).join('')}
+            </div>
+        ` : '';
+
         if (mode === 'host') {
-            const cues = ['Repeat Chorus', 'Go to Bridge', 'Soft Pads', 'Build Up', 'A Cappella', 'End Song'];
             panel.innerHTML = `
                 <div class="ws-livemd-box">
                     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-                        <strong style="color:#34D399; font-size:0.84rem;">&#x1F4E1; Live MD Broadcasting (${this._live.viewerCount} connected)</strong>
-                        <button type="button" class="ws-mini-btn danger" data-action="end-live-md">End Live MD</button>
+                        <strong style="color:#34D399; font-size:0.82rem;">${this.renderIcon('radio')} MD Broadcasting (${this._live.viewerCount} connected)</strong>
+                        <button type="button" class="ws-ctrl-btn danger" data-action="end-live-md">End Live</button>
                     </div>
+                    <label style="display:inline-flex; align-items:center; gap:5px; font-size:0.74rem; color:#D1FAE5; margin-top:6px; cursor:pointer;">
+                        <input type="checkbox" id="wsMdVoiceCueToggle"${this._live.cueVoiceEnabled ? ' checked' : ''}> Speak Voice Cues on band headphones
+                    </label>
                     <div class="ws-cue-chips">
                         ${cues.map((c) => `<button type="button" class="ws-cue-chip" data-action="send-live-cue" data-cue="${this.esc(c)}">${this.esc(c)}</button>`).join('')}
                     </div>
                     <form data-action="send-custom-cue" style="display:flex; gap:6px; margin-top:8px;">
-                        <input type="text" class="form-control" placeholder="Send custom cue (e.g., Acoustic only on Verse 2)..." style="font-size:0.8rem; padding:5px 9px; background:#0F172A; color:#FFFFFF; border-color:#334155;">
+                        <input type="text" class="ws-dark-input" style="flex:1;" placeholder="Custom MD cue (e.g. Acoustic only Verse 2)...">
                         <button type="submit" class="ws-ctrl-btn active">Send</button>
                     </form>
                 </div>
+                ${regionsHtml}
             `;
         } else if (mode === 'follower') {
             panel.innerHTML = `
-                <div class="ws-livemd-box" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-                    <span style="font-size:0.82rem; color:#ECFDF5;"><strong>Following Live MD</strong> &mdash; Your personal View, Capo, Font &amp; Theme stay locked.</span>
-                    <button type="button" class="ws-mini-btn danger" data-action="leave-live-md">Leave Live</button>
+                <div class="ws-livemd-box">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+                        <strong style="color:#34D399; font-size:0.82rem;">${this.renderIcon('radio')} Connected to Live MD</strong>
+                        <button type="button" class="ws-ctrl-btn danger" data-action="leave-live-md">Leave</button>
+                    </div>
+                    <p style="font-size:0.74rem; color:#CBD5E1; margin:0 0 8px 0;">Your personal View, Capo, Font, Dark Mode, and local Voice Cue mute stay independent.</p>
+                    <button type="button" class="ws-ctrl-btn ${this._live.followerSynced ? 'active' : ''}" style="width:100%; justify-content:center;" data-action="toggle-follower-sync">
+                        ${this._live.followerSynced ? 'Synced to MD (Tap for Free Browse)' : 'Free Browse — Tap to Re-Sync to MD'}
+                    </button>
                 </div>
+                ${regionsHtml}
             `;
         } else {
             panel.innerHTML = `
-                <div class="ws-livemd-box" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-                    <span style="font-size:0.82rem; color:#CBD5E1;">Sync song switches, section jumps &amp; live cues to all band phones.</span>
-                    <button type="button" class="ws-ctrl-btn active" data-action="start-live-md" data-setlist-id="${Number(setlistId)}">&#x1F4E1; Start Live MD</button>
+                <div class="ws-livemd-box">
+                    <strong style="color:#34D399; font-size:0.82rem; display:block; margin-bottom:5px;">${this.renderIcon('radio')} Live MD Sync &amp; Stage Cues</strong>
+                    <p style="font-size:0.74rem; color:#CBD5E1; margin:0 0 8px 0;">Sync song queue, armed sections, transpose, and spoken voice cues across every musician's screen.</p>
+                    ${setlistId ? `<button type="button" class="ws-ctrl-btn active" style="width:100%; justify-content:center;" data-action="start-live-md" data-setlist-id="${Number(setlistId)}">${this.renderIcon('radio')} Start Live MD Session</button>` : `<div style="font-size:0.72rem; color:#FBBF24;">Open a Setlist to broadcast a Live MD session.</div>`}
                 </div>
+                <div class="ws-editor-card">
+                    <div class="ws-editor-head"><strong>Local Rehearsal Voice Cues</strong></div>
+                    <div class="ws-cue-chips">
+                        ${cues.map((c) => `<button type="button" class="ws-cue-chip" data-action="send-live-cue" data-cue="${this.esc(c)}">${this.esc(c)}</button>`).join('')}
+                    </div>
+                </div>
+                ${regionsHtml}
             `;
         }
     },
@@ -2825,7 +3722,7 @@ window.V3Worship = {
         const shell = document.getElementById('wsStageShell');
         const btn = document.getElementById('wsStageDarkToggle');
         if (shell) shell.classList.toggle('ws-dark-stage', Boolean(this._studio.darkStage));
-        if (btn) btn.innerHTML = this._studio.darkStage ? '&#x2600;' : '&#x263E;';
+        if (btn) btn.innerHTML = this._studio.darkStage ? this.renderIcon('sun') : this.renderIcon('moon');
     },
 
     toggleDarkStageMode: function() {
@@ -2834,59 +3731,280 @@ window.V3Worship = {
         this.applyDarkStageTheme();
     },
 
-    toggleDockCollapse: function() {
-        this._studio.dockMinimized = !this._studio.dockMinimized;
-        const dock = document.getElementById('wsStageDock');
-        const expand = document.getElementById('wsDockExpandBtn');
-        if (dock) dock.classList.toggle('is-minimized', this._studio.dockMinimized);
-        if (expand) expand.style.display = this._studio.dockMinimized ? 'inline-block' : 'none';
+    toggleSafetyMenu: function() {
+        const menu = document.getElementById('wsSafetyLockMenu');
+        if (!menu) return;
+        menu.style.display = (menu.style.display === 'none' || !menu.style.display) ? 'block' : 'none';
+    },
+
+    toggleSafetyLock: function(key, checked) {
+        if (key === 'doubleStop') this._safetyLocks.doubleStop = Boolean(checked);
+        if (key === 'lockScrub') this._safetyLocks.lockScrub = Boolean(checked);
+        try {
+            localStorage.setItem(this.SAFETY_LOCKS_KEY, JSON.stringify({
+                doubleStop: this._safetyLocks.doubleStop,
+                lockScrub: this._safetyLocks.lockScrub
+            }));
+        } catch (_) {}
+        this.applySafetyLocksUi();
+    },
+
+    applySafetyLocksUi: function() {
+        const cbStop = document.getElementById('wsLockDoubleStop');
+        const cbScrub = document.getElementById('wsLockScrubPlaying');
+        const lockBtn = document.getElementById('wsSafetyLockBtn');
+        const seek = document.getElementById('wsDeckSeek');
+        if (cbStop) cbStop.checked = Boolean(this._safetyLocks.doubleStop);
+        if (cbScrub) cbScrub.checked = Boolean(this._safetyLocks.lockScrub);
+        const anyLock = Boolean(this._safetyLocks.doubleStop || this._safetyLocks.lockScrub);
+        if (lockBtn) lockBtn.classList.toggle('is-locked', anyLock);
+        const playing = window.WorshipAudioEngine ? window.WorshipAudioEngine.getState().isPlaying : false;
+        if (seek) {
+            const lockedNow = Boolean(this._safetyLocks.lockScrub && playing);
+            seek.disabled = lockedNow;
+            seek.classList.toggle('is-locked', lockedNow);
+        }
+    },
+
+    switchSideTab: function(tab) {
+        const clean = ['queue', 'md', 'mixer'].includes(tab) ? tab : 'queue';
+        this._studio.sideTab = clean;
+        const map = { queue: 'Queue', md: 'Md', mixer: 'Mixer' };
+        Object.keys(map).forEach((k) => {
+            const tabBtn = document.getElementById('wsSideTab' + map[k]);
+            const panelEl = document.getElementById('wsSidePanel' + map[k]);
+            if (tabBtn) tabBtn.classList.toggle('active', k === clean);
+            if (panelEl) {
+                panelEl.classList.toggle('active', k === clean);
+                panelEl.style.display = (k === clean) ? 'block' : 'none';
+            }
+        });
+        if (clean === 'queue') this.renderQueuePanel();
+        if (clean === 'md') this.renderStageLiveUi();
+        if (clean === 'mixer') {
+            this.renderRegionsEditor();
+            this.renderTimestampEditor();
+        }
+    },
+
+    applySidePanelState: function() {
+        const drawer = document.getElementById('wsStageToolsDrawer');
+        const backdrop = document.getElementById('wsStageToolsBackdrop');
+        const btn = document.getElementById('wsDockToolsBtn');
+        const isOpen = Boolean(this._studio.sidePanelOpen);
+        const isDesktop = (typeof window !== 'undefined' && window.innerWidth >= 900);
+        if (drawer) {
+            drawer.classList.toggle('is-collapsed', !isOpen);
+            drawer.classList.toggle('is-open', isOpen);
+        }
+        if (backdrop) backdrop.style.display = (isOpen && !isDesktop) ? 'block' : 'none';
+        if (btn) btn.classList.toggle('active', isOpen);
     },
 
     toggleToolsDrawer: function() {
-        if (this._studio.toolsOpen) this.closeToolsDrawer();
-        else this.openToolsDrawer();
+        this._studio.sidePanelOpen = !this._studio.sidePanelOpen;
+        this.applySidePanelState();
+        if (this._studio.sidePanelOpen) this.switchSideTab(this._studio.sideTab || 'queue');
     },
 
-    openToolsDrawer: function() {
-        this._studio.toolsOpen = true;
-        const d = document.getElementById('wsStageToolsDrawer');
-        const b = document.getElementById('wsStageToolsBackdrop');
-        if (d) d.style.display = 'block';
-        if (b) b.style.display = 'block';
-        this.renderStageLiveUi();
+    openToolsDrawer: function(tab) {
+        this._studio.sidePanelOpen = true;
+        this.applySidePanelState();
+        this.switchSideTab(tab || this._studio.sideTab || 'queue');
     },
 
     closeToolsDrawer: function() {
-        this._studio.toolsOpen = false;
-        const d = document.getElementById('wsStageToolsDrawer');
-        const b = document.getElementById('wsStageToolsBackdrop');
-        if (d) d.style.display = 'none';
-        if (b) b.style.display = 'none';
+        this._studio.sidePanelOpen = false;
+        this.applySidePanelState();
+    },
+
+    // ==========================================================================
+    // STAGE TRAXX 4 LIVE QUEUE, LOOP SONG & AUTOPLAY
+    // ==========================================================================
+    renderQueuePanel: function() {
+        const box = document.getElementById('wsStageQueuePanel');
+        const badge = document.getElementById('wsQueueCountBadge');
+        const st = this._studio;
+        const queue = st.queue || [];
+        if (badge) badge.innerText = String(queue.length);
+        if (!box) return;
+
+        const qSearch = (st.queueSearch || '').trim().toLowerCase();
+        const songbookMatches = st.queueAdderOpen
+            ? (this._data.songs || []).filter((s) => !qSearch || `${s.title} ${s.artist} ${s.song_key || ''}`.toLowerCase().includes(qSearch)).slice(0, 30)
+            : [];
+
+        box.innerHTML = `
+            <div class="ws-queue-head">
+                <strong>Live Queue (${queue.length})</strong>
+                <div style="display:flex; gap:4px;">
+                    <button type="button" class="ws-ctrl-btn ${st.loopSong ? 'active' : ''}" data-action="toggle-loop-song">${this.renderIcon('loop')} Loop</button>
+                    <button type="button" class="ws-ctrl-btn ${st.autoplayNext ? 'active' : ''}" data-action="toggle-autoplay">Autoplay</button>
+                    <button type="button" class="ws-ctrl-btn active" data-action="queue-toggle-adder">${this.renderIcon('plus')} Add</button>
+                </div>
+            </div>
+            <div class="ws-queue-list">
+                ${queue.length === 0 ? `<div style="color:#94A3B8; font-size:0.75rem; padding:10px 0;">Queue is empty. Tap <strong>+ Add</strong> to queue songs.</div>` : queue.map((item, idx) => {
+                    const isCur = idx === st.queueIndex;
+                    const tag = isCur ? 'NOW PLAYING' : (idx > st.queueIndex ? 'UP NEXT' : 'PLAYED');
+                    return `
+                        <div class="ws-queue-item ${isCur ? 'is-current' : ''}" draggable="true" data-queue-idx="${idx}">
+                            <div class="ws-queue-info" data-action="queue-select" data-queue-idx="${idx}">
+                                <div class="ws-queue-title">${idx + 1}. ${this.esc(item.title || 'Song')}</div>
+                                <div class="ws-queue-sub">
+                                    <span style="color:${isCur ? '#FBBF24' : '#94A3B8'}; font-weight:800;">${tag}</span>
+                                    ${item.overrideKey ? `<span>Key: ${this.esc(item.overrideKey)}</span>` : ''}
+                                    ${item.slotLabel ? `<span>[${this.esc(item.slotLabel)}]</span>` : ''}
+                                </div>
+                            </div>
+                            <div class="ws-queue-actions">
+                                ${idx > 0 ? `<button type="button" class="ws-ctrl-btn" data-action="queue-move" data-queue-idx="${idx}" data-dir="-1" title="Move up">&uarr;</button>` : ''}
+                                ${idx < queue.length - 1 ? `<button type="button" class="ws-ctrl-btn" data-action="queue-move" data-queue-idx="${idx}" data-dir="1" title="Move down">&darr;</button>` : ''}
+                                ${queue.length > 1 ? `<button type="button" class="ws-ctrl-btn danger" data-action="queue-remove" data-queue-idx="${idx}" title="Remove from queue">&times;</button>` : ''}
+                            </div>
+                        </div>
+                    `;
+                }).join('')}
+            </div>
+            ${st.queueAdderOpen ? `
+                <div class="ws-queue-adder">
+                    <input type="search" id="wsQueueAdderSearch" class="ws-dark-input" style="width:100%;" placeholder="Search Songbook to add to live queue..." value="${this.esc(st.queueSearch || '')}">
+                    <div class="ws-queue-adder-list">
+                        ${songbookMatches.length === 0 ? `<div style="color:#94A3B8; font-size:0.72rem; padding:6px;">No matching songs.</div>` : songbookMatches.map((s) => `
+                            <div class="ws-queue-adder-row">
+                                <div style="min-width:0; flex:1;">
+                                    <div style="font-weight:700; color:#F8FAFC; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${this.esc(s.title)}</div>
+                                    <div style="font-size:0.66rem; color:#94A3B8;">${this.esc(s.song_key || 'N/A')} &middot; ${this.esc(s.artist || 'Unknown')}</div>
+                                </div>
+                                <div style="display:flex; gap:3px;">
+                                    <button type="button" class="ws-ctrl-btn active" data-action="queue-add-next" data-song-id="${Number(s.id)}">Next</button>
+                                    <button type="button" class="ws-ctrl-btn" data-action="queue-add-end" data-song-id="${Number(s.id)}">+ End</button>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            ` : ''}
+        `;
+    },
+
+    addSongToQueue: function(songId, playNext) {
+        const song = (this._data.songs || []).find((s) => Number(s.id) === Number(songId));
+        if (!song) return;
+        const st = this._studio;
+        const entry = {
+            uid: `q_${Date.now()}_${song.id}`,
+            songId: song.id,
+            title: song.title,
+            artist: song.artist || '',
+            overrideKey: song.song_key || '',
+            slotLabel: '',
+            setlistId: st.setlistId
+        };
+        if (playNext) {
+            const insertAt = Math.min(st.queue.length, st.queueIndex + 1);
+            st.queue.splice(insertAt, 0, entry);
+        } else {
+            st.queue.push(entry);
+        }
+        st.playlist = st.queue;
+        this.renderQueuePanel();
+        this.showLiveCueToast(playNext ? `Queued Next: ${song.title}` : `Added to Queue: ${song.title}`);
+        if (this._live.mode === 'host') {
+            this.broadcastLiveState({ queue: this.getLightweightLiveQueue() });
+        }
+    },
+
+    moveQueueItem: function(idx, dir) {
+        const toIdx = idx + dir;
+        this.reorderQueueItem(idx, toIdx);
+    },
+
+    reorderQueueItem: function(fromIdx, toIdx) {
+        const st = this._studio;
+        if (fromIdx < 0 || toIdx < 0 || fromIdx >= st.queue.length || toIdx >= st.queue.length || fromIdx === toIdx) return;
+        const currentUid = st.queue[st.queueIndex] ? st.queue[st.queueIndex].uid : null;
+        const [moved] = st.queue.splice(fromIdx, 1);
+        st.queue.splice(toIdx, 0, moved);
+        if (currentUid) {
+            const newCurIdx = st.queue.findIndex((x) => x.uid === currentUid);
+            if (newCurIdx >= 0) st.queueIndex = newCurIdx;
+        }
+        st.playlist = st.queue;
+        st.playlistIndex = st.queueIndex;
+        this.renderQueuePanel();
+        if (this._live.mode === 'host') {
+            this.broadcastLiveState({ queue: this.getLightweightLiveQueue(), songIndex: st.queueIndex });
+        }
+    },
+
+    removeQueueItem: function(idx) {
+        const st = this._studio;
+        if (st.queue.length <= 1 || idx < 0 || idx >= st.queue.length) return;
+        const removedCurrent = (idx === st.queueIndex);
+        st.queue.splice(idx, 1);
+        if (idx < st.queueIndex) st.queueIndex--;
+        if (st.queueIndex >= st.queue.length) st.queueIndex = st.queue.length - 1;
+        st.playlist = st.queue;
+        st.playlistIndex = st.queueIndex;
+        if (removedCurrent && st.queue[st.queueIndex]) {
+            const item = st.queue[st.queueIndex];
+            this.openStudioForSong(item.songId, item.overrideKey, st.queue, st.queueIndex, { preservePersonal: true });
+        } else {
+            this.renderQueuePanel();
+        }
+        if (this._live.mode === 'host') {
+            this.broadcastLiveState({ queue: this.getLightweightLiveQueue(), songIndex: st.queueIndex });
+        }
+    },
+
+    playQueueIndex: function(idx) {
+        const st = this._studio;
+        if (!st.queue[idx]) return;
+        const item = st.queue[idx];
+        this.openStudioForSong(item.songId, item.overrideKey, st.queue, idx, { preservePersonal: true });
+    },
+
+    toggleLoopSong: function() {
+        this._studio.loopSong = !this._studio.loopSong;
+        const btn = document.getElementById('wsDockLoopSongBtn');
+        if (btn) btn.classList.toggle('active', this._studio.loopSong);
+        this.renderQueuePanel();
+    },
+
+    toggleAutoplay: function() {
+        this._studio.autoplayNext = !this._studio.autoplayNext;
+        const btn = document.getElementById('wsDockAutoplayBtn');
+        if (btn) btn.classList.toggle('active', this._studio.autoplayNext);
+        this.renderQueuePanel();
     },
 
     playLineupPlaylist: async function(setlistId, startIndex) {
         const sl = (this._data.setlists || []).find((s) => s.id === setlistId);
         if (!sl || !sl.songs || sl.songs.length === 0) return;
-        const playlist = sl.songs.map((s) => ({
+        const queue = sl.songs.map((s, i) => ({
+            uid: `sl_${sl.id}_${i}_${s.song_id || s.id}`,
             songId: s.song_id || s.id,
+            title: s.title || '',
+            artist: s.artist || '',
             overrideKey: s.override_key || '',
             setlistId: sl.id,
             setlistName: sl.name,
             slotLabel: s.slot_label || '',
             setlistNote: s.setlist_notes || ''
         }));
-        const idx = Math.max(0, Math.min(playlist.length - 1, startIndex || 0));
-        const item = playlist[idx];
-        await this.openStudioForSong(item.songId, item.overrideKey, playlist, idx);
+        const idx = Math.max(0, Math.min(queue.length - 1, startIndex || 0));
+        const item = queue[idx];
+        await this.openStudioForSong(item.songId, item.overrideKey, queue, idx);
     },
 
     openStudioForSong: async function(songId, overrideKey, playlist, playlistIndex, opts = {}) {
-        const song = (this._data.songs || []).find((s) => s.id === Number(songId));
+        const song = (this._data.songs || []).find((s) => Number(s.id) === Number(songId));
         if (!song) return alert('Song not found in songbook.');
 
         this.stopAutoScroll();
         this.closeChordDiagramPopover();
-        this.closeToolsDrawer();
+        this.resetStopConfirm();
         if (window.WorshipAudioEngine) {
             window.WorshipAudioEngine.stop();
             window.WorshipAudioEngine.stopMetronome();
@@ -2894,9 +4012,35 @@ window.V3Worship = {
 
         const st = this._studio;
         st.song = song;
-        st.playlist = Array.isArray(playlist) ? playlist : [];
-        st.playlistIndex = playlistIndex || 0;
-        st.setlistId = (st.playlist[0] && st.playlist[0].setlistId) ? Number(st.playlist[0].setlistId) : 0;
+        if (Array.isArray(playlist) && playlist.length > 0) {
+            st.queue = playlist.map((p, i) => ({
+                uid: p.uid || `q_${i}_${p.songId}`,
+                songId: p.songId,
+                title: p.title || ((this._data.songs || []).find((x) => Number(x.id) === Number(p.songId)) || {}).title || 'Song',
+                artist: p.artist || '',
+                overrideKey: p.overrideKey || '',
+                setlistId: p.setlistId || 0,
+                setlistName: p.setlistName || '',
+                slotLabel: p.slotLabel || '',
+                setlistNote: p.setlistNote || ''
+            }));
+            st.queueIndex = Math.max(0, Math.min(st.queue.length - 1, playlistIndex || 0));
+        } else {
+            st.queue = [{
+                uid: `solo_${song.id}`,
+                songId: song.id,
+                title: song.title,
+                artist: song.artist || '',
+                overrideKey: overrideKey || song.song_key || '',
+                setlistId: 0,
+                slotLabel: '',
+                setlistNote: ''
+            }];
+            st.queueIndex = 0;
+        }
+        st.playlist = st.queue;
+        st.playlistIndex = st.queueIndex;
+        st.setlistId = (st.queue[0] && st.queue[0].setlistId) ? Number(st.queue[0].setlistId) : 0;
         st.baseKey = song.song_key || 'C';
         st.transpose = (overrideKey && song.song_key) ? this.semitoneDiff(song.song_key, overrideKey) : 0;
         if (opts.preservePersonal) {
@@ -2912,81 +4056,122 @@ window.V3Worship = {
         st.loopEnabled = false;
         st.deckSemitones = st.syncPitch ? st.transpose : 0;
         st.activeSectionIdx = -1;
+        st.activeRegionIdx = -1;
+        st.armedRegionIdx = -1;
         st.activeSyncLineIdx = -1;
         st.syncRecording = false;
         st.syncDraftTimings = [];
         st.syncNextCursor = 0;
         st.syncTimings = this.parseSyncArray(song.sync_timings);
+        st.scrollSpeed = (Number.isFinite(Number(song.scroll_speed)) && Number(song.scroll_speed) >= 0.3)
+            ? Math.max(0.3, Math.min(3.0, Number(song.scroll_speed)))
+            : 1.0;
+        st.syncOffset = Number.isFinite(Number(song.sync_offset))
+            ? Math.max(-5.0, Math.min(5.0, Number(song.sync_offset)))
+            : 0;
 
-        document.getElementById('wsStudioCapo').value = String(st.capo);
-        document.getElementById('wsDeckTempo').value = '1';
-        document.getElementById('wsDeckTempoVal').innerText = '100%';
-        document.getElementById('wsDeckLoopBtn').innerText = '\u{1F501} Off';
-        document.getElementById('wsDeckLoopBtn').classList.remove('active');
-        document.getElementById('wsDeckLoopInfo').innerText = '';
-        document.getElementById('wsMetroBtn').classList.remove('active');
-        document.getElementById('wsSyncRecorderBar').style.display = 'none';
-        document.getElementById('wsSyncToggleBtn').classList.remove('active');
+        const capoEl = document.getElementById('wsStudioCapo');
+        if (capoEl) capoEl.value = String(st.capo);
+        const tempoEl = document.getElementById('wsDeckTempo');
+        if (tempoEl) tempoEl.value = '1';
+        const tempoVal = document.getElementById('wsDeckTempoVal');
+        if (tempoVal) tempoVal.innerText = '100%';
+        const loopBtn = document.getElementById('wsDeckLoopBtn');
+        if (loopBtn) { loopBtn.innerText = 'Off'; loopBtn.classList.remove('active'); }
+        const loopInfo = document.getElementById('wsDeckLoopInfo');
+        if (loopInfo) loopInfo.innerText = '';
+        const metroBtn = document.getElementById('wsMetroBtn');
+        if (metroBtn) metroBtn.classList.remove('active');
+        const syncBar = document.getElementById('wsSyncRecorderBar');
+        if (syncBar) syncBar.style.display = 'none';
+        const loopSongBtn = document.getElementById('wsDockLoopSongBtn');
+        if (loopSongBtn) loopSongBtn.classList.toggle('active', st.loopSong);
+        const autoBtn = document.getElementById('wsDockAutoplayBtn');
+        if (autoBtn) autoBtn.classList.toggle('active', st.autoplayNext);
 
-        document.getElementById('wsStudioTitle').innerText = song.title;
-        document.getElementById('wsStudioMeta').innerHTML = `
-            <span class="ws-chip">${this.esc(song.artist || 'Unknown Artist')}</span>
-            <span class="ws-chip key">Master: ${this.esc(song.song_key || 'N/A')}</span>
-            ${overrideKey ? `<span class="ws-chip override">Setlist Key: ${this.esc(overrideKey)}</span>` : ''}
-            ${song.bpm ? `<span class="ws-chip">${this.esc(song.bpm)} BPM &middot; ${this.esc(song.time_signature || '4/4')}</span>` : ''}
-            ${st.playlist.length > 1 ? `<span class="ws-chip">${st.playlistIndex + 1} / ${st.playlist.length}</span>` : ''}
-        `;
-
-        const prevBtn = document.getElementById('wsDockPrevBtn');
-        const nextBtn = document.getElementById('wsDockNextBtn');
-        if (prevBtn) prevBtn.style.display = st.playlist.length > 1 ? 'inline-flex' : 'none';
-        if (nextBtn) nextBtn.style.display = st.playlist.length > 1 ? 'inline-flex' : 'none';
+        const titleEl = document.getElementById('wsStudioTitle');
+        if (titleEl) titleEl.innerText = song.title;
+        const metaEl = document.getElementById('wsStudioMeta');
+        if (metaEl) {
+            metaEl.innerHTML = `
+                <span class="ws-chip">${this.esc(song.artist || 'Unknown Artist')}</span>
+                <span class="ws-chip key">Master: ${this.esc(song.song_key || 'N/A')}</span>
+                ${overrideKey ? `<span class="ws-chip override">Setlist Key: ${this.esc(overrideKey)}</span>` : ''}
+                ${song.bpm ? `<span class="ws-chip">${this.esc(song.bpm)} BPM &middot; ${this.esc(song.time_signature || '4/4')}</span>` : ''}
+                ${st.queue.length > 1 ? `<span class="ws-chip">${st.queueIndex + 1} / ${st.queue.length}</span>` : ''}
+            `;
+        }
 
         const pdfBtn = document.getElementById('wsStudioPdfBtn');
-        if (pdfBtn) pdfBtn.style.display = song.chord_chart_url ? 'inline-block' : 'none';
+        if (pdfBtn) pdfBtn.style.display = song.chord_chart_url ? 'inline-flex' : 'none';
 
         const arrBox = document.getElementById('wsStudioArrangementBox');
-        const plItem = st.playlist[st.playlistIndex];
+        const plItem = st.queue[st.queueIndex];
         const plNote = plItem ? [plItem.slotLabel ? `[${plItem.slotLabel}]` : '', plItem.setlistNote].filter(Boolean).join(' ') : '';
         const combinedArr = [song.arrangement_notes, plNote].filter(Boolean).join('  |  ');
-        arrBox.style.display = combinedArr ? 'block' : 'none';
-        arrBox.innerText = combinedArr ? `Roadmap: ${combinedArr}` : '';
+        if (arrBox) {
+            arrBox.style.display = combinedArr ? 'block' : 'none';
+            arrBox.innerText = combinedArr ? `Roadmap: ${combinedArr}` : '';
+        }
 
         this.applyDarkStageTheme();
+        this.updateScrollSpeedUi();
         this.setStudioView(st.view);
-        document.getElementById('worshipStudioModal').classList.add('active');
+
+        const modal = document.getElementById('worshipStudioModal');
+        if (modal) modal.classList.add('active');
         const sheet = document.getElementById('wsStudioChordSheet');
         if (sheet) sheet.scrollTop = 0;
 
+        this.applySidePanelState();
         this.requestWakeLock();
-        this.renderStageLiveUi();
         await this.setupStudioMedia(song);
+
+        // Load saved audio regions or auto-derive from ChordPro section headers + sync_timings
+        const engDur = window.WorshipAudioEngine ? (window.WorshipAudioEngine.getState().duration || 240) : 240;
+        const savedRegions = this.parseRegionsArray(song.audio_regions);
+        st.regions = savedRegions.length > 0
+            ? savedRegions
+            : this.deriveDefaultRegions(st.sections, st.syncTimings, engDur);
+        this.syncRegionsToEngine();
+
+        this.renderQueuePanel();
+        this.renderTimestampEditor();
+        this.renderStageLiveUi();
+        this.applySafetyLocksUi();
+
+        if (opts.autoPlay && window.WorshipAudioEngine) {
+            await window.WorshipAudioEngine.play();
+            if (st.isSilentTimerMode && !st.autoScrollRunning) this.toggleAutoScroll();
+        }
 
         if (this._live.mode === 'host' && st.setlistId === this._live.setlistId) {
             this.broadcastLiveState({
-                songIndex: st.playlistIndex,
+                songIndex: st.queueIndex,
                 songId: song.id,
                 songTitle: song.title,
                 overrideKey: this.formatKeyName(st.baseKey, st.transpose),
                 transpose: st.transpose,
+                queue: this.getLightweightLiveQueue(),
+                activeRegionIdx: -1,
+                activeRegionName: '',
+                armedRegionIdx: -1,
+                armedRegionName: '',
                 sectionIdx: -1,
-                sectionName: ''
+                sectionName: '',
+                playheadSec: 0
             });
         }
     },
 
     setupStudioMedia: async function(song) {
-        const deck = document.getElementById('wsStudioAudioDeck');
-        const dockPlay = document.getElementById('wsDockPlayBtn');
         const ytBox = document.getElementById('wsStudioYtContainer');
         const toggleYtBtn = document.getElementById('wsToggleYtBtn');
         const loadMsg = document.getElementById('wsDeckLoadStatus');
-        const stemsBox = document.getElementById('wsStemsMixerContainer');
+        const modePill = document.getElementById('wsPlaybarModeBadge');
+        const modeBadge = document.getElementById('wsDeckModeBadge');
 
-        ytBox.innerHTML = '';
-        ytBox.style.display = 'none';
-        stemsBox.style.display = 'none';
-        stemsBox.innerHTML = '';
+        if (ytBox) { ytBox.innerHTML = ''; ytBox.style.display = 'none'; }
 
         const trackMap = {};
         if (song.stem_vocals_path) trackMap.vocals = `/api/worship/v2/media/${song.stem_vocals_path}`;
@@ -2996,66 +4181,86 @@ window.V3Worship = {
         if (song.local_audio_path) trackMap.main   = `/api/worship/v2/media/${song.local_audio_path}`;
         else if (song.audio_url)   trackMap.main   = this.formatMediaUrl(song.audio_url);
 
-        const hasAudio = Object.keys(trackMap).length > 0 && !this._isOffline;
-        const hasYt = Boolean(this.extractYoutubeId(song.youtube_url)) && !this._isOffline;
+        const navOffline = (typeof navigator !== 'undefined' && navigator.onLine === false)
+            || (typeof window !== 'undefined' && window.koinoniaAuthStatus === 'offline-readonly');
+        const hasAudio = Object.keys(trackMap).length > 0 && !this._isOffline && !navOffline;
+        const hasYt = Boolean(this.extractYoutubeId(song.youtube_url)) && !this._isOffline && !navOffline;
         this._studio.hasPlayableAudio = hasAudio;
-        if (toggleYtBtn) toggleYtBtn.style.display = hasYt ? 'inline-block' : 'none';
+        this._studio.isSilentTimerMode = !hasAudio;
+        if (toggleYtBtn) toggleYtBtn.style.display = hasYt ? 'inline-flex' : 'none';
+
+        const activateSilentFallback = (note) => {
+            this._studio.hasPlayableAudio = false;
+            this._studio.isSilentTimerMode = true;
+            const maxSync = (this._studio.syncTimings || []).reduce((acc, t) => Math.max(acc, Number(t.time) || 0), 0);
+            const estDur = Math.max(180, Math.ceil(maxSync + 20));
+            if (window.WorshipAudioEngine && typeof window.WorshipAudioEngine.configureSilentTimer === 'function') {
+                window.WorshipAudioEngine.configureSilentTimer(estDur);
+            }
+            if (modePill) { modePill.style.display = 'inline-block'; modePill.innerText = 'Lyrics Timer'; }
+            if (modeBadge) modeBadge.innerText = 'Lyrics-Only Silent Timer + Voice Cues';
+            if (loadMsg) {
+                loadMsg.style.display = note ? 'block' : 'none';
+                loadMsg.innerText = note || '';
+            }
+            this.renderStemsMixer([]);
+        };
 
         if (hasAudio && window.WorshipAudioEngine) {
-            deck.style.display = 'block';
-            if (dockPlay) dockPlay.style.display = 'inline-flex';
-            loadMsg.style.display = 'block';
-            loadMsg.innerText = 'Decoding audio tracks for real-time key shifting...';
-
+            if (modePill) modePill.style.display = 'none';
+            if (loadMsg) {
+                loadMsg.style.display = 'block';
+                loadMsg.innerText = 'Decoding audio tracks for real-time key shifting...';
+            }
             try {
                 const res = await window.WorshipAudioEngine.loadTracks(trackMap);
                 if (!res.ok) throw new Error(res.error || 'Could not decode audio.');
-                loadMsg.style.display = 'none';
-
+                if (loadMsg) loadMsg.style.display = 'none';
                 const isStems = res.mode === 'stems';
-                document.getElementById('wsDeckModeBadge').innerText = isStems
-                    ? `4-Stem Rehearsal Mixer + Key Shifter (${res.stems.length} Stems)`
-                    : 'Real-Time Audio Key-Shifter & Tempo Deck';
-
+                if (modeBadge) {
+                    modeBadge.innerText = isStems
+                        ? `4-Stem + Voice Cues Mixer (${res.stems.length} Stems)`
+                        : 'Audio Key-Shifter + Voice Cues';
+                }
                 window.WorshipAudioEngine.setSemitones(this._studio.deckSemitones);
                 window.WorshipAudioEngine.setTempo(1.0);
                 this.updateDeckPitchLabel();
-
-                if (isStems) this.renderStemsMixer(res.stems);
+                this.renderStemsMixer(isStems ? res.stems : []);
             } catch (err) {
-                loadMsg.style.display = 'block';
-                loadMsg.innerText = `Audio decode note: ${err.message}. Upload MP3 directly via Edit / Stems for reliable key shifting.`;
+                activateSilentFallback(`Offline/Audio fallback (${err.message}). Lyrics-Only Timer active.`);
             }
         } else {
-            deck.style.display = 'none';
-            if (dockPlay) dockPlay.style.display = 'none';
+            activateSilentFallback('');
         }
     },
 
     renderStemsMixer: function(availableStems) {
         const box = document.getElementById('wsStemsMixerContainer');
-        if (!box) return;
+        if (!box || !window.WorshipAudioEngine) return;
         const meta = {
-            vocals: { icon: '&#x1F3A4;', label: 'Vocals' },
-            drums:  { icon: '&#x1F941;', label: 'Drums' },
-            bass:   { icon: '&#x1F3B8;', label: 'Bass' },
-            other:  { icon: '&#x1F3B9;', label: 'Keys / Guitars' }
+            vocals: { icon: this.renderIcon('mic'), label: 'Vocals' },
+            drums:  { icon: this.renderIcon('music'), label: 'Drums' },
+            bass:   { icon: this.renderIcon('music'), label: 'Bass' },
+            other:  { icon: this.renderIcon('sliders'), label: 'Keys / Guitars' },
+            cues:   { icon: this.renderIcon('volume'), label: 'Voice Cues (Local)' }
         };
-        const st = window.WorshipAudioEngine.getState().stemState;
+        const st = window.WorshipAudioEngine.getState().stemState || {};
+        const channels = [...(Array.isArray(availableStems) ? availableStems : []), 'cues'];
         box.style.display = 'grid';
-        box.innerHTML = availableStems.map((slot) => {
-            const info = meta[slot] || { icon: '&#x1F3B5;', label: slot };
+        box.innerHTML = channels.map((slot) => {
+            const info = meta[slot] || { icon: this.renderIcon('music'), label: slot };
             const s = st[slot] || { volume: 1, muted: false, solo: false };
+            const isCues = slot === 'cues';
             return `
-                <div class="ws-stem-strip">
+                <div class="ws-stem-strip ${isCues ? 'is-cues' : ''}">
                     <div class="ws-stem-head">
-                        <span>${info.icon} ${this.esc(info.label)}</span>
+                        <span style="display:inline-flex; align-items:center; gap:5px;">${info.icon} ${this.esc(info.label)}</span>
                         <div style="display:flex; gap:4px;">
                             <button type="button" class="ws-stem-btn ${s.muted ? 'muted' : ''}" id="wsStemMute_${this.esc(slot)}" data-action="stem-mute" data-slot="${this.esc(slot)}">M</button>
                             <button type="button" class="ws-stem-btn ${s.solo ? 'solo' : ''}" id="wsStemSolo_${this.esc(slot)}" data-action="stem-solo" data-slot="${this.esc(slot)}">S</button>
                         </div>
                     </div>
-                    <input type="range" min="0" max="1.25" step="0.05" value="${Number(s.volume)}" style="width:100%; accent-color:#10B981;" data-action="stem-vol" data-slot="${this.esc(slot)}">
+                    <input type="range" min="0" max="1.25" step="0.05" value="${Number(s.volume)}" style="width:100%; accent-color:${isCues ? '#F59E0B' : '#10B981'};" data-action="stem-vol" data-slot="${this.esc(slot)}">
                 </div>
             `;
         }).join('');
@@ -3095,22 +4300,86 @@ window.V3Worship = {
                 }
                 if (curEl) curEl.innerText = this.fmtTime(cur);
                 if (durEl) durEl.innerText = this.fmtTime(dur);
-                if (remEl && dur > 0) remEl.innerText = '-' + this.fmtTime(Math.max(0, dur - cur));
+                if (remEl && dur > 0) {
+                    const rem = Math.max(0, dur - cur);
+                    remEl.innerText = '-' + this.fmtTime(rem);
+                    const isPlayingNow = window.WorshipAudioEngine.getState().isPlaying;
+                    remEl.classList.toggle('is-ending-soon', Boolean(isPlayingNow && rem <= 30 && rem > 0));
+                }
                 this.updateSyncedPlaybackLine(cur);
             },
             onStateChange: (state) => {
-                const playBtn = document.getElementById('wsDeckPlayBtn');
                 const dockPlay = document.getElementById('wsDockPlayBtn');
-                if (playBtn) playBtn.innerText = state.isPlaying ? '\u23F8 Pause' : '\u25B6 Play';
-                if (dockPlay) dockPlay.innerHTML = state.isPlaying ? '&#x23F8;' : '&#x25B6;';
+                if (dockPlay) {
+                    dockPlay.innerHTML = state.isPlaying
+                        ? `${this.renderIcon('pause')}<span class="ws-pb-label" id="wsDockPlayLabel">Pause</span>`
+                        : `${this.renderIcon('play')}<span class="ws-pb-label" id="wsDockPlayLabel">Play</span>`;
+                }
                 const durEl = document.getElementById('wsDeckTimeDur');
                 const remEl = document.getElementById('wsDeckTimeRem');
                 if (durEl && state.duration > 0) durEl.innerText = this.fmtTime(state.duration);
-                if (remEl && state.duration > 0) remEl.innerText = '-' + this.fmtTime(Math.max(0, state.duration - state.currentTime));
+                if (remEl && state.duration > 0) {
+                    const rem = Math.max(0, state.duration - state.currentTime);
+                    remEl.innerText = '-' + this.fmtTime(rem);
+                    remEl.classList.toggle('is-ending-soon', Boolean(state.isPlaying && rem <= 30 && rem > 0));
+                }
+                this.applySafetyLocksUi();
+                if (this._live.mode === 'host') {
+                    const nowMs = Date.now();
+                    if (nowMs - this._live.lastPlayheadBroadcast > 400) {
+                        this._live.lastPlayheadBroadcast = nowMs;
+                        this.broadcastLiveState({
+                            isPlaying: Boolean(state.isPlaying),
+                            playheadSec: Math.round((state.currentTime || 0) * 100) / 100
+                        });
+                    }
+                }
             },
-            onEnded: () => {
-                if (this._studio.playlist.length > 1 && this._studio.playlistIndex < this._studio.playlist.length - 1) {
-                    this.studioNextSong();
+            onRegionChange: (info) => {
+                if (!info) return;
+                this._studio.activeRegionIdx = Number.isInteger(info.activeRegionIdx) ? info.activeRegionIdx : -1;
+                this._studio.armedRegionIdx = Number.isInteger(info.armedRegionIdx) ? info.armedRegionIdx : -1;
+                this.renderSectionRibbon();
+                if (info.activeRegion) {
+                    this.scrollToSectionByNameOrIdx(this._studio.activeRegionIdx, info.activeRegion.name);
+                }
+                if (info.reason === 'pause') {
+                    this.showLiveCueToast('Paused at section end');
+                }
+            },
+            onRegionTransition: (meta) => {
+                if (!meta || !meta.target) return;
+                if (meta.reason === 'armed') {
+                    this.speakVoiceCue(meta.target.name, 'transition');
+                    this.showLiveCueToast(`Now: ${meta.target.name}`);
+                    if (this._live.mode === 'host') {
+                        this.broadcastLiveState({
+                            activeRegionIdx: meta.toIdx,
+                            activeRegionName: meta.target.name,
+                            armedRegionIdx: -1,
+                            armedRegionName: '',
+                            playheadSec: meta.target.start
+                        });
+                    }
+                }
+            },
+            onEnded: async () => {
+                this.stopAutoScroll();
+                const st = this._studio;
+                // Per-song Loop takes priority over Autoplay Next
+                if (st.loopSong && window.WorshipAudioEngine) {
+                    await window.WorshipAudioEngine.seek(0);
+                    await window.WorshipAudioEngine.play();
+                    if (st.isSilentTimerMode) this.toggleAutoScroll();
+                    return;
+                }
+                if (st.autoplayNext && st.queue.length > 1 && st.queueIndex < st.queue.length - 1) {
+                    const nextIdx = st.queueIndex + 1;
+                    const item = st.queue[nextIdx];
+                    await this.openStudioForSong(item.songId, item.overrideKey, st.queue, nextIdx, {
+                        preservePersonal: true,
+                        autoPlay: true
+                    });
                 }
             }
         });
@@ -3121,19 +4390,62 @@ window.V3Worship = {
         return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     },
 
+    resetStopConfirm: function() {
+        this._safetyLocks.stopConfirmUntil = 0;
+        if (this._safetyLocks.stopConfirmTimer) {
+            clearTimeout(this._safetyLocks.stopConfirmTimer);
+            this._safetyLocks.stopConfirmTimer = null;
+        }
+        const btn = document.getElementById('wsDockStopBtn');
+        const lbl = document.getElementById('wsDockStopLabel');
+        if (btn) btn.classList.remove('is-confirm-stop');
+        if (lbl) lbl.innerText = 'Stop';
+    },
+
     deckTogglePlay: async function() {
         if (!window.WorshipAudioEngine) return;
         const st = window.WorshipAudioEngine.getState();
-        if (st.isPlaying) window.WorshipAudioEngine.pause();
-        else await window.WorshipAudioEngine.play();
+        if (st.isPlaying) {
+            window.WorshipAudioEngine.pause();
+            if (this._studio.isSilentTimerMode) this.stopAutoScroll();
+        } else {
+            await window.WorshipAudioEngine.play();
+            if (this._studio.isSilentTimerMode && !this._studio.autoScrollRunning && (this._studio.syncTimings || []).length === 0) {
+                this.toggleAutoScroll();
+            }
+        }
     },
 
     deckStop: function() {
-        if (window.WorshipAudioEngine) window.WorshipAudioEngine.stop();
+        if (!window.WorshipAudioEngine) return;
+        const engState = window.WorshipAudioEngine.getState();
+        // Double-Tap Stop Protection while playing on stage
+        if (engState.isPlaying && this._safetyLocks.doubleStop) {
+            const now = Date.now();
+            if (now > this._safetyLocks.stopConfirmUntil) {
+                this._safetyLocks.stopConfirmUntil = now + 2000;
+                const btn = document.getElementById('wsDockStopBtn');
+                const lbl = document.getElementById('wsDockStopLabel');
+                if (btn) btn.classList.add('is-confirm-stop');
+                if (lbl) lbl.innerText = 'Tap Again to Stop';
+                if (this._safetyLocks.stopConfirmTimer) clearTimeout(this._safetyLocks.stopConfirmTimer);
+                this._safetyLocks.stopConfirmTimer = setTimeout(() => this.resetStopConfirm(), 2000);
+                return;
+            }
+        }
+        this.resetStopConfirm();
+        this.stopAutoScroll();
+        window.WorshipAudioEngine.stop();
     },
 
     deckSeek: function(val) {
-        if (window.WorshipAudioEngine) window.WorshipAudioEngine.seek(parseFloat(val));
+        if (!window.WorshipAudioEngine) return;
+        const playing = window.WorshipAudioEngine.getState().isPlaying;
+        if (this._safetyLocks.lockScrub && playing) {
+            this.showLiveCueToast('Scrub locked while playing');
+            return;
+        }
+        window.WorshipAudioEngine.seek(parseFloat(val));
     },
 
     updateDeckPitchLabel: function() {
@@ -3162,7 +4474,8 @@ window.V3Worship = {
 
     setDeckTempo: function(val) {
         const t = parseFloat(val) || 1.0;
-        document.getElementById('wsDeckTempoVal').innerText = `${Math.round(t * 100)}%`;
+        const el = document.getElementById('wsDeckTempoVal');
+        if (el) el.innerText = `${Math.round(t * 100)}%`;
         if (window.WorshipAudioEngine) window.WorshipAudioEngine.setTempo(t);
     },
 
@@ -3172,7 +4485,8 @@ window.V3Worship = {
         if (which === 'a') this._studio.loopA = cur;
         else this._studio.loopB = cur;
         window.WorshipAudioEngine.setLoopPoints(this._studio.loopA, this._studio.loopB, this._studio.loopEnabled);
-        document.getElementById('wsDeckLoopInfo').innerText = `${this.fmtTime(this._studio.loopA)}-${this.fmtTime(this._studio.loopB)}`;
+        const info = document.getElementById('wsDeckLoopInfo');
+        if (info) info.innerText = `${this.fmtTime(this._studio.loopA)}-${this.fmtTime(this._studio.loopB)}`;
     },
 
     toggleDeckLoop: function() {
@@ -3184,9 +4498,12 @@ window.V3Worship = {
         this._studio.loopEnabled = !this._studio.loopEnabled;
         window.WorshipAudioEngine.setLoopPoints(this._studio.loopA, this._studio.loopB, this._studio.loopEnabled);
         const btn = document.getElementById('wsDeckLoopBtn');
-        btn.innerText = this._studio.loopEnabled ? '\u{1F501} On' : '\u{1F501} Off';
-        btn.classList.toggle('active', this._studio.loopEnabled);
-        document.getElementById('wsDeckLoopInfo').innerText = `${this.fmtTime(this._studio.loopA)}-${this.fmtTime(this._studio.loopB)}`;
+        if (btn) {
+            btn.innerText = this._studio.loopEnabled ? 'On' : 'Off';
+            btn.classList.toggle('active', this._studio.loopEnabled);
+        }
+        const info = document.getElementById('wsDeckLoopInfo');
+        if (info) info.innerText = `${this.fmtTime(this._studio.loopA)}-${this.fmtTime(this._studio.loopB)}`;
     },
 
     transposeStudio: function(delta) {
@@ -3208,7 +4525,8 @@ window.V3Worship = {
     resetStudioTranspose: function() {
         this._studio.transpose = 0;
         this._studio.capo = 0;
-        document.getElementById('wsStudioCapo').value = '0';
+        const capoEl = document.getElementById('wsStudioCapo');
+        if (capoEl) capoEl.value = '0';
         if (this._studio.syncPitch && this._studio.hasPlayableAudio) {
             this._studio.deckSemitones = 0;
             if (window.WorshipAudioEngine) window.WorshipAudioEngine.setSemitones(0);
@@ -3227,9 +4545,12 @@ window.V3Worship = {
 
     setStudioView: function(view) {
         this._studio.view = view;
-        document.getElementById('wsViewChordsBtn').classList.toggle('active', view === 'chords');
-        document.getElementById('wsViewNashvilleBtn').classList.toggle('active', view === 'nashville');
-        document.getElementById('wsViewLyricsBtn').classList.toggle('active', view === 'lyrics');
+        const c = document.getElementById('wsViewChordsBtn');
+        const n = document.getElementById('wsViewNashvilleBtn');
+        const l = document.getElementById('wsViewLyricsBtn');
+        if (c) c.classList.toggle('active', view === 'chords');
+        if (n) n.classList.toggle('active', view === 'nashville');
+        if (l) l.classList.toggle('active', view === 'lyrics');
         this.renderChordProSheet();
     },
 
@@ -3240,26 +4561,47 @@ window.V3Worship = {
 
     toggleAutoScroll: function() {
         const btn = document.getElementById('wsAutoScrollBtn');
-        if (this._studio.autoScrollTimer) {
+        if (this._studio.autoScrollRunning) {
             this.stopAutoScroll();
             return;
         }
         const sheet = document.getElementById('wsStudioChordSheet');
         if (!sheet) return;
+        this._studio.autoScrollRunning = true;
+        this._studio.autoScrollLastTs = 0;
+        this._studio.autoScrollAccum = 0;
         if (btn) btn.classList.add('active');
-        this._studio.autoScrollTimer = setInterval(() => {
-            if (Date.now() < this._studio.autoScrollPausedUntil) return;
-            sheet.scrollTop += 1;
-            if (sheet.scrollTop + sheet.clientHeight >= sheet.scrollHeight - 2) {
-                this.stopAutoScroll();
+
+        const stepScroll = (ts) => {
+            if (!this._studio.autoScrollRunning) return;
+            if (!this._studio.autoScrollLastTs) this._studio.autoScrollLastTs = ts;
+            const dt = Math.min(0.1, (ts - this._studio.autoScrollLastTs) / 1000);
+            this._studio.autoScrollLastTs = ts;
+
+            if (Date.now() >= this._studio.autoScrollPausedUntil) {
+                // Base 18 px/sec scaled by per-song continuous scrollSpeed (0.3x..3.0x)
+                const pxPerSec = 18 * (Number(this._studio.scrollSpeed) || 1.0);
+                this._studio.autoScrollAccum += pxPerSec * dt;
+                if (this._studio.autoScrollAccum >= 1) {
+                    const whole = Math.floor(this._studio.autoScrollAccum);
+                    this._studio.autoScrollAccum -= whole;
+                    sheet.scrollTop += whole;
+                }
+                if (sheet.scrollTop + sheet.clientHeight >= sheet.scrollHeight - 2) {
+                    this.stopAutoScroll();
+                    return;
+                }
             }
-        }, 62);
+            this._studio.autoScrollRaf = requestAnimationFrame(stepScroll);
+        };
+        this._studio.autoScrollRaf = requestAnimationFrame(stepScroll);
     },
 
     stopAutoScroll: function() {
-        if (this._studio.autoScrollTimer) {
-            clearInterval(this._studio.autoScrollTimer);
-            this._studio.autoScrollTimer = null;
+        this._studio.autoScrollRunning = false;
+        if (this._studio.autoScrollRaf) {
+            if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this._studio.autoScrollRaf);
+            this._studio.autoScrollRaf = null;
         }
         const btn = document.getElementById('wsAutoScrollBtn');
         if (btn) btn.classList.remove('active');
@@ -3312,25 +4654,27 @@ window.V3Worship = {
 
     studioPrevSong: function() {
         const st = this._studio;
-        if (st.playlist.length < 2) return;
-        const nextIdx = (st.playlistIndex - 1 + st.playlist.length) % st.playlist.length;
-        const item = st.playlist[nextIdx];
-        this.openStudioForSong(item.songId, item.overrideKey, st.playlist, nextIdx, { preservePersonal: true });
+        if (st.queue.length < 2) return;
+        const nextIdx = (st.queueIndex - 1 + st.queue.length) % st.queue.length;
+        const item = st.queue[nextIdx];
+        this.openStudioForSong(item.songId, item.overrideKey, st.queue, nextIdx, { preservePersonal: true });
     },
 
     studioNextSong: function() {
         const st = this._studio;
-        if (st.playlist.length < 2) return;
-        const nextIdx = (st.playlistIndex + 1) % st.playlist.length;
-        const item = st.playlist[nextIdx];
-        this.openStudioForSong(item.songId, item.overrideKey, st.playlist, nextIdx, { preservePersonal: true });
+        if (st.queue.length < 2) return;
+        const nextIdx = (st.queueIndex + 1) % st.queue.length;
+        const item = st.queue[nextIdx];
+        this.openStudioForSong(item.songId, item.overrideKey, st.queue, nextIdx, { preservePersonal: true });
     },
 
     closeStudio: function() {
         this.stopAutoScroll();
         this.closeChordDiagramPopover();
-        this.closeToolsDrawer();
+        this.resetStopConfirm();
         this.releaseWakeLock();
+        const menu = document.getElementById('wsSafetyLockMenu');
+        if (menu) menu.style.display = 'none';
         if (this._live.mode === 'follower') {
             this.leaveLiveMdSession();
         }

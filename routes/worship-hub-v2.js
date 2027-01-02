@@ -17,6 +17,7 @@ const VALID_SLOTS = Object.freeze({
 const ALLOWED_AUDIO_EXTS = new Set(['.mp3', '.wav', '.m4a', '.ogg', '.aac', '.flac', '.webm']);
 const SETLIST_CATEGORIES = new Set(['Worship / GIG', 'Hataw', 'Holy Mass / Choir', 'Practice / Other']);
 const SONG_CATEGORIES = new Set(['Worship', 'Hataw', 'Holy Mass', 'Other']);
+const VALID_REGION_MODES = new Set(['continue', 'repeat_once', 'repeat', 'skip', 'pause']);
 const LIVE_ROOM_IDLE_TTL_MS = 4 * 60 * 60 * 1000; // 4 hours
 
 function normalizeSetlistCategory(val) {
@@ -48,6 +49,86 @@ function parseSyncTimings(raw) {
     return Array.from(byLine.entries())
         .sort((a, b) => a[0] - b[0])
         .map(([lineIdx, time]) => ({ lineIdx, time }));
+}
+
+function parseAudioRegions(raw) {
+    if (raw == null || raw === '') return [];
+    let arr = raw;
+    if (typeof raw === 'string') {
+        try { arr = JSON.parse(raw); } catch (_) { return []; }
+    }
+    if (!Array.isArray(arr)) return [];
+    const cleaned = [];
+    const seenIds = new Set();
+    for (let i = 0; i < arr.length && cleaned.length < 64; i++) {
+        const item = arr[i];
+        if (!item || typeof item !== 'object') continue;
+        const name = String(item.name || '').trim().slice(0, 60);
+        if (!name) continue;
+        const start = Number(item.start);
+        if (!Number.isFinite(start) || start < 0 || start > 7200) continue;
+        const rawEnd = item.end !== undefined && item.end !== null ? Number(item.end) : start;
+        const end = (Number.isFinite(rawEnd) && rawEnd >= start && rawEnd <= 7200) ? rawEnd : start;
+        let id = String(item.id || `reg_${i + 1}`).trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);
+        if (!id || seenIds.has(id)) id = `reg_${i + 1}_${cleaned.length}`;
+        seenIds.add(id);
+        const rawColor = String(item.color || '').trim();
+        const color = /^#[0-9a-fA-F]{6}$/.test(rawColor) ? rawColor : '#3B82F6';
+        const mode = VALID_REGION_MODES.has(String(item.mode || '').trim()) ? String(item.mode).trim() : 'continue';
+        cleaned.push({
+            id,
+            name,
+            start: Math.round(start * 100) / 100,
+            end: Math.round(end * 100) / 100,
+            color,
+            mode
+        });
+    }
+    return cleaned.sort((a, b) => a.start - b.start);
+}
+
+function normalizeScrollSpeed(val) {
+    const num = Number(val);
+    if (!Number.isFinite(num) || num <= 0) return 1.0;
+    return Math.round(Math.max(0.3, Math.min(3.0, num)) * 100) / 100;
+}
+
+function normalizeSyncOffset(val) {
+    const num = Number(val);
+    if (!Number.isFinite(num)) return 0;
+    return Math.round(Math.max(-5.0, Math.min(5.0, num)) * 100) / 100;
+}
+
+function sanitizeLiveQueue(raw) {
+    if (!Array.isArray(raw)) return [];
+    const out = [];
+    for (let i = 0; i < raw.length && out.length < 50; i++) {
+        const it = raw[i];
+        if (!it || typeof it !== 'object') continue;
+        const songId = Number(it.songId);
+        if (!Number.isInteger(songId) || songId <= 0) continue;
+        out.push({
+            songId,
+            title: String(it.title || '').trim().slice(0, 140),
+            overrideKey: String(it.overrideKey || '').trim().slice(0, 16),
+            slotLabel: String(it.slotLabel || '').trim().slice(0, 40)
+        });
+    }
+    return out;
+}
+
+function sanitizeRegionModes(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+    const out = {};
+    const keys = Object.keys(raw).slice(0, 64);
+    for (const k of keys) {
+        const cleanKey = String(k).trim().slice(0, 40);
+        const mode = String(raw[k] || '').trim();
+        if (cleanKey && VALID_REGION_MODES.has(mode)) {
+            out[cleanKey] = mode;
+        }
+    }
+    return out;
 }
 
 function mountWorshipHubV2Routes(app, deps) {
@@ -87,7 +168,7 @@ function mountWorshipHubV2Routes(app, deps) {
         await dbRun(`CREATE TABLE IF NOT EXISTS setlists (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, scheduled_date TEXT, created_at DATETIME)`);
         await dbRun(`CREATE TABLE IF NOT EXISTS setlist_songs (id INTEGER PRIMARY KEY AUTOINCREMENT, setlist_id INTEGER, song_id INTEGER, sort_order INTEGER, UNIQUE(setlist_id, song_id))`);
 
-        // Tier 2, 3 & V2.2 Song columns
+        // Tier 2, 3, V2.2 & V2.3 Song columns
         const songCols = [
             'chordpro TEXT',
             'time_signature TEXT',
@@ -95,6 +176,9 @@ function mountWorshipHubV2Routes(app, deps) {
             'tags TEXT',
             'category TEXT',
             'sync_timings TEXT',
+            'audio_regions TEXT',
+            'scroll_speed REAL',
+            'sync_offset REAL',
             'local_audio_path TEXT',
             'stem_vocals_path TEXT',
             'stem_drums_path TEXT',
@@ -264,6 +348,9 @@ function mountWorshipHubV2Routes(app, deps) {
         return rows.map((r) => ({
             ...r,
             category: r.category || 'Worship',
+            scroll_speed: normalizeScrollSpeed(r.scroll_speed),
+            sync_offset: normalizeSyncOffset(r.sync_offset),
+            audio_regions: r.audio_regions || null,
             usage_count: Number(r.usage_count) || 0,
             last_sung_date: r.last_sung_date || null
         }));
@@ -274,7 +361,8 @@ function mountWorshipHubV2Routes(app, deps) {
         const allSongs = await dbAll(`
             SELECT ss.id AS mapping_id, ss.setlist_id, ss.song_id, ss.sort_order,
                    ss.override_key, ss.slot_label, ss.notes AS setlist_notes, ss.worship_leader_id,
-                   s.title, s.artist, s.song_key, s.bpm, s.time_signature, s.tags, s.category, s.sync_timings,
+                   s.title, s.artist, s.song_key, s.bpm, s.time_signature, s.tags, s.category,
+                   s.sync_timings, s.audio_regions, s.scroll_speed, s.sync_offset,
                    s.audio_url, s.youtube_url, s.chord_chart_url, s.chordpro, s.arrangement_notes,
                    s.local_audio_path, s.stem_vocals_path, s.stem_drums_path, s.stem_bass_path, s.stem_other_path
             FROM setlist_songs ss
@@ -469,31 +557,74 @@ function mountWorshipHubV2Routes(app, deps) {
         try {
             const id = Number(req.params.id);
             if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Invalid song ID.' });
-            const song = await dbGet(`SELECT id FROM songs WHERE id = ?`, [id]);
+            const song = await dbGet(`SELECT id, sync_timings, audio_regions, scroll_speed, sync_offset FROM songs WHERE id = ?`, [id]);
             if (!song) return res.status(404).json({ error: 'Song not found.' });
 
-            const rawTimings = req.body && Object.prototype.hasOwnProperty.call(req.body, 'sync_timings')
-                ? req.body.sync_timings
-                : (req.body && req.body.timings);
+            const body = req.body || {};
+            const hasTimings = Object.prototype.hasOwnProperty.call(body, 'sync_timings') || Object.prototype.hasOwnProperty.call(body, 'timings');
+            const hasRegions = Object.prototype.hasOwnProperty.call(body, 'audio_regions');
+            const hasScrollSpeed = Object.prototype.hasOwnProperty.call(body, 'scroll_speed');
+            const hasSyncOffset = Object.prototype.hasOwnProperty.call(body, 'sync_offset');
 
-            if (rawTimings !== null && rawTimings !== undefined && !Array.isArray(rawTimings)) {
-                return res.status(400).json({ error: 'sync_timings must be an array of { lineIdx, time } objects.' });
+            let cleanedTimings = parseSyncTimings(song.sync_timings);
+            let serializedTimings = song.sync_timings || null;
+            if (hasTimings) {
+                const rawTimings = Object.prototype.hasOwnProperty.call(body, 'sync_timings') ? body.sync_timings : body.timings;
+                if (rawTimings !== null && rawTimings !== undefined && !Array.isArray(rawTimings)) {
+                    return res.status(400).json({ error: 'sync_timings must be an array of { lineIdx, time } objects.' });
+                }
+                cleanedTimings = parseSyncTimings(rawTimings || []);
+                serializedTimings = cleanedTimings.length > 0 ? JSON.stringify(cleanedTimings) : null;
             }
 
-            const cleaned = parseSyncTimings(rawTimings || []);
-            const serialized = cleaned.length > 0 ? JSON.stringify(cleaned) : null;
+            let cleanedRegions = parseAudioRegions(song.audio_regions);
+            let serializedRegions = song.audio_regions || null;
+            if (hasRegions) {
+                const rawRegions = body.audio_regions;
+                if (rawRegions !== null && rawRegions !== undefined && !Array.isArray(rawRegions)) {
+                    return res.status(400).json({ error: 'audio_regions must be an array of region objects.' });
+                }
+                cleanedRegions = parseAudioRegions(rawRegions || []);
+                serializedRegions = cleanedRegions.length > 0 ? JSON.stringify(cleanedRegions) : null;
+            }
+
+            let nextScrollSpeed = normalizeScrollSpeed(song.scroll_speed);
+            if (hasScrollSpeed) {
+                const rawSpeed = Number(body.scroll_speed);
+                if (!Number.isFinite(rawSpeed) || rawSpeed < 0.3 || rawSpeed > 3.0) {
+                    return res.status(400).json({ error: 'scroll_speed must be a number between 0.3 and 3.0.' });
+                }
+                nextScrollSpeed = normalizeScrollSpeed(rawSpeed);
+            }
+
+            let nextSyncOffset = normalizeSyncOffset(song.sync_offset);
+            if (hasSyncOffset) {
+                const rawOffset = Number(body.sync_offset);
+                if (!Number.isFinite(rawOffset) || rawOffset < -5.0 || rawOffset > 5.0) {
+                    return res.status(400).json({ error: 'sync_offset must be a number between -5.0 and 5.0.' });
+                }
+                nextSyncOffset = normalizeSyncOffset(rawOffset);
+            }
+
             const now = getManilaTime();
             const actor = getActor(req.auth);
 
             await dbRun(
-                `UPDATE songs SET sync_timings = ?, updated_by = ?, updated_at = ? WHERE id = ?`,
-                [serialized, actor, now, id]
+                `UPDATE songs SET sync_timings = ?, audio_regions = ?, scroll_speed = ?, sync_offset = ?, updated_by = ?, updated_at = ? WHERE id = ?`,
+                [serializedTimings, serializedRegions, nextScrollSpeed, nextSyncOffset, actor, now, id]
             );
             const updated = await dbGet(`SELECT * FROM songs WHERE id = ?`, [id]);
-            res.json({ success: true, sync_timings: cleaned, song: updated });
+            res.json({
+                success: true,
+                sync_timings: cleanedTimings,
+                audio_regions: cleanedRegions,
+                scroll_speed: nextScrollSpeed,
+                sync_offset: nextSyncOffset,
+                song: updated
+            });
         } catch (err) {
             console.error('[Worship V2] save sync error:', err);
-            res.status(500).json({ error: 'Failed to save audio sync timings.' });
+            res.status(500).json({ error: 'Failed to save audio sync settings.' });
         }
     });
 
@@ -1082,6 +1213,38 @@ function mountWorshipHubV2Routes(app, deps) {
     // ------------------------------------------------------------------
     const liveRooms = new Map();
 
+    function createDefaultLiveRoom(setlistId, setlistName, active, hostYouthId, hostName) {
+        return {
+            setlistId,
+            setlistName: setlistName || '',
+            active: Boolean(active),
+            hostYouthId: hostYouthId || 0,
+            hostName: hostName || '',
+            songIndex: 0,
+            songId: null,
+            songTitle: '',
+            overrideKey: '',
+            transpose: 0,
+            sectionIdx: -1,
+            sectionName: '',
+            queue: [],
+            armedRegionIdx: -1,
+            armedRegionName: '',
+            activeRegionIdx: -1,
+            activeRegionName: '',
+            regionModes: {},
+            isPlaying: false,
+            playheadSec: 0,
+            scrollRatio: 0,
+            cueText: '',
+            cueVoice: false,
+            cueSeq: 0,
+            cueAt: null,
+            updatedAt: Date.now(),
+            clients: new Set()
+        };
+    }
+
     function serializeLiveRoom(room) {
         if (!room || !room.active) {
             return {
@@ -1103,7 +1266,17 @@ function mountWorshipHubV2Routes(app, deps) {
             transpose: Number(room.transpose) || 0,
             sectionIdx: Number.isInteger(room.sectionIdx) ? room.sectionIdx : -1,
             sectionName: room.sectionName || '',
+            queue: Array.isArray(room.queue) ? room.queue : [],
+            armedRegionIdx: Number.isInteger(room.armedRegionIdx) ? room.armedRegionIdx : -1,
+            armedRegionName: room.armedRegionName || '',
+            activeRegionIdx: Number.isInteger(room.activeRegionIdx) ? room.activeRegionIdx : -1,
+            activeRegionName: room.activeRegionName || '',
+            regionModes: (room.regionModes && typeof room.regionModes === 'object') ? room.regionModes : {},
+            isPlaying: Boolean(room.isPlaying),
+            playheadSec: Number.isFinite(Number(room.playheadSec)) ? Number(room.playheadSec) : 0,
+            scrollRatio: Number.isFinite(Number(room.scrollRatio)) ? Number(room.scrollRatio) : 0,
             cueText: room.cueText || '',
+            cueVoice: Boolean(room.cueVoice),
             cueSeq: Number(room.cueSeq) || 0,
             cueAt: room.cueAt || null,
             viewerCount: room.clients.size,
@@ -1187,25 +1360,7 @@ function mountWorshipHubV2Routes(app, deps) {
         const key = String(setlistId);
         let room = liveRooms.get(key);
         if (!room) {
-            room = {
-                setlistId,
-                setlistName: '',
-                active: false,
-                hostYouthId: 0,
-                hostName: '',
-                songIndex: 0,
-                songId: null,
-                songTitle: '',
-                overrideKey: '',
-                transpose: 0,
-                sectionIdx: -1,
-                sectionName: '',
-                cueText: '',
-                cueSeq: 0,
-                cueAt: null,
-                updatedAt: Date.now(),
-                clients: new Set()
-            };
+            room = createDefaultLiveRoom(setlistId, '', false, 0, '');
             liveRooms.set(key, room);
         }
 
@@ -1265,25 +1420,7 @@ function mountWorshipHubV2Routes(app, deps) {
 
             let room = liveRooms.get(key);
             if (!room) {
-                room = {
-                    setlistId,
-                    setlistName: setlist.name || '',
-                    active: true,
-                    hostYouthId: actorYouthId,
-                    hostName: actor,
-                    songIndex: 0,
-                    songId: null,
-                    songTitle: '',
-                    overrideKey: '',
-                    transpose: 0,
-                    sectionIdx: -1,
-                    sectionName: '',
-                    cueText: '',
-                    cueSeq: 0,
-                    cueAt: null,
-                    updatedAt: Date.now(),
-                    clients: new Set()
-                };
+                room = createDefaultLiveRoom(setlistId, setlist.name || '', true, actorYouthId, actor);
                 liveRooms.set(key, room);
             }
 
@@ -1301,13 +1438,32 @@ function mountWorshipHubV2Routes(app, deps) {
             if (b.sectionIdx !== undefined) room.sectionIdx = Number.isInteger(Number(b.sectionIdx)) ? Number(b.sectionIdx) : -1;
             if (b.sectionName !== undefined) room.sectionName = String(b.sectionName || '').trim().slice(0, 80);
 
+            if (b.queue !== undefined) room.queue = sanitizeLiveQueue(b.queue);
+            if (b.armedRegionIdx !== undefined) room.armedRegionIdx = Number.isInteger(Number(b.armedRegionIdx)) ? Number(b.armedRegionIdx) : -1;
+            if (b.armedRegionName !== undefined) room.armedRegionName = String(b.armedRegionName || '').trim().slice(0, 80);
+            if (b.activeRegionIdx !== undefined) room.activeRegionIdx = Number.isInteger(Number(b.activeRegionIdx)) ? Number(b.activeRegionIdx) : -1;
+            if (b.activeRegionName !== undefined) room.activeRegionName = String(b.activeRegionName || '').trim().slice(0, 80);
+            if (b.regionModes !== undefined) room.regionModes = sanitizeRegionModes(b.regionModes);
+            if (b.isPlaying !== undefined) room.isPlaying = Boolean(b.isPlaying);
+            if (b.playheadSec !== undefined) {
+                const ph = Number(b.playheadSec);
+                room.playheadSec = Number.isFinite(ph) ? Math.round(Math.max(0, Math.min(7200, ph)) * 100) / 100 : 0;
+            }
+            if (b.scrollRatio !== undefined) {
+                const sr = Number(b.scrollRatio);
+                room.scrollRatio = Number.isFinite(sr) ? Math.round(Math.max(0, Math.min(1, sr)) * 1000) / 1000 : 0;
+            }
+
             if (b.cueText !== undefined) {
                 const cue = String(b.cueText || '').trim().slice(0, 120);
                 room.cueText = cue;
+                room.cueVoice = Boolean(b.cueVoice);
                 if (cue) {
                     room.cueSeq = (room.cueSeq || 0) + 1;
                     room.cueAt = Date.now();
                 }
+            } else if (b.cueVoice !== undefined) {
+                room.cueVoice = Boolean(b.cueVoice);
             }
 
             room.updatedAt = Date.now();
@@ -1321,7 +1477,6 @@ function mountWorshipHubV2Routes(app, deps) {
 
     console.log('[Worship V2] Routes, Live MD SSE & Reminder Cron mounted successfully.');
     return { startReminderScheduler, stopReminderScheduler, schemaReady };
-    return { schemaReady };
 }
 
 module.exports = { mountWorshipHubV2Routes };
