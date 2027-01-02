@@ -1,6 +1,7 @@
 /* ==============================================================================
-   FIRE OF GOD (FOG) — WORSHIP HUB V2.6 (FOG STAGE PLAYER & REAL-TIME MIXER)
-   Strictly scoped to #worshipTab, #worshipStudioModal, and .ws-* selectors.
+   FIRE OF GOD (FOG) — WORSHIP HUB V2.7 (FOG STAGE PLAYER & OFFLINE AUDIO PACKS)
+   Strictly scoped to #worshipTab, #worshipStudioModal, #worshipSetlistDetailModal,
+   #worshipOfflineManagerModal, and .ws-* selectors.
    Native to FOG Portal warm minimalist palette (#FAF8F5 / #FFFFFF / #EA580C).
    ============================================================================== */
 
@@ -103,15 +104,278 @@
     background: #ECFDF5;
     color: #047857;
     border: 1px solid #A7F3D0;
+    cursor: pointer;
+    transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.08s ease;
+}
+.ws-offline-pill:hover {
+    background: #D1FAE5;
+    border-color: #6EE7B7;
 }
 .ws-offline-pill.is-offline {
     background: #FFFBEB;
     color: #B45309;
     border-color: #FCD34D;
 }
+.ws-offline-mgr-btn,
 .ws-offline-refresh-btn {
     font-size: 0.72rem;
     padding: 3px 8px;
+}
+
+/* Smart Past-Setlist Offline Cleanup Banner */
+.ws-offline-cleanup-banner {
+    background: #FFF7ED;
+    border: 1.5px solid #FDBA74;
+    border-radius: 14px;
+    padding: 11px 14px;
+    margin-bottom: 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    color: #9A3412;
+}
+.ws-offline-cleanup-copy {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.84rem;
+    font-weight: 700;
+    flex: 1 1 240px;
+    min-width: 0;
+}
+.ws-offline-cleanup-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+/* Worship Hub Non-Blocking Toast */
+.ws-hub-toast {
+    position: fixed;
+    left: 50%;
+    bottom: 84px;
+    transform: translateX(-50%);
+    z-index: 2100;
+    background: #0F172A;
+    color: #F8FAFC;
+    border: 1px solid #334155;
+    border-radius: 999px;
+    padding: 9px 16px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    box-shadow: 0 10px 26px rgba(15, 23, 42, 0.35);
+    max-width: min(92vw, 480px);
+    text-align: center;
+}
+
+/* Offline Audio Chips & Setlist Detail Pack Bar */
+.ws-chip-offline-audio {
+    background: #ECFDF5 !important;
+    color: #047857 !important;
+    border-color: #A7F3D0 !important;
+}
+.ws-chip-offline-pinned {
+    background: #EFF6FF !important;
+    color: #1D4ED8 !important;
+    border-color: #BFDBFE !important;
+}
+
+#worshipSetlistDetailModal .ws-offline-pack-bar {
+    background: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    border-radius: 12px;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+#worshipSetlistDetailModal .ws-offline-pack-bar.is-saved {
+    background: #ECFDF5;
+    border-color: #A7F3D0;
+}
+#worshipSetlistDetailModal .ws-offline-pack-bar.is-downloading {
+    background: #EFF6FF;
+    border-color: #BFDBFE;
+}
+.ws-offline-pack-info {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    flex: 1 1 220px;
+    min-width: 0;
+}
+.ws-offline-pack-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.82rem;
+    font-weight: 800;
+    color: #0F172A;
+}
+.ws-offline-pack-sub {
+    font-size: 0.74rem;
+    color: #475569;
+}
+.ws-offline-pack-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.ws-offline-progress-track {
+    width: 100%;
+    height: 7px;
+    background: #DBEAFE;
+    border-radius: 999px;
+    overflow: hidden;
+    margin-top: 4px;
+}
+.ws-offline-progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #0284C7 0%, #10B981 100%);
+    border-radius: 999px;
+    transition: width 0.18s ease;
+}
+
+/* Offline Audio Storage Manager Modal (#worshipOfflineManagerModal) */
+#worshipOfflineManagerModal .ws-offline-mgr-modal {
+    padding: 18px;
+}
+#worshipOfflineManagerModal .ws-offline-mgr-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--ftu-border-soft, #F1EAE1);
+    margin-bottom: 12px;
+}
+#worshipOfflineManagerModal .ws-offline-mgr-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--ftu-ink, #1C1917);
+}
+#worshipOfflineManagerModal .ws-offline-mgr-title-wrap h2 {
+    margin: 0;
+    font-size: 1.12rem;
+}
+#worshipOfflineManagerModal .ws-offline-summary-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 10px;
+}
+#worshipOfflineManagerModal .ws-offline-stat-card {
+    background: var(--ftu-subtle, #F6F3EE);
+    border: 1px solid var(--ftu-border, #EAE3DA);
+    border-radius: 12px;
+    padding: 10px;
+    text-align: center;
+}
+#worshipOfflineManagerModal .ws-offline-stat-val {
+    font-size: 1.05rem;
+    font-weight: 900;
+    color: var(--ftu-ink, #1C1917);
+}
+#worshipOfflineManagerModal .ws-offline-stat-lbl {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--ftu-muted, #6B655F);
+    margin-top: 2px;
+}
+#worshipOfflineManagerModal .ws-offline-note {
+    font-size: 0.77rem;
+    color: #57534E;
+    background: #FFFBEB;
+    border: 1px solid #FDE68A;
+    border-radius: 10px;
+    padding: 8px 10px;
+    margin-bottom: 12px;
+}
+#worshipOfflineManagerModal .ws-offline-mgr-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 46vh;
+    overflow-y: auto;
+    margin-bottom: 14px;
+}
+#worshipOfflineManagerModal .ws-offline-mgr-row {
+    background: #FFFFFF;
+    border: 1px solid var(--ftu-border, #EAE3DA);
+    border-radius: 12px;
+    padding: 10px 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+#worshipOfflineManagerModal .ws-offline-mgr-row.is-past {
+    border-left: 4px solid #F59E0B;
+}
+#worshipOfflineManagerModal .ws-offline-mgr-row.is-pinned {
+    border-left: 4px solid #2563EB;
+}
+#worshipOfflineManagerModal .ws-offline-mgr-row.is-upcoming {
+    border-left: 4px solid #10B981;
+}
+#worshipOfflineManagerModal .ws-offline-mgr-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex: 1 1 200px;
+    min-width: 0;
+}
+#worshipOfflineManagerModal .ws-offline-mgr-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+#worshipOfflineManagerModal .ws-offline-status-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.69rem;
+    font-weight: 800;
+}
+#worshipOfflineManagerModal .ws-offline-status-pill.is-past {
+    background: #FEF3C7;
+    color: #92400E;
+    border: 1px solid #FCD34D;
+}
+#worshipOfflineManagerModal .ws-offline-status-pill.is-upcoming {
+    background: #ECFDF5;
+    color: #047857;
+    border: 1px solid #A7F3D0;
+}
+#worshipOfflineManagerModal .ws-offline-status-pill.is-pinned {
+    background: #EFF6FF;
+    color: #1D4ED8;
+    border: 1px solid #BFDBFE;
+}
+#worshipOfflineManagerModal .ws-offline-mgr-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-top: 10px;
+    border-top: 1px solid var(--ftu-border-soft, #F1EAE1);
+}
+@media (max-width: 520px) {
+    #worshipOfflineManagerModal .ws-offline-summary-grid {
+        grid-template-columns: 1fr;
+    }
 }
 
 /* Live MD Active Banner */

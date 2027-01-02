@@ -817,7 +817,7 @@ test('v254 (4): White-label guardrail (ZERO third-party product names) + core Wo
     assert.ok(tabHtml.includes('src="/img/logo.png"'));
     assert.ok(modalsHtml.includes('src="/img/logo.png"'));
 
-    // SW fog-portal-v254 precache parity preserved (never bumped by agent)
-    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v254'"));
-    assert.ok(indexHtml.includes('/js/v3-worship.js?v=254') && indexHtml.includes('/js/worship-audio-engine.js?v=254') && indexHtml.includes('/css/v3-styles.css?v=254'));
+    // SW fog-portal-v255 precache parity preserved (never bumped by agent)
+    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v255'"));
+    assert.ok(indexHtml.includes('/js/v3-worship.js?v=255') && indexHtml.includes('/js/worship-audio-engine.js?v=255') && indexHtml.includes('/css/v3-styles.css?v=255'));
 });

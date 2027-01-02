@@ -602,7 +602,7 @@ test('v251 (5): Official FOG Branding, 4-Zone Stage DOM, Zero Inline Onclick, Ze
 
     // 5. CSS scope & v189 guardrail + SW v250 precache parity preserved
     assert.equal(worshipCss.includes('.eh-dock'), false, 'v3-styles.css must never touch .eh-dock rules');
-    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v254'"), 'sw.js CACHE_NAME must stay fog-portal-v254');
+    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v255'"), 'sw.js CACHE_NAME must stay fog-portal-v255');
     assert.ok(swSrc.includes("'/img/logo.png'"), 'sw.js must precache /img/logo.png');
     assert.ok(audioJs.includes('armRegion') && audioJs.includes('playCueTone') && audioJs.includes('startSilentTimer'));
 });

@@ -1,15 +1,17 @@
 // ==============================================================================
-// FIRE OF GOD (FOG) — WORSHIP HUB V2.6 (LIVE MD MIRROR & REAL-TIME 8-TRACK MIXER)
+// FIRE OF GOD (FOG) — WORSHIP HUB V2.7 (OFFLINE AUDIO PACKS & LIVE MD MIRROR)
 // Features: Official FOG Branding, Crisp SVG Icons, 4-Zone FOG Stage Player,
 // 8-Track Mixer (6 Musical Stems + Pitch-Bypass Click + MD Voice Cue), Live
 // Safety Locks, Quantized Audio Regions (Arm-vs-Jump + 40ms Crossfade), Per-Line
-// Timestamp & Scroll Editor, Live Queue + Loop/Autoplay, Bulletproof Offline
-// Mode + Lyrics-Only Timer, & Continuous Live MD Screen Mirror Sync.
+// Timestamp & Scroll Editor, Live Queue + Loop/Autoplay, 1-Tap Offline Setlist
+// Audio Packs + Smart Storage Manager + Past-Setlist Deduplicated Cleanup,
+// Lyrics-Only Timer, & Continuous Live MD Screen Mirror Sync.
 // Security: 100% delegated DOM events (zero inline dynamic onclick handlers).
 // ==============================================================================
 
 window.V3Worship = {
     OFFLINE_CACHE_KEY: 'fog_worship_offline_v2',
+    WORSHIP_OFFLINE_AUDIO_META_KEY: 'fog_worship_offline_audio_meta_v1',
     DARK_STAGE_KEY: 'fog_worship_stage_dark',
     SAFETY_LOCKS_KEY: 'fog_worship_safety_locks_v1',
 
@@ -20,6 +22,17 @@ window.V3Worship = {
     _isOffline: false,
     _offlineSavedAt: null,
     _scrollSaveTimer: null,
+    _hubToastTimer: null,
+    _offlineCleanupDismissed: false,
+    _offlineAudioDownload: {
+        active: false,
+        setlistId: 0,
+        mode: 'main',
+        done: 0,
+        total: 0,
+        bytes: 0,
+        controller: null
+    },
 
     _data: {
         songs: [],
@@ -176,7 +189,10 @@ window.V3Worship = {
             guitar: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 2.5l2 2-6.2 6.2"/><path d="M13 10.5c-1.8-.8-4-.3-5.2 1.2-1 1.2-1.2 2.7-2.6 3.6-1.5 1-2.2 2.8-1.4 4.5.9 1.9 3.2 2.6 5.2 1.6 1.5-.7 2.2-2.2 3.5-2.8 1.9-.9 3.1-3.1 2.2-5.1"/><circle cx="9.8" cy="15.5" r="1.3"/></svg>`,
             piano: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="8" y1="4" x2="8" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/><line x1="16" y1="4" x2="16" y2="20"/><rect x="6.5" y="4" width="3" height="9" fill="currentColor"/><rect x="14.5" y="4" width="3" height="9" fill="currentColor"/></svg>`,
             metronome: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 20L10.2 4h3.6L18 20H6z"/><line x1="12" y1="16" x2="17.5" y2="6.5"/><circle cx="15.5" cy="10" r="1.4" fill="currentColor"/></svg>`,
-            cue: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11v2a2 2 0 0 0 2 2h2l5 4V5L7 9H5a2 2 0 0 0-2 2z"/><path d="M16 9.5a3.5 3.5 0 0 1 0 5"/><path d="M19 7a7 7 0 0 1 0 10"/></svg>`
+            cue: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11v2a2 2 0 0 0 2 2h2l5 4V5L7 9H5a2 2 0 0 0-2 2z"/><path d="M16 9.5a3.5 3.5 0 0 1 0 5"/><path d="M19 7a7 7 0 0 1 0 10"/></svg>`,
+            download: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`,
+            pin: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>`,
+            storage: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>`
         };
         return icons[name] || '';
     },
@@ -256,6 +272,7 @@ window.V3Worship = {
         this.bindAudioCallbacks();
         this.applySafetyLocksUi();
         this.updateOfflineStatusPill();
+        this.renderOfflineCleanupBanner();
     },
 
     // Offline-tab hydration aliases used by app.js offline-readonly switcher
@@ -374,6 +391,7 @@ window.V3Worship = {
         const scopeIds = [
             'worshipTab',
             'worshipSetlistDetailModal',
+            'worshipOfflineManagerModal',
             'worshipSetlistModal',
             'worshipAssignModal',
             'worshipAddSongToLineupModal',
@@ -664,8 +682,15 @@ window.V3Worship = {
                 }
                 return;
             }
-            if (e.key === 'Escape' && this._openDetailSetlistId > 0) {
-                this.closeSetlistDetailModal();
+            if (e.key === 'Escape') {
+                const offlineMgr = document.getElementById('worshipOfflineManagerModal');
+                if (offlineMgr && offlineMgr.classList.contains('active')) {
+                    this.closeOfflineManagerModal();
+                    return;
+                }
+                if (this._openDetailSetlistId > 0) {
+                    this.closeSetlistDetailModal();
+                }
             }
         });
     },
@@ -674,6 +699,23 @@ window.V3Worship = {
         const d = el.dataset || {};
         switch (action) {
             case 'save-offline': return this.refreshOfflineBackup();
+            case 'open-offline-manager': return this.openOfflineManagerModal();
+            case 'close-offline-manager': return this.closeOfflineManagerModal();
+            case 'download-setlist-audio': return this.downloadSetlistAudioOffline(Number(d.setlistId), d.mode || 'main');
+            case 'cancel-offline-download': return this.cancelSetlistAudioDownload();
+            case 'toggle-offline-pin': return this.toggleSetlistOfflinePin(Number(d.setlistId));
+            case 'remove-setlist-audio': return this.removeSetlistOfflineAudio(Number(d.setlistId));
+            case 'cleanup-past-offline': return this.cleanupPastOfflineAudio();
+            case 'dismiss-offline-cleanup': {
+                this._offlineCleanupDismissed = true;
+                return this.renderOfflineCleanupBanner();
+            }
+            case 'clear-all-offline-audio': {
+                return this.confirmAction(
+                    'Clear all downloaded offline setlist audio packs? Your offline lyrics and chord charts will remain available.',
+                    () => this.clearAllOfflineAudio()
+                );
+            }
             case 'open-lineup-modal': return this.openLineupModal(d.setlistId ? Number(d.setlistId) : null, d.prefillDate || '');
             case 'close-lineup-modal': return this.closeLineupModal();
             case 'open-song-modal': return this.openSongModal(d.songId ? Number(d.songId) : null, d.attachSetlistId ? Number(d.attachSetlistId) : 0);
@@ -880,18 +922,700 @@ window.V3Worship = {
         const tLabel = this.formatSavedTimeLabel(this._offlineSavedAt);
         const navOffline = (typeof navigator !== 'undefined' && navigator.onLine === false)
             || (typeof window !== 'undefined' && window.koinoniaAuthStatus === 'offline-readonly');
+        const audioSummary = this.getOfflineAudioSummary();
+        const hasAudioPacks = audioSummary.count > 0;
+        const audioLabel = hasAudioPacks
+            ? `${audioSummary.count} Setlist${audioSummary.count === 1 ? '' : 's'} \u00B7 ${this.formatBytes(audioSummary.totalBytes)} Audio`
+            : '';
 
         if (this._isOffline || navOffline) {
             pill.classList.add('is-offline');
-            pill.innerText = cachedData
-                ? `Offline Mode \u00B7 Cached ${countLabel}`
-                : 'Offline Mode \u00B7 No Cache Yet';
+            if (hasAudioPacks) {
+                pill.innerText = `Offline Mode \u00B7 ${audioLabel}`;
+            } else {
+                pill.innerText = cachedData
+                    ? `Offline Mode \u00B7 Cached ${countLabel}`
+                    : 'Offline Mode \u00B7 No Cache Yet';
+            }
         } else {
             pill.classList.remove('is-offline');
-            pill.innerText = cachedData
-                ? `Offline Ready \u00B7 ${countLabel}${tLabel ? ' (' + tLabel + ')' : ''}`
-                : 'Offline Ready';
+            if (hasAudioPacks) {
+                pill.innerText = `Offline Ready \u00B7 ${audioLabel}`;
+            } else {
+                pill.innerText = cachedData
+                    ? `Offline Ready \u00B7 ${countLabel}${tLabel ? ' (' + tLabel + ')' : ''}`
+                    : 'Offline Ready';
+            }
         }
+    },
+
+    // ==========================================================================
+    // OFFLINE SETLIST AUDIO PACK MANAGER & SMART CLEANUP (V2.7)
+    // ==========================================================================
+    showWorshipToast: function(text) {
+        if (!text) return;
+        const studioModal = document.getElementById('worshipStudioModal');
+        if (studioModal && studioModal.classList.contains('active')) {
+            this.showLiveCueToast(text);
+            return;
+        }
+        const el = document.getElementById('wsHubToast');
+        if (!el) return;
+        el.innerText = text;
+        el.style.display = 'block';
+        if (this._hubToastTimer) clearTimeout(this._hubToastTimer);
+        this._hubToastTimer = setTimeout(() => {
+            el.style.display = 'none';
+            this._hubToastTimer = null;
+        }, 4200);
+        if (this._hubToastTimer && typeof this._hubToastTimer.unref === 'function') {
+            this._hubToastTimer.unref();
+        }
+    },
+
+    formatBytes: function(bytes) {
+        const b = Number(bytes);
+        if (!Number.isFinite(b) || b <= 0) return '0 KB';
+        if (b < 1024 * 1024) {
+            const kb = Math.max(1, Math.round(b / 1024));
+            return `${kb} KB`;
+        }
+        if (b < 1024 * 1024 * 1024) {
+            return `${(b / (1024 * 1024)).toFixed(1)} MB`;
+        }
+        return `${(b / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+    },
+
+    normalizeOfflineAudioUrl: function(rawUrl) {
+        if (!rawUrl) return '';
+        const str = String(rawUrl).trim();
+        if (!str) return '';
+        const candidate = (str.startsWith('/') || /^https?:\/\//i.test(str))
+            ? str
+            : `/api/worship/v2/media/${str}`;
+        if (window.WorshipAudioEngine && typeof window.WorshipAudioEngine.normalizeMediaCacheUrl === 'function') {
+            return window.WorshipAudioEngine.normalizeMediaCacheUrl(candidate);
+        }
+        return candidate;
+    },
+
+    readOfflineAudioMeta: function() {
+        const empty = { version: 1, setlists: {} };
+        try {
+            if (typeof localStorage === 'undefined') return empty;
+            const raw = localStorage.getItem(this.WORSHIP_OFFLINE_AUDIO_META_KEY);
+            if (!raw) return empty;
+            const parsed = JSON.parse(raw);
+            if (!parsed || typeof parsed !== 'object' || !parsed.setlists || typeof parsed.setlists !== 'object') {
+                return empty;
+            }
+            return { version: 1, setlists: parsed.setlists };
+        } catch (_) {
+            return empty;
+        }
+    },
+
+    writeOfflineAudioMeta: function(meta) {
+        const clean = {
+            version: 1,
+            setlists: (meta && meta.setlists && typeof meta.setlists === 'object') ? meta.setlists : {}
+        };
+        try {
+            if (typeof localStorage !== 'undefined') {
+                localStorage.setItem(this.WORSHIP_OFFLINE_AUDIO_META_KEY, JSON.stringify(clean));
+            }
+        } catch (err) {
+            console.warn('[Worship Hub] Offline audio metadata write skipped:', err.message);
+        }
+        return clean;
+    },
+
+    getOfflineAudioSetlistMeta: function(setlistId) {
+        const sid = String(setlistId || '');
+        if (!sid) return null;
+        const meta = this.readOfflineAudioMeta();
+        return meta.setlists[sid] || null;
+    },
+
+    resolveSongRecordForAudio: function(songEntry) {
+        if (!songEntry) return null;
+        const sid = Number(songEntry.song_id || songEntry.id);
+        const master = sid ? (this._data.songs || []).find((x) => Number(x.id) === sid) : null;
+        return master ? { ...master, ...songEntry } : songEntry;
+    },
+
+    setlistHasStemsOrUtility: function(setlistOrId) {
+        const sl = (typeof setlistOrId === 'object' && setlistOrId)
+            ? setlistOrId
+            : (this._data.setlists || []).find((x) => Number(x.id) === Number(setlistOrId));
+        if (!sl || !Array.isArray(sl.songs)) return false;
+        const cols = [
+            'stem_vocals_path', 'stem_drums_path', 'stem_bass_path',
+            'stem_guitar_path', 'stem_piano_path', 'stem_other_path',
+            'stem_click_path', 'stem_cue_path'
+        ];
+        return sl.songs.some((rawSong) => {
+            const s = this.resolveSongRecordForAudio(rawSong);
+            return Boolean(s && cols.some((c) => Boolean(s[c])));
+        });
+    },
+
+    getSetlistAudioUrls: function(setlistOrId, mode) {
+        const sl = (typeof setlistOrId === 'object' && setlistOrId)
+            ? setlistOrId
+            : (this._data.setlists || []).find((x) => Number(x.id) === Number(setlistOrId));
+        if (!sl || !Array.isArray(sl.songs)) return [];
+
+        const targetMode = mode === 'all' ? 'all' : 'main';
+        const stemCols = [
+            'stem_vocals_path', 'stem_drums_path', 'stem_bass_path',
+            'stem_guitar_path', 'stem_piano_path', 'stem_other_path',
+            'stem_click_path', 'stem_cue_path'
+        ];
+        const urls = [];
+        const seen = new Set();
+        const addUrl = (raw) => {
+            const norm = this.normalizeOfflineAudioUrl(raw);
+            if (norm && !seen.has(norm)) {
+                seen.add(norm);
+                urls.push(norm);
+            }
+        };
+
+        sl.songs.forEach((rawSong) => {
+            const s = this.resolveSongRecordForAudio(rawSong);
+            if (!s) return;
+            if (targetMode === 'all') {
+                if (s.local_audio_path) addUrl(s.local_audio_path);
+                stemCols.forEach((col) => { if (s[col]) addUrl(s[col]); });
+            } else {
+                if (s.local_audio_path) {
+                    addUrl(s.local_audio_path);
+                } else {
+                    // Fallback to available stems when song has stems only and no local_audio_path
+                    stemCols.forEach((col) => { if (s[col]) addUrl(s[col]); });
+                }
+            }
+        });
+
+        return urls;
+    },
+
+    isSetlistPast: function(setlistMeta, todayYmd) {
+        if (!setlistMeta) return false;
+        const rawDate = String(setlistMeta.scheduledDate || setlistMeta.scheduled_date || '').trim();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(rawDate)) return false;
+        const today = (todayYmd && /^\d{4}-\d{2}-\d{2}$/.test(String(todayYmd)))
+            ? String(todayYmd)
+            : this.todayYMD();
+        return rawDate < today;
+    },
+
+    getPastCleanableOfflineSetlists: function(todayYmd) {
+        const meta = this.readOfflineAudioMeta();
+        return Object.values(meta.setlists || {}).filter((entry) => (
+            entry && this.isSetlistPast(entry, todayYmd) && !entry.pinned
+        ));
+    },
+
+    computeUniqueOfflineBytes: function(entries) {
+        const uniqueUrlBytes = new Map();
+        (entries || []).forEach((entry) => {
+            if (!entry) return;
+            const urls = Array.isArray(entry.urls) ? entry.urls : [];
+            const map = entry.urlBytes && typeof entry.urlBytes === 'object' ? entry.urlBytes : {};
+            if (urls.length === 0 && Number(entry.totalBytes) > 0) {
+                uniqueUrlBytes.set(`__setlist_${entry.setlistId}`, Number(entry.totalBytes));
+                return;
+            }
+            urls.forEach((u) => {
+                const norm = this.normalizeOfflineAudioUrl(u);
+                if (!norm) return;
+                const b = Number(map[norm] || map[u] || 0);
+                if (!uniqueUrlBytes.has(norm) || b > uniqueUrlBytes.get(norm)) {
+                    uniqueUrlBytes.set(norm, Math.max(0, b));
+                }
+            });
+        });
+        let total = 0;
+        uniqueUrlBytes.forEach((v) => { total += v; });
+        return total;
+    },
+
+    getOfflineAudioSummary: function(todayYmd) {
+        const meta = this.readOfflineAudioMeta();
+        const entries = Object.values(meta.setlists || {}).filter(Boolean);
+        const pastEntries = entries.filter((e) => this.isSetlistPast(e, todayYmd) && !e.pinned);
+        const keptEntries = entries.filter((e) => !(this.isSetlistPast(e, todayYmd) && !e.pinned));
+        const keptUrls = new Set();
+        keptEntries.forEach((e) => {
+            (e.urls || []).forEach((u) => {
+                const norm = this.normalizeOfflineAudioUrl(u);
+                if (norm) keptUrls.add(norm);
+            });
+        });
+        const reclaimableMap = new Map();
+        pastEntries.forEach((e) => {
+            const uMap = e.urlBytes && typeof e.urlBytes === 'object' ? e.urlBytes : {};
+            (e.urls || []).forEach((u) => {
+                const norm = this.normalizeOfflineAudioUrl(u);
+                if (!norm || keptUrls.has(norm)) return;
+                const b = Number(uMap[norm] || uMap[u] || 0);
+                if (!reclaimableMap.has(norm) || b > reclaimableMap.get(norm)) {
+                    reclaimableMap.set(norm, Math.max(0, b));
+                }
+            });
+        });
+        let pastReclaimableBytes = 0;
+        reclaimableMap.forEach((v) => { pastReclaimableBytes += v; });
+        if (pastReclaimableBytes === 0 && pastEntries.length > 0 && keptEntries.length === 0) {
+            pastReclaimableBytes = pastEntries.reduce((acc, e) => acc + (Number(e.totalBytes) || 0), 0);
+        }
+        return {
+            count: entries.length,
+            totalBytes: this.computeUniqueOfflineBytes(entries),
+            pastCount: pastEntries.length,
+            pastBytes: pastReclaimableBytes,
+            entries
+        };
+    },
+
+    refreshOfflineAudioUi: function() {
+        this.updateOfflineStatusPill();
+        this.renderOfflineCleanupBanner();
+        if (this._loaded) this.renderLineups();
+        if (this._openDetailSetlistId > 0) this.renderSetlistDetailModal(this._openDetailSetlistId);
+        const mgrModal = document.getElementById('worshipOfflineManagerModal');
+        if (mgrModal && mgrModal.classList.contains('active')) {
+            this.renderOfflineManagerModal();
+        }
+    },
+
+    cancelSetlistAudioDownload: function() {
+        if (this._offlineAudioDownload && this._offlineAudioDownload.controller) {
+            try { this._offlineAudioDownload.controller.abort(); } catch (_) {}
+        }
+    },
+
+    downloadSetlistAudioOffline: async function(setlistId, mode) {
+        const sid = Number(setlistId);
+        const packMode = mode === 'all' ? 'all' : 'main';
+        if (!sid) return { ok: false, error: 'Invalid setlist ID.' };
+        const navOffline = (typeof navigator !== 'undefined' && navigator.onLine === false)
+            || (typeof window !== 'undefined' && window.koinoniaAuthStatus === 'offline-readonly');
+        if (this._isOffline || navOffline) {
+            this.showWorshipToast('Reconnect to download offline audio packs.');
+            return { ok: false, error: 'Offline' };
+        }
+        if (!window.WorshipAudioEngine || typeof window.WorshipAudioEngine.cacheAudioUrl !== 'function') {
+            this.showWorshipToast('Offline audio engine unavailable.');
+            return { ok: false, error: 'Engine unavailable' };
+        }
+
+        const sl = (this._data.setlists || []).find((x) => Number(x.id) === sid);
+        if (!sl) return { ok: false, error: 'Setlist not found.' };
+
+        // Guarantee text setlist & chords snapshot is saved before caching audio
+        if (this._data && Array.isArray(this._data.setlists)) {
+            this.saveOfflineSnapshot(this._data);
+        }
+
+        const urls = this.getSetlistAudioUrls(sl, packMode);
+        if (urls.length === 0) {
+            this.showWorshipToast('No uploaded audio tracks found in this setlist.');
+            return { ok: false, error: 'No audio tracks in setlist.' };
+        }
+
+        if (this._offlineAudioDownload.active) {
+            this.cancelSetlistAudioDownload();
+        }
+
+        const controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+        this._offlineAudioDownload = {
+            active: true,
+            setlistId: sid,
+            mode: packMode,
+            done: 0,
+            total: urls.length,
+            bytes: 0,
+            controller
+        };
+        this.refreshOfflineAudioUi();
+
+        const savedUrls = [];
+        const failedUrls = [];
+        const urlBytes = {};
+        let totalBytes = 0;
+        let aborted = false;
+
+        try {
+            for (let i = 0; i < urls.length; i++) {
+                if (controller && controller.signal && controller.signal.aborted) {
+                    aborted = true;
+                    break;
+                }
+                const url = urls[i];
+                const res = await window.WorshipAudioEngine.cacheAudioUrl(url, {
+                    signal: controller ? controller.signal : undefined
+                });
+                if (res && res.aborted) {
+                    aborted = true;
+                    break;
+                }
+                if (res && res.ok) {
+                    const norm = res.url || url;
+                    const b = Math.max(0, Number(res.bytes) || 0);
+                    savedUrls.push(norm);
+                    urlBytes[norm] = b;
+                    totalBytes += b;
+                } else {
+                    failedUrls.push(url);
+                }
+                this._offlineAudioDownload.done = i + 1;
+                this._offlineAudioDownload.bytes = totalBytes;
+                if (this._openDetailSetlistId === sid) {
+                    this.renderSetlistDetailModal(sid);
+                }
+            }
+        } finally {
+            this._offlineAudioDownload = {
+                active: false,
+                setlistId: 0,
+                mode: 'main',
+                done: 0,
+                total: 0,
+                bytes: 0,
+                controller: null
+            };
+        }
+
+        if (aborted) {
+            this.refreshOfflineAudioUi();
+            this.showWorshipToast('Offline audio download cancelled.');
+            return { ok: false, aborted: true };
+        }
+
+        if (savedUrls.length === 0) {
+            this.refreshOfflineAudioUi();
+            this.showWorshipToast('Could not save offline audio tracks. Check your connection and try again.');
+            return { ok: false, error: 'All downloads failed.', failedUrls };
+        }
+
+        const meta = this.readOfflineAudioMeta();
+        const prev = meta.setlists[String(sid)];
+        const entry = {
+            setlistId: sid,
+            name: sl.name || `Setlist #${sid}`,
+            scheduledDate: sl.scheduled_date || '',
+            mode: packMode,
+            savedAt: new Date().toISOString(),
+            songIds: Array.from(new Set((sl.songs || []).map((s) => Number(s.song_id || s.id)).filter(Boolean))),
+            urls: savedUrls,
+            urlBytes,
+            totalBytes,
+            pinned: Boolean(prev && prev.pinned)
+        };
+        meta.setlists[String(sid)] = entry;
+        this.writeOfflineAudioMeta(meta);
+        this.refreshOfflineAudioUi();
+
+        const toastMsg = failedUrls.length > 0
+            ? `Saved offline: ${savedUrls.length} track${savedUrls.length === 1 ? '' : 's'} (${this.formatBytes(totalBytes)}) · ${failedUrls.length} skipped`
+            : `Saved offline: ${savedUrls.length} track${savedUrls.length === 1 ? '' : 's'} (${this.formatBytes(totalBytes)})`;
+        this.showWorshipToast(toastMsg);
+        return { ok: true, savedCount: savedUrls.length, failedCount: failedUrls.length, totalBytes, entry };
+    },
+
+    toggleSetlistOfflinePin: function(setlistId) {
+        const sid = String(setlistId || '');
+        const meta = this.readOfflineAudioMeta();
+        const entry = meta.setlists[sid];
+        if (!entry) return false;
+        entry.pinned = !entry.pinned;
+        this.writeOfflineAudioMeta(meta);
+        this.refreshOfflineAudioUi();
+        this.showWorshipToast(entry.pinned
+            ? `"${entry.name}" marked Keep Longer (protected from past cleanup).`
+            : `"${entry.name}" unpinned.`);
+        return entry.pinned;
+    },
+
+    removeSetlistOfflineAudio: async function(setlistId) {
+        const sid = String(setlistId || '');
+        const meta = this.readOfflineAudioMeta();
+        const target = meta.setlists[sid];
+        if (!target) return { ok: false, deletedUrls: [], freedBytes: 0 };
+
+        delete meta.setlists[sid];
+
+        // Deduplicated safe cleanup: NEVER delete an audio URL still used by another saved setlist
+        const stillNeeded = new Set();
+        Object.values(meta.setlists).forEach((other) => {
+            if (!other || !Array.isArray(other.urls)) return;
+            other.urls.forEach((u) => {
+                const norm = this.normalizeOfflineAudioUrl(u);
+                if (norm) stillNeeded.add(norm);
+            });
+        });
+
+        const urlsToDelete = [];
+        let freedBytes = 0;
+        const uMap = target.urlBytes && typeof target.urlBytes === 'object' ? target.urlBytes : {};
+        (target.urls || []).forEach((u) => {
+            const norm = this.normalizeOfflineAudioUrl(u);
+            if (!norm || stillNeeded.has(norm)) return;
+            if (!urlsToDelete.includes(norm)) {
+                urlsToDelete.push(norm);
+                freedBytes += Math.max(0, Number(uMap[norm] || uMap[u] || 0));
+            }
+        });
+
+        if (urlsToDelete.length > 0 && window.WorshipAudioEngine && typeof window.WorshipAudioEngine.deleteCachedAudioUrls === 'function') {
+            await window.WorshipAudioEngine.deleteCachedAudioUrls(urlsToDelete);
+        }
+
+        this.writeOfflineAudioMeta(meta);
+        this.refreshOfflineAudioUi();
+        this.showWorshipToast(freedBytes > 0
+            ? `Removed offline audio for "${target.name}" \u00B7 Freed ${this.formatBytes(freedBytes)}`
+            : `Removed "${target.name}" from offline audio packs.`);
+        return {
+            ok: true,
+            deletedUrls: urlsToDelete,
+            preservedCount: Math.max(0, (target.urls || []).length - urlsToDelete.length),
+            freedBytes
+        };
+    },
+
+    cleanupPastOfflineAudio: async function(todayYmd) {
+        const cleanable = this.getPastCleanableOfflineSetlists(todayYmd);
+        if (cleanable.length === 0) {
+            this.showWorshipToast('No completed unpinned setlists to clean up.');
+            return { ok: true, removedCount: 0, deletedUrls: [], freedBytes: 0 };
+        }
+
+        const meta = this.readOfflineAudioMeta();
+        const removedIds = new Set(cleanable.map((e) => String(e.setlistId)));
+        removedIds.forEach((idKey) => { delete meta.setlists[idKey]; });
+
+        // Deduplicated safe cleanup: preserve tracks shared with upcoming or pinned setlists
+        const stillNeeded = new Set();
+        Object.values(meta.setlists).forEach((kept) => {
+            if (!kept || !Array.isArray(kept.urls)) return;
+            kept.urls.forEach((u) => {
+                const norm = this.normalizeOfflineAudioUrl(u);
+                if (norm) stillNeeded.add(norm);
+            });
+        });
+
+        const deleteBytesMap = new Map();
+        cleanable.forEach((entry) => {
+            const uMap = entry.urlBytes && typeof entry.urlBytes === 'object' ? entry.urlBytes : {};
+            (entry.urls || []).forEach((u) => {
+                const norm = this.normalizeOfflineAudioUrl(u);
+                if (!norm || stillNeeded.has(norm)) return;
+                const b = Math.max(0, Number(uMap[norm] || uMap[u] || 0));
+                if (!deleteBytesMap.has(norm) || b > deleteBytesMap.get(norm)) {
+                    deleteBytesMap.set(norm, b);
+                }
+            });
+        });
+
+        const urlsToDelete = Array.from(deleteBytesMap.keys());
+        let freedBytes = 0;
+        deleteBytesMap.forEach((v) => { freedBytes += v; });
+
+        if (urlsToDelete.length > 0 && window.WorshipAudioEngine && typeof window.WorshipAudioEngine.deleteCachedAudioUrls === 'function') {
+            await window.WorshipAudioEngine.deleteCachedAudioUrls(urlsToDelete);
+        }
+
+        this.writeOfflineAudioMeta(meta);
+        this.refreshOfflineAudioUi();
+        this.showWorshipToast(`Cleaned up ${cleanable.length} past setlist${cleanable.length === 1 ? '' : 's'} \u00B7 Freed ${this.formatBytes(freedBytes)}`);
+        return { ok: true, removedCount: cleanable.length, deletedUrls: urlsToDelete, freedBytes };
+    },
+
+    clearAllOfflineAudio: async function() {
+        if (window.WorshipAudioEngine && typeof window.WorshipAudioEngine.clearAllOfflineAudioCache === 'function') {
+            await window.WorshipAudioEngine.clearAllOfflineAudioCache();
+        }
+        // Reset audio pack metadata ONLY; keep lightweight text/chords cache (fog_worship_offline_v2) intact!
+        this.writeOfflineAudioMeta({ version: 1, setlists: {} });
+        this.refreshOfflineAudioUi();
+        this.showWorshipToast('Cleared all offline audio packs. Lyrics and chord charts remain available offline.');
+        return { ok: true };
+    },
+
+    renderOfflineCleanupBanner: function() {
+        const banner = document.getElementById('wsOfflineCleanupBanner');
+        if (!banner) return;
+        const past = this.getPastCleanableOfflineSetlists();
+        if (past.length === 0 || this._offlineCleanupDismissed) {
+            banner.style.display = 'none';
+            banner.innerHTML = '';
+            return;
+        }
+        const summary = this.getOfflineAudioSummary();
+        const count = past.length;
+        const sizeText = this.formatBytes(summary.pastBytes);
+        banner.style.display = 'flex';
+        banner.innerHTML = `
+            <div class="ws-offline-cleanup-copy">
+                ${this.renderIcon('storage')}
+                <span>${count} completed setlist${count === 1 ? '' : 's'} saved offline (${this.esc(sizeText)}). Free up phone storage or mark ${count === 1 ? 'it' : 'them'} Keep Longer.</span>
+            </div>
+            <div class="ws-offline-cleanup-actions">
+                <button type="button" class="btn btn-primary btn-sm" data-action="cleanup-past-offline">Clean Up Past</button>
+                <button type="button" class="btn btn-outline btn-sm" data-action="open-offline-manager">Manage Storage</button>
+                <button type="button" class="ws-mini-btn" data-action="dismiss-offline-cleanup">Later</button>
+            </div>
+        `;
+    },
+
+    openOfflineManagerModal: function() {
+        this.renderOfflineManagerModal();
+        const modal = document.getElementById('worshipOfflineManagerModal');
+        if (modal) modal.classList.add('active');
+    },
+
+    closeOfflineManagerModal: function() {
+        const modal = document.getElementById('worshipOfflineManagerModal');
+        if (modal) modal.classList.remove('active');
+    },
+
+    renderOfflineManagerModal: function() {
+        const body = document.getElementById('wsOfflineManagerBody');
+        if (!body) return;
+        const summary = this.getOfflineAudioSummary();
+        const entries = summary.entries.slice().sort((a, b) => {
+            const aPast = this.isSetlistPast(a) && !a.pinned ? 0 : (a.pinned ? 2 : 1);
+            const bPast = this.isSetlistPast(b) && !b.pinned ? 0 : (b.pinned ? 2 : 1);
+            if (aPast !== bPast) return aPast - bPast;
+            return String(a.scheduledDate || '9999-99-99').localeCompare(String(b.scheduledDate || '9999-99-99'));
+        });
+
+        const listHtml = entries.length === 0
+            ? `<div style="text-align:center; padding:22px 12px; color:var(--text-muted); font-size:0.84rem;">No setlist audio packs downloaded yet. Open any Setlist &rarr; tap <strong>Download Full Mix</strong> or <strong>Download 8-Track Stems</strong> for 100% offline playback.</div>`
+            : `<div class="ws-offline-mgr-list">${entries.map((entry) => {
+                const isPast = this.isSetlistPast(entry);
+                const rowCls = entry.pinned ? 'is-pinned' : (isPast ? 'is-past' : 'is-upcoming');
+                const pillCls = entry.pinned ? 'is-pinned' : (isPast ? 'is-past' : 'is-upcoming');
+                const pillLabel = entry.pinned ? 'Pinned \u00B7 Keep Longer' : (isPast ? 'Past / Done' : 'Upcoming');
+                const modeLabel = entry.mode === 'all' ? '8-Track Stems' : 'Full Mix';
+                const trackCount = Array.isArray(entry.urls) ? entry.urls.length : 0;
+                return `
+                    <div class="ws-offline-mgr-row ${rowCls}">
+                        <div class="ws-offline-mgr-meta">
+                            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                                <strong style="font-size:0.9rem;">${this.esc(entry.name || 'Setlist')}</strong>
+                                <span class="ws-offline-status-pill ${pillCls}">${this.esc(pillLabel)}</span>
+                            </div>
+                            <div style="font-size:0.76rem; color:#6B655F;">
+                                ${this.esc(entry.scheduledDate || 'Date TBA')} &middot; ${this.esc(modeLabel)} &middot; ${trackCount} track${trackCount === 1 ? '' : 's'} &middot; <strong>${this.esc(this.formatBytes(entry.totalBytes))}</strong>
+                            </div>
+                        </div>
+                        <div class="ws-offline-mgr-actions">
+                            <button type="button" class="ws-mini-btn ${entry.pinned ? 'studio' : ''}" data-action="toggle-offline-pin" data-setlist-id="${Number(entry.setlistId)}">${this.renderIcon('pin')}<span>${entry.pinned ? 'Pinned' : 'Keep Longer'}</span></button>
+                            <button type="button" class="ws-mini-btn danger" data-action="remove-setlist-audio" data-setlist-id="${Number(entry.setlistId)}">${this.renderIcon('trash')}<span>Delete</span></button>
+                        </div>
+                    </div>
+                `;
+            }).join('')}</div>`;
+
+        body.innerHTML = `
+            <div class="ws-offline-summary-grid">
+                <div class="ws-offline-stat-card">
+                    <div class="ws-offline-stat-val">${this.esc(this.formatBytes(summary.totalBytes))}</div>
+                    <div class="ws-offline-stat-lbl">Total Audio Used</div>
+                </div>
+                <div class="ws-offline-stat-card">
+                    <div class="ws-offline-stat-val">${summary.count}</div>
+                    <div class="ws-offline-stat-lbl">Saved Setlists</div>
+                </div>
+                <div class="ws-offline-stat-card">
+                    <div class="ws-offline-stat-val">${summary.pastCount}</div>
+                    <div class="ws-offline-stat-lbl">Past / Cleanable</div>
+                </div>
+            </div>
+            <div class="ws-offline-note">
+                Clearing offline audio frees device storage while keeping your setlists, lyrics, and chord charts available offline.
+            </div>
+            ${listHtml}
+            <div class="ws-offline-mgr-footer">
+                <button type="button" class="btn btn-primary btn-sm" data-action="cleanup-past-offline" ${summary.pastCount === 0 ? 'disabled' : ''}>Clean Up Past Setlists${summary.pastCount > 0 ? ` (${summary.pastCount})` : ''}</button>
+                <button type="button" class="btn btn-danger btn-sm" data-action="clear-all-offline-audio" ${summary.count === 0 ? 'disabled' : ''}>Clear All Audio</button>
+            </div>
+        `;
+    },
+
+    buildSetlistOfflinePackBarHtml: function(l) {
+        const sid = Number(l.id);
+        const dl = this._offlineAudioDownload;
+        const isDownloadingThis = Boolean(dl && dl.active && Number(dl.setlistId) === sid);
+        const offlineEntry = this.getOfflineAudioSetlistMeta(sid);
+        const mainUrls = this.getSetlistAudioUrls(l, 'main');
+        const hasStems = this.setlistHasStemsOrUtility(l);
+        const navOffline = (typeof navigator !== 'undefined' && navigator.onLine === false)
+            || (typeof window !== 'undefined' && window.koinoniaAuthStatus === 'offline-readonly');
+        const isOfflineNow = Boolean(this._isOffline || navOffline);
+
+        if (isDownloadingThis) {
+            const pct = dl.total > 0 ? Math.min(100, Math.round((dl.done / dl.total) * 100)) : 0;
+            return `
+                <div class="ws-offline-pack-bar is-downloading">
+                    <div class="ws-offline-pack-info">
+                        <div class="ws-offline-pack-title">${this.renderIcon('download')}<span>Downloading ${dl.done} / ${dl.total} tracks...</span></div>
+                        <div class="ws-offline-pack-sub">Saved ${this.esc(this.formatBytes(dl.bytes))} so far</div>
+                        <div class="ws-offline-progress-track"><div class="ws-offline-progress-fill" style="width:${pct}%;"></div></div>
+                    </div>
+                    <div class="ws-offline-pack-actions">
+                        <button type="button" class="ws-mini-btn danger" data-action="cancel-offline-download">Cancel</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        if (offlineEntry) {
+            const modeLabel = offlineEntry.mode === 'all' ? '8-Track Stems' : 'Full Mix';
+            const trackCount = Array.isArray(offlineEntry.urls) ? offlineEntry.urls.length : 0;
+            return `
+                <div class="ws-offline-pack-bar is-saved">
+                    <div class="ws-offline-pack-info">
+                        <div class="ws-offline-pack-title">${this.renderIcon('check')}<span>Saved Offline &middot; ${this.esc(modeLabel)} &middot; ${this.esc(this.formatBytes(offlineEntry.totalBytes))}</span></div>
+                        <div class="ws-offline-pack-sub">${trackCount} audio track${trackCount === 1 ? '' : 's'} cached on this device${offlineEntry.pinned ? ' &middot; Pinned (Keep Longer)' : ''}</div>
+                    </div>
+                    <div class="ws-offline-pack-actions">
+                        <button type="button" class="ws-mini-btn ${offlineEntry.pinned ? 'studio' : ''}" data-action="toggle-offline-pin" data-setlist-id="${sid}">${this.renderIcon('pin')}<span>${offlineEntry.pinned ? 'Pinned' : 'Keep Longer'}</span></button>
+                        <button type="button" class="ws-mini-btn" data-action="download-setlist-audio" data-setlist-id="${sid}" data-mode="${this.esc(offlineEntry.mode || 'main')}" ${isOfflineNow ? 'disabled' : ''}>${this.renderIcon('refresh')}<span>Refresh</span></button>
+                        <button type="button" class="ws-mini-btn danger" data-action="remove-setlist-audio" data-setlist-id="${sid}">${this.renderIcon('trash')}<span>Remove Audio</span></button>
+                    </div>
+                </div>
+            `;
+        }
+
+        if (mainUrls.length === 0) {
+            return `
+                <div class="ws-offline-pack-bar">
+                    <div class="ws-offline-pack-info">
+                        <div class="ws-offline-pack-title">${this.renderIcon('download')}<span>Offline Audio Pack</span></div>
+                        <div class="ws-offline-pack-sub">No uploaded audio tracks in this setlist yet. Chords and lyrics are saved offline automatically.</div>
+                    </div>
+                </div>
+            `;
+        }
+
+        return `
+            <div class="ws-offline-pack-bar">
+                <div class="ws-offline-pack-info">
+                    <div class="ws-offline-pack-title">${this.renderIcon('download')}<span>Offline Audio Pack</span></div>
+                    <div class="ws-offline-pack-sub">${isOfflineNow ? 'Reconnect to download audio tracks for offline stage playback.' : 'Save tracks to this device for Airplane Mode and zero mobile data on stage.'}</div>
+                </div>
+                <div class="ws-offline-pack-actions">
+                    <button type="button" class="ws-mini-btn play" data-action="download-setlist-audio" data-setlist-id="${sid}" data-mode="main" ${isOfflineNow ? 'disabled' : ''}>${this.renderIcon('download')}<span>Download Full Mix</span></button>
+                    ${hasStems ? `<button type="button" class="ws-mini-btn studio" data-action="download-setlist-audio" data-setlist-id="${sid}" data-mode="all" ${isOfflineNow ? 'disabled' : ''}>${this.renderIcon('sliders')}<span>Download 8-Track Stems</span></button>` : ''}
+                </div>
+            </div>
+        `;
     },
 
     refreshOfflineBackup: async function() {
@@ -989,6 +1713,8 @@ window.V3Worship = {
         }
         this.renderLiveMdBanner();
         this.renderMyInvites();
+        this.renderOfflineCleanupBanner();
+        this.updateOfflineStatusPill();
         this.renderLineups();
         this.renderSongs();
         this.renderCalendar();
@@ -1183,6 +1909,12 @@ window.V3Worship = {
         const liveSession = this.getLiveSessionForSetlist(l.id);
         const hasMyPending = myId > 0 && assignments.some((a) => Number(a.youth_id) === myId && a.status === 'Pending');
         const mdHost = liveSession ? (liveSession.mdName || liveSession.hostName || 'MD') : '';
+        const offlineEntry = this.getOfflineAudioSetlistMeta(l.id);
+        const offlineBadgeHtml = offlineEntry
+            ? (offlineEntry.pinned
+                ? `<span class="ws-chip ws-chip-offline-pinned">${this.renderIcon('pin')} Pinned Offline &middot; ${this.esc(this.formatBytes(offlineEntry.totalBytes))}</span>`
+                : `<span class="ws-chip ws-chip-offline-audio">${this.renderIcon('download')} Offline Audio &middot; ${this.esc(this.formatBytes(offlineEntry.totalBytes))}</span>`)
+            : '';
 
         return `
             <div class="ws-compact-card ${liveSession ? 'is-live' : ''}" data-action="open-setlist-detail" data-setlist-id="${Number(l.id)}">
@@ -1200,6 +1932,7 @@ window.V3Worship = {
                         ${l.venue ? `<span class="ws-chip">${this.esc(l.venue)}</span>` : ''}
                         <span class="ws-chip">${songs.length} Song${songs.length === 1 ? '' : 's'}</span>
                         <span class="ws-chip">${assignments.length} Team</span>
+                        ${offlineBadgeHtml}
                         ${hasMyPending ? `<span class="ws-pending-dot">Pending</span>` : ''}
                     </div>
                     <div class="ws-compact-actions">
@@ -1365,6 +2098,8 @@ window.V3Worship = {
                     <button type="button" class="ws-mini-btn" data-action="open-lineup-modal" data-setlist-id="${Number(l.id)}">${this.renderIcon('edit')}<span>Edit</span></button>
                     ${this._data.canDelete ? `<button type="button" class="ws-mini-btn danger" data-action="delete-lineup" data-setlist-id="${Number(l.id)}" title="Delete Setlist">${this.renderIcon('trash')}<span>Delete</span></button>` : ''}
                 </div>
+
+                ${inModal ? this.buildSetlistOfflinePackBarHtml(l) : ''}
 
                 <div class="ws-lineup-grid">
                     <div class="ws-section-box">
@@ -4937,8 +5672,24 @@ window.V3Worship = {
 
         const navOffline = (typeof navigator !== 'undefined' && navigator.onLine === false)
             || (typeof window !== 'undefined' && window.koinoniaAuthStatus === 'offline-readonly');
-        const hasAudio = Object.keys(trackMap).length > 0 && !this._isOffline && !navOffline;
-        const hasYt = Boolean(this.extractYoutubeId(song.youtube_url)) && !this._isOffline && !navOffline;
+        const isOfflineEnv = Boolean(this._isOffline || navOffline);
+        let activeTrackMap = trackMap;
+        let hasOfflineCachedAudio = false;
+        if (isOfflineEnv && Object.keys(trackMap).length > 0 && window.WorshipAudioEngine && typeof window.WorshipAudioEngine.getCachedAudioResponse === 'function') {
+            const cachedOnly = {};
+            const entries = Object.entries(trackMap);
+            for (let i = 0; i < entries.length; i++) {
+                const [slotKey, slotUrl] = entries[i];
+                const hit = await window.WorshipAudioEngine.getCachedAudioResponse(slotUrl);
+                if (hit) cachedOnly[slotKey] = slotUrl;
+            }
+            if (Object.keys(cachedOnly).length > 0) {
+                activeTrackMap = cachedOnly;
+                hasOfflineCachedAudio = true;
+            }
+        }
+        const hasAudio = Object.keys(activeTrackMap).length > 0 && (!isOfflineEnv || hasOfflineCachedAudio);
+        const hasYt = Boolean(this.extractYoutubeId(song.youtube_url)) && !isOfflineEnv;
         this._studio.hasPlayableAudio = hasAudio;
         this._studio.isSilentTimerMode = !hasAudio;
         if (toggleYtBtn) toggleYtBtn.style.display = hasYt ? 'inline-flex' : 'none';
@@ -4979,10 +5730,12 @@ window.V3Worship = {
             if (modePill) modePill.style.display = 'none';
             if (loadMsg) {
                 loadMsg.style.display = 'block';
-                loadMsg.innerText = 'Loading 8-track audio for Real-Time Mixer...';
+                loadMsg.innerText = hasOfflineCachedAudio
+                    ? 'Loading Offline Audio from device storage...'
+                    : 'Loading 8-track audio for Real-Time Mixer...';
             }
             try {
-                const res = await window.WorshipAudioEngine.loadTracks(trackMap, {
+                const res = await window.WorshipAudioEngine.loadTracks(activeTrackMap, {
                     songId: song.id,
                     forceReload: Boolean(o.forceReload)
                 });
@@ -4990,6 +5743,7 @@ window.V3Worship = {
                 if (res && res.stale) return;
                 if (!res || !res.ok) throw new Error((res && res.error) || 'Could not decode audio.');
 
+                const fromOffline = Boolean(res.loadedFromOfflineCache || window.WorshipAudioEngine.loadedFromOfflineCache);
                 const musicalCount = Array.isArray(res.musicalStems) ? res.musicalStems.length : 0;
                 if (res.partial && Array.isArray(res.failedTracks) && res.failedTracks.length > 0) {
                     const skipped = res.failedTracks.map((t) => t.slot).join(', ');
@@ -4999,15 +5753,24 @@ window.V3Worship = {
                     renderLoadStatusWithRetry('', false);
                 }
 
-                if (modeBadge) {
-                    if (res.html5Fallback) {
-                        modeBadge.innerText = 'Real-Time Mixer (Mobile Stream Mode)';
-                    } else if (musicalCount > 0) {
-                        modeBadge.innerText = `8-Track Stage Mixer (${musicalCount} Stem${musicalCount === 1 ? '' : 's'} + Click/Cue)`;
-                    } else if (res.hasMain) {
-                        modeBadge.innerText = '8-Track Mixer (Full Track + Click/Cue)';
+                if (modePill) {
+                    if (fromOffline) {
+                        modePill.style.display = 'inline-block';
+                        modePill.innerText = 'Offline Audio Ready';
                     } else {
-                        modeBadge.innerText = '8-Track Mixer (Click / MD Cue Audio)';
+                        modePill.style.display = 'none';
+                    }
+                }
+                if (modeBadge) {
+                    const offlineSuffix = fromOffline ? ' \u00B7 Offline Audio Ready' : '';
+                    if (res.html5Fallback) {
+                        modeBadge.innerText = `Real-Time Mixer (Mobile Stream Mode)${offlineSuffix}`;
+                    } else if (musicalCount > 0) {
+                        modeBadge.innerText = `8-Track Stage Mixer (${musicalCount} Stem${musicalCount === 1 ? '' : 's'} + Click/Cue)${offlineSuffix}`;
+                    } else if (res.hasMain) {
+                        modeBadge.innerText = `8-Track Mixer (Full Track + Click/Cue)${offlineSuffix}`;
+                    } else {
+                        modeBadge.innerText = `8-Track Mixer (Click / MD Cue Audio)${offlineSuffix}`;
                     }
                 }
                 window.WorshipAudioEngine.setSemitones(this._studio.deckSemitones);

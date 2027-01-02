@@ -1,14 +1,16 @@
 // ==============================================================================
-// FOG WORSHIP HUB V2.6 — 8-TRACK REAL-TIME AUDIO, REGIONS & SILENT ENGINE
+// FOG WORSHIP HUB V2.7 — 8-TRACK REAL-TIME AUDIO, OFFLINE VAULT & REGIONS ENGINE
 // Supports Single MP3 + 8-Track Stage Mixer (6 Musical Stems + Click + MD Cue),
 // Separate Pitch Bus vs. Pitch-Bypass Utility Bus, Unified 8-Track Mute & Solo,
 // Pitch Shift (-6..+6), Tempo (0.75x..1.15x), A-B Loop, Quantized Audio Regions
-// (Arm-vs-Jump + 40ms anti-click micro-crossfade), Sequential iOS-Safe Decoding,
-// In-Memory Track Cache, Race-Safe Load Token, Single-Track HTML5 Audio Fallback,
-// Offline Cue Tones, Metronome, & Lyrics-Only Silent Timer.
+// (Arm-vs-Jump + 40ms anti-click micro-crossfade), Dedicated Offline Audio Vault
+// (Cache-First Playback + Offline HTML5 Fallback), Sequential iOS-Safe Decoding,
+// In-Memory Track Cache, Race-Safe Load Token, Offline Cue Tones, Metronome,
+// & Lyrics-Only Silent Timer.
 // ==============================================================================
 
 window.WorshipAudioEngine = (function() {
+    const WORSHIP_OFFLINE_AUDIO_CACHE = 'fog-worship-audio-offline-v1';
     const CUE_MIX_STORAGE_KEY = 'fog_worship_cue_mix_v1';
     const CLICK_MIX_STORAGE_KEY = 'fog_worship_click_mix_v1';
     const REGION_LOOKAHEAD_SEC = 0.25;
@@ -38,8 +40,10 @@ window.WorshipAudioEngine = (function() {
     let _abortController = null;
     let _loadedSignature = '';
     let _loadedSongId = null;
+    let _loadedFromOfflineCache = false;
     let _htmlAudio = null;
     let _htmlAudioUrl = '';
+    let _htmlAudioObjectUrl = '';
     let _lastFailedTracks = [];
     let _lastLoadError = '';
 
@@ -163,7 +167,7 @@ window.WorshipAudioEngine = (function() {
 
             if (ctx.audioWorklet && typeof AudioWorkletNode !== 'undefined') {
                 try {
-                    await ctx.audioWorklet.addModule('/js/worship-pitch-worklet.js?v=254');
+                    await ctx.audioWorklet.addModule('/js/worship-pitch-worklet.js?v=255');
                     workletLoaded = true;
                     pitchNode = new AudioWorkletNode(ctx, 'worship-pitch-shifter', {
                         numberOfInputs: 1,
@@ -357,17 +361,26 @@ window.WorshipAudioEngine = (function() {
     }
 
     function teardownHtmlAudio() {
-        if (!_htmlAudio) return;
-        try {
-            _htmlAudio.onended = null;
-            _htmlAudio.onerror = null;
-            _htmlAudio.pause();
-            _htmlAudio.removeAttribute && _htmlAudio.removeAttribute('src');
-            _htmlAudio.src = '';
-            if (typeof _htmlAudio.load === 'function') _htmlAudio.load();
-        } catch (_) {}
-        _htmlAudio = null;
-        _htmlAudioUrl = '';
+        if (_htmlAudio) {
+            try {
+                _htmlAudio.onended = null;
+                _htmlAudio.onerror = null;
+                _htmlAudio.pause();
+                _htmlAudio.removeAttribute && _htmlAudio.removeAttribute('src');
+                _htmlAudio.src = '';
+                if (typeof _htmlAudio.load === 'function') _htmlAudio.load();
+            } catch (_) {}
+            _htmlAudio = null;
+            _htmlAudioUrl = '';
+        }
+        if (_htmlAudioObjectUrl) {
+            try {
+                if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+                    URL.revokeObjectURL(_htmlAudioObjectUrl);
+                }
+            } catch (_) {}
+            _htmlAudioObjectUrl = '';
+        }
     }
 
     function teardownSources() {
@@ -648,6 +661,7 @@ window.WorshipAudioEngine = (function() {
                 hasClickAudio: Boolean(buffers.click),
                 hasCueAudio: Boolean(buffers.cues),
                 html5Fallback: mode === 'html5',
+                loadedFromOfflineCache: _loadedFromOfflineCache,
                 failedTracks: _lastFailedTracks.slice(),
                 lastLoadError: _lastLoadError,
                 anySolo: hasAnySolo(),
@@ -668,13 +682,190 @@ window.WorshipAudioEngine = (function() {
         });
     }
 
-    async function fetchAndDecodeOnce(url, signal) {
+    function hasCacheStorage() {
+        return typeof caches !== 'undefined' && Boolean(caches) && typeof caches.open === 'function';
+    }
+
+    function normalizeMediaCacheUrl(url) {
+        const raw = String(url || '').trim();
+        if (!raw) return '';
+        if (raw.startsWith('/api/worship/v2/media/')) {
+            return raw;
+        }
+        if (raw.startsWith('api/worship/v2/media/')) {
+            return '/' + raw;
+        }
+        try {
+            const base = (typeof location !== 'undefined' && location && location.origin && location.origin !== 'null')
+                ? location.origin
+                : 'https://portal.local';
+            const parsed = new URL(raw, base);
+            if (parsed.pathname && parsed.pathname.startsWith('/api/worship/v2/media/')) {
+                return parsed.pathname + (parsed.search || '');
+            }
+            if (/^https?:\/\//i.test(raw)) {
+                return parsed.href;
+            }
+            return parsed.pathname + (parsed.search || '');
+        } catch (_) {
+            return raw;
+        }
+    }
+
+    async function getCachedAudioResponse(url) {
+        if (!hasCacheStorage()) return null;
+        const key = normalizeMediaCacheUrl(url);
+        if (!key) return null;
+        try {
+            const cache = await caches.open(WORSHIP_OFFLINE_AUDIO_CACHE);
+            let hit = await cache.match(key);
+            if (!hit && url && url !== key) {
+                hit = await cache.match(url);
+            }
+            return hit || null;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    async function cacheAudioUrl(url, opts) {
+        const o = opts || {};
+        const key = normalizeMediaCacheUrl(url);
+        if (!key) return { ok: false, bytes: 0, url: '', error: 'Invalid audio URL.' };
+        if (!hasCacheStorage()) {
+            return { ok: false, bytes: 0, url: key, error: 'Offline audio storage is unavailable in this browser.' };
+        }
+        try {
+            const fetchOpts = { credentials: 'same-origin', cache: 'no-store' };
+            if (o.signal) fetchOpts.signal = o.signal;
+            const res = await fetch(key, fetchOpts);
+            if (!res || !res.ok) {
+                return { ok: false, bytes: 0, url: key, error: `HTTP ${res ? res.status : 0}` };
+            }
+
+            let bytes = 0;
+            try {
+                if (res.headers && typeof res.headers.get === 'function') {
+                    const cl = parseInt(res.headers.get('content-length') || '0', 10);
+                    if (Number.isFinite(cl) && cl > 0) bytes = cl;
+                }
+            } catch (_) {}
+
+            const toStore = (typeof res.clone === 'function') ? res.clone() : res;
+            const cache = await caches.open(WORSHIP_OFFLINE_AUDIO_CACHE);
+            await cache.put(key, toStore);
+
+            if (bytes <= 0) {
+                try {
+                    if (typeof res.blob === 'function') {
+                        const b = await res.blob();
+                        if (b && Number.isFinite(b.size)) bytes = b.size;
+                    } else if (typeof res.arrayBuffer === 'function') {
+                        const ab = await res.arrayBuffer();
+                        if (ab && Number.isFinite(ab.byteLength)) bytes = ab.byteLength;
+                    }
+                } catch (_) {}
+            }
+
+            return { ok: true, bytes: Math.max(0, Number(bytes) || 0), url: key };
+        } catch (err) {
+            if (err && err.name === 'AbortError') {
+                return { ok: false, aborted: true, bytes: 0, url: key, error: 'Download cancelled.' };
+            }
+            return { ok: false, bytes: 0, url: key, error: (err && err.message) || 'Download failed.' };
+        }
+    }
+
+    async function deleteCachedAudioUrls(urls) {
+        if (!hasCacheStorage()) return { ok: false, deletedCount: 0, deletedUrls: [] };
+        const list = Array.isArray(urls) ? urls : [];
+        const unique = Array.from(new Set(list.map((u) => normalizeMediaCacheUrl(u)).filter(Boolean)));
+        if (unique.length === 0) return { ok: true, deletedCount: 0, deletedUrls: [] };
+        try {
+            const cache = await caches.open(WORSHIP_OFFLINE_AUDIO_CACHE);
+            const deletedUrls = [];
+            for (let i = 0; i < unique.length; i++) {
+                const key = unique[i];
+                const removed = await cache.delete(key);
+                if (removed) deletedUrls.push(key);
+            }
+            return { ok: true, deletedCount: deletedUrls.length, deletedUrls };
+        } catch (err) {
+            return { ok: false, deletedCount: 0, deletedUrls: [], error: (err && err.message) || 'Delete failed' };
+        }
+    }
+
+    async function clearAllOfflineAudioCache() {
+        if (!hasCacheStorage()) return { ok: false, deleted: false };
+        try {
+            const deleted = await caches.delete(WORSHIP_OFFLINE_AUDIO_CACHE);
+            return { ok: true, deleted: Boolean(deleted) };
+        } catch (err) {
+            return { ok: false, deleted: false, error: (err && err.message) || 'Clear failed' };
+        }
+    }
+
+    async function getOfflineAudioCacheStats() {
+        if (!hasCacheStorage()) {
+            return { supported: false, cacheName: WORSHIP_OFFLINE_AUDIO_CACHE, count: 0, urls: [], totalBytes: 0 };
+        }
+        try {
+            const cache = await caches.open(WORSHIP_OFFLINE_AUDIO_CACHE);
+            const reqs = await cache.keys();
+            const urls = [];
+            let totalBytes = 0;
+            for (let i = 0; i < reqs.length; i++) {
+                const rawUrl = typeof reqs[i] === 'string' ? reqs[i] : (reqs[i] && reqs[i].url ? reqs[i].url : '');
+                const norm = normalizeMediaCacheUrl(rawUrl);
+                if (norm) urls.push(norm);
+                try {
+                    const hit = await cache.match(reqs[i]);
+                    if (hit) {
+                        let b = 0;
+                        if (hit.headers && typeof hit.headers.get === 'function') {
+                            const cl = parseInt(hit.headers.get('content-length') || '0', 10);
+                            if (Number.isFinite(cl) && cl > 0) b = cl;
+                        }
+                        if (b <= 0 && typeof hit.clone === 'function') {
+                            const c = hit.clone();
+                            if (typeof c.blob === 'function') {
+                                const blob = await c.blob();
+                                if (blob && Number.isFinite(blob.size)) b = blob.size;
+                            } else if (typeof c.arrayBuffer === 'function') {
+                                const ab = await c.arrayBuffer();
+                                if (ab && Number.isFinite(ab.byteLength)) b = ab.byteLength;
+                            }
+                        }
+                        totalBytes += b;
+                    }
+                } catch (_) {}
+            }
+            return { supported: true, cacheName: WORSHIP_OFFLINE_AUDIO_CACHE, count: urls.length, urls, totalBytes };
+        } catch (_) {
+            return { supported: true, cacheName: WORSHIP_OFFLINE_AUDIO_CACHE, count: 0, urls: [], totalBytes: 0 };
+        }
+    }
+
+    async function fetchTrackArrayBuffer(url, signal) {
+        // Cache-first lookup in dedicated persistent Worship Offline Audio Vault (0 network calls!)
+        const cachedRes = await getCachedAudioResponse(url);
+        if (cachedRes) {
+            const reader = (typeof cachedRes.clone === 'function') ? cachedRes.clone() : cachedRes;
+            const arr = await reader.arrayBuffer();
+            return { arrayBuffer: arr, fromOfflineCache: true };
+        }
         const fetchOpts = { credentials: 'same-origin', cache: 'no-store' };
         if (signal) fetchOpts.signal = signal;
         const res = await fetch(url, fetchOpts);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const arr = await res.arrayBuffer();
-        return await ctx.decodeAudioData(arr);
+        return { arrayBuffer: arr, fromOfflineCache: false };
+    }
+
+    async function fetchAndDecodeOnce(url, signal) {
+        const fetched = await fetchTrackArrayBuffer(url, signal);
+        const decoded = await ctx.decodeAudioData(fetched.arrayBuffer);
+        return { buffer: decoded, fromOfflineCache: fetched.fromOfflineCache };
     }
 
     async function fetchAndDecode(url, signal, myToken) {
@@ -695,8 +886,36 @@ window.WorshipAudioEngine = (function() {
         }
     }
 
-    function tryLoadHtml5Fallback(url, myToken) {
+    async function tryLoadHtml5Fallback(url, myToken) {
+        let objectUrl = '';
+        let fromOfflineCache = false;
+        let sourceUrl = url;
+        try {
+            const cachedRes = await getCachedAudioResponse(url);
+            if (cachedRes && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+                const reader = (typeof cachedRes.clone === 'function') ? cachedRes.clone() : cachedRes;
+                if (typeof reader.blob === 'function') {
+                    const blob = await reader.blob();
+                    if (blob) {
+                        objectUrl = URL.createObjectURL(blob);
+                        sourceUrl = objectUrl;
+                        fromOfflineCache = true;
+                    }
+                }
+            }
+        } catch (_) {}
+
         return new Promise((resolve) => {
+            const revokePending = () => {
+                if (!objectUrl) return;
+                try {
+                    if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+                        URL.revokeObjectURL(objectUrl);
+                    }
+                } catch (_) {}
+                objectUrl = '';
+            };
+
             let el = null;
             try {
                 if (typeof document !== 'undefined' && typeof document.createElement === 'function') {
@@ -707,7 +926,10 @@ window.WorshipAudioEngine = (function() {
             } catch (_) {
                 el = null;
             }
-            if (!el) return resolve({ ok: false, error: 'HTML5 Audio unavailable' });
+            if (!el) {
+                revokePending();
+                return resolve({ ok: false, error: 'HTML5 Audio unavailable' });
+            }
 
             let settled = false;
             const finish = (result) => {
@@ -719,6 +941,7 @@ window.WorshipAudioEngine = (function() {
                     el.oncanplay = null;
                     el.onerror = null;
                 } catch (_) {}
+                if (!result || !result.ok) revokePending();
                 resolve(result);
             };
 
@@ -726,7 +949,7 @@ window.WorshipAudioEngine = (function() {
                 if (myToken !== _loadToken) return finish({ ok: false, stale: true });
                 const dur = Number(el.duration);
                 if (Number.isFinite(dur) && dur > 0) {
-                    return finish({ ok: true, el, duration: dur });
+                    return finish({ ok: true, el, duration: dur, objectUrl, fromOfflineCache });
                 }
                 finish({ ok: false, error: 'Audio stream load timed out' });
             }, 6000);
@@ -734,12 +957,14 @@ window.WorshipAudioEngine = (function() {
 
             el.controls = false;
             el.preload = 'auto';
-            try { el.crossOrigin = 'use-credentials'; } catch (_) {}
+            if (!fromOfflineCache) {
+                try { el.crossOrigin = 'use-credentials'; } catch (_) {}
+            }
 
             const onReady = () => {
                 if (myToken !== _loadToken) return finish({ ok: false, stale: true });
                 const dur = Number(el.duration);
-                finish({ ok: true, el, duration: (Number.isFinite(dur) && dur > 0) ? dur : 240 });
+                finish({ ok: true, el, duration: (Number.isFinite(dur) && dur > 0) ? dur : 240, objectUrl, fromOfflineCache });
             };
             el.onloadedmetadata = onReady;
             el.oncanplay = onReady;
@@ -748,7 +973,7 @@ window.WorshipAudioEngine = (function() {
                 finish({ ok: false, error: 'HTML5 audio playback failed' });
             };
 
-            el.src = url;
+            el.src = sourceUrl;
             try { if (typeof el.load === 'function') el.load(); } catch (_) {}
         });
     }
@@ -790,6 +1015,7 @@ window.WorshipAudioEngine = (function() {
                     musicalStems: MUSICAL_STEM_ORDER.filter((k) => Boolean(buffers[k])),
                     utilityTracks: UTILITY_TRACK_ORDER.filter((k) => Boolean(buffers[k])),
                     hasMain: Boolean(buffers.main),
+                    loadedFromOfflineCache: _loadedFromOfflineCache,
                     failedTracks: _lastFailedTracks.slice(),
                     partial: _lastFailedTracks.length > 0
                 };
@@ -807,6 +1033,7 @@ window.WorshipAudioEngine = (function() {
                     utilityTracks: [],
                     hasMain: true,
                     html5Fallback: true,
+                    loadedFromOfflineCache: _loadedFromOfflineCache,
                     failedTracks: [],
                     partial: false
                 };
@@ -829,6 +1056,7 @@ window.WorshipAudioEngine = (function() {
         buffers = {};
         _loadedSignature = '';
         _loadedSongId = songId;
+        _loadedFromOfflineCache = false;
         _lastFailedTracks = [];
         _lastLoadError = '';
         duration = 0;
@@ -874,6 +1102,7 @@ window.WorshipAudioEngine = (function() {
 
         // Sequential track loading (1 track at a time) to prevent iOS Safari RAM spikes & "Load failed"
         let loadedCount = 0;
+        let cachedTrackCount = 0;
         const failedTracks = [];
         if (callbacks.onLoadProgress) callbacks.onLoadProgress(0, toLoad.length, toLoad[0] ? toLoad[0][0] : '');
 
@@ -884,13 +1113,15 @@ window.WorshipAudioEngine = (function() {
             const [slot, url] = toLoad[i];
             if (callbacks.onLoadProgress) callbacks.onLoadProgress(i, toLoad.length, slot);
             try {
-                const decoded = await fetchAndDecode(url, signal, myToken);
+                const resDecoded = await fetchAndDecode(url, signal, myToken);
                 if (myToken !== _loadToken) {
                     return { ok: false, stale: true, aborted: true };
                 }
+                const decoded = resDecoded && resDecoded.buffer ? resDecoded.buffer : resDecoded;
                 buffers[slot] = decoded;
                 if (decoded && decoded.duration > duration) duration = decoded.duration;
                 loadedCount++;
+                if (resDecoded && resDecoded.fromOfflineCache) cachedTrackCount++;
                 if (callbacks.onLoadProgress) callbacks.onLoadProgress(loadedCount, toLoad.length, slot);
             } catch (err) {
                 if (myToken !== _loadToken || (err && err.name === 'AbortError')) {
@@ -910,6 +1141,7 @@ window.WorshipAudioEngine = (function() {
             const loadedUtility = UTILITY_TRACK_ORDER.filter((k) => Boolean(buffers[k]));
             mode = (loadedMusical.length > 0 || (!buffers.main && loadedUtility.length > 0)) ? 'stems' : targetMode;
             _loadedSignature = signature;
+            _loadedFromOfflineCache = (loadedCount > 0 && cachedTrackCount === loadedCount);
             _lastFailedTracks = failedTracks;
             _lastLoadError = failedTracks.length > 0 ? failedTracks[0].error : '';
             loopEnd = duration;
@@ -923,6 +1155,7 @@ window.WorshipAudioEngine = (function() {
                 musicalStems: loadedMusical,
                 utilityTracks: loadedUtility,
                 hasMain: Boolean(buffers.main),
+                loadedFromOfflineCache: _loadedFromOfflineCache,
                 failedTracks,
                 partial: failedTracks.length > 0
             };
@@ -937,6 +1170,8 @@ window.WorshipAudioEngine = (function() {
             if (fb && fb.ok && fb.el) {
                 _htmlAudio = fb.el;
                 _htmlAudioUrl = normalizedMap.main;
+                _htmlAudioObjectUrl = fb.objectUrl || '';
+                _loadedFromOfflineCache = Boolean(fb.fromOfflineCache);
                 mode = 'html5';
                 duration = fb.duration || 240;
                 loopEnd = duration;
@@ -970,6 +1205,7 @@ window.WorshipAudioEngine = (function() {
                     utilityTracks: [],
                     hasMain: true,
                     html5Fallback: true,
+                    loadedFromOfflineCache: _loadedFromOfflineCache,
                     failedTracks: [],
                     partial: false
                 };
@@ -988,6 +1224,7 @@ window.WorshipAudioEngine = (function() {
         teardownHtmlAudio();
         buffers = {};
         _loadedSignature = '';
+        _loadedFromOfflineCache = false;
         mode = 'silent';
         duration = Math.max(30, Math.min(7200, Number(durationSec) || 240));
         offsetSec = 0;
@@ -1393,6 +1630,7 @@ window.WorshipAudioEngine = (function() {
             hasClickAudio: Boolean(buffers.click),
             hasCueAudio: Boolean(buffers.cues),
             html5Fallback: mode === 'html5',
+            loadedFromOfflineCache: _loadedFromOfflineCache,
             loadedSignature: _loadedSignature,
             loadedSongId: _loadedSongId,
             loadToken: _loadToken,
@@ -1417,6 +1655,15 @@ window.WorshipAudioEngine = (function() {
     }
 
     return {
+        WORSHIP_OFFLINE_AUDIO_CACHE,
+        get loadedFromOfflineCache() { return _loadedFromOfflineCache; },
+        normalizeMediaCacheUrl,
+        getCachedAudioResponse,
+        cacheAudioUrl,
+        deleteCachedAudioUrls,
+        clearAllOfflineAudioCache,
+        getOfflineAudioCacheStats,
+        fetchTrackArrayBuffer,
         loadTracks,
         clearTrackCache,
         getLoadedSignature,

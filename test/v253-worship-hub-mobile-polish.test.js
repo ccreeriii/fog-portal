@@ -761,6 +761,6 @@ test('v253 (4): HTML/CSS mobile polish, Tap-to-Sync DOM, zero inline onclick, ze
     }
 
     // 5. SW v252 precache parity preserved (never bumped by agent)
-    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v254'"));
-    assert.ok(indexHtml.includes('/js/v3-worship.js?v=254') && indexHtml.includes('/css/v3-styles.css?v=254'));
+    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v255'"));
+    assert.ok(indexHtml.includes('/js/v3-worship.js?v=255') && indexHtml.includes('/css/v3-styles.css?v=255'));
 });
