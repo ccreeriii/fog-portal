@@ -882,10 +882,10 @@ test('v249 Guardrails: 100% precache parity, exact 31 koinonia_* tables + coop_c
     const cssSrc = readSrc('public/css/ember-haven-3d.css');
     const wsSrc = readSrc('lib/koinonia-sports-ws.js');
 
-    // 1. Precache parity: koinonia-basketball-3v3.js?v=249 in index.html, play.html & sw.js
-    assert.ok(indexHtml.includes('/js/koinonia-basketball-3v3.js?v=249'), 'index.html includes koinonia-basketball-3v3.js?v=249');
-    assert.ok(playHtml.includes('/js/koinonia-basketball-3v3.js?v=249'), 'play.html includes koinonia-basketball-3v3.js?v=249');
-    assert.ok(swSrc.includes("'/js/koinonia-basketball-3v3.js?v=249'"), 'sw.js precaches /js/koinonia-basketball-3v3.js?v=249');
+    // 1. Precache parity: koinonia-basketball-3v3.js?v=250 in index.html, play.html & sw.js
+    assert.ok(indexHtml.includes('/js/koinonia-basketball-3v3.js?v=250'), 'index.html includes koinonia-basketball-3v3.js?v=250');
+    assert.ok(playHtml.includes('/js/koinonia-basketball-3v3.js?v=250'), 'play.html includes koinonia-basketball-3v3.js?v=250');
+    assert.ok(swSrc.includes("'/js/koinonia-basketball-3v3.js?v=250'"), 'sw.js precaches /js/koinonia-basketball-3v3.js?v=250');
 
     // 2. Exact 31 koinonia_* tables + coop_chat_audit_logs
     const tmpDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'fog-v249-schema-'));

@@ -4322,6 +4322,9 @@ async function startServerAfterRuntimeSchemaReady() {
         startWatchtowerPrayerCoverageScheduler();
         startBirthdayAgeSyncScheduler();
         startBirthdayBlessingsNotificationScheduler();
+        if (app.locals.worshipHubV2Controller && typeof app.locals.worshipHubV2Controller.startReminderScheduler === 'function') {
+            app.locals.worshipHubV2Controller.startReminderScheduler();
+        }
     } catch (err) {
         console.error(`[MIGRATION] Runtime database schema verification failed: ${err.message}`);
         db.close(() => process.exit(1));
@@ -24987,6 +24990,26 @@ if (fs.existsSync(koinoniaSummitWsPath)) {
         if (koinoniaSummitWs && typeof koinoniaSummitWs.close === 'function') {
             void koinoniaSummitWs.close();
         }
+    });
+}
+
+
+// Worship Hub V2.0 (Tiers 1-3: Lineups, Roles, Reminders, ChordPro, Audio Key-Shifter & 4-Stem Mixer)
+const worshipHubV2RoutePath = path.join(__dirname, 'routes', 'worship-hub-v2.js');
+if (fs.existsSync(worshipHubV2RoutePath)) {
+    const { mountWorshipHubV2Routes } = require(worshipHubV2RoutePath);
+    app.locals.worshipHubV2Controller = mountWorshipHubV2Routes(app, {
+        db,
+        requireAuth,
+        authorizationHasPermission,
+        isStrongAdmin,
+        getCanonicalAuditActor,
+        getCanonicalDisplayActor,
+        getManilaTime,
+        logActivity,
+        pushToUser,
+        cron,
+        worshipMediaDir: path.join(__dirname, 'private_uploads', 'worship-media')
     });
 }
 

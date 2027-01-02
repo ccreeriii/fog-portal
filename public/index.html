@@ -24,7 +24,7 @@
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <link rel="stylesheet" href="/css/styles.css?v=157">
     <link rel="stylesheet" href="/css/v2-styles.css?v=12.2">
-    <link rel="stylesheet" href="/css/v3-styles.css?v=12.2">
+    <link rel="stylesheet" href="/css/v3-styles.css?v=250">
     <link rel="stylesheet" href="/css/v4-styles.css?v=12.2">
     <link rel="stylesheet" href="/css/community-spotlight-admin.css?v=1">
     <link rel="stylesheet" href="/css/community-spotlight-member.css?v=2">
@@ -50,7 +50,7 @@
     <link rel="stylesheet" href="/css/fog-forms.css?v=1b4">
     <link rel="stylesheet" href="/css/embercare-roles.css?v=153">
     <link rel="stylesheet" href="/css/fog-equip.css?v=3a1">
-    <link rel="stylesheet" href="/css/silas-ai.css?v=249">
+    <link rel="stylesheet" href="/css/silas-ai.css?v=250">
     <link rel="stylesheet" href="/css/facilitator-hub.css?v=4b1">
     <link rel="stylesheet" href="/css/fog-theme-unified.css?v=160">
     <link rel="stylesheet" href="/css/fog-profile.css?v=157">
@@ -58,7 +58,7 @@
     <link rel="stylesheet" href="/css/fog-home-spotlight.css?v=148">
     <link rel="stylesheet" href="/css/fog-event-details.css?v=150">
     <link rel="stylesheet" href="/css/fog-sites.css?v=155">
-    <link rel="stylesheet" href="/css/ember-haven-3d.css?v=249">
+    <link rel="stylesheet" href="/css/ember-haven-3d.css?v=250">
     <style>
         .ai-chat-box { display: flex; flex-direction: column; gap: 15px; max-height: 450px; overflow-y: auto; padding: 15px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; margin-bottom: 15px; }
         .chat-msg { max-width: 85%; padding: 12px 16px; border-radius: 12px; font-size: 0.95rem; line-height: 1.4; }
@@ -3801,35 +3801,103 @@
     </div>
 
     <div id="worshipTab" class="tab-content">
-        <div class="sub-nav">
-            <button id="btnSubWorshipLibrary" class="sub-nav-btn active" onclick="V3Worship.switchWorshipSubTab('library')">🎵 Library</button>
-            <button id="btnSubWorshipSetlists" class="sub-nav-btn" onclick="V3Worship.switchWorshipSubTab('setlists')">📋 Setlists</button>
-        </div>
-        <div id="subTabWorshipLibrary" class="worship-sub-tab active">
-            <div class="card">
-                <h2>Add Song</h2>
-                <form id="createSongForm" onsubmit="V3Worship.createSong(event)">
-                    <div class="form-group"><label>Title *</label><input type="text" id="wsSongTitle" class="form-control" required></div>
-                    <div class="form-group"><label>Artist</label><input type="text" id="wsSongArtist" class="form-control"></div>
-                    <div style="display:flex; gap:15px;"><div class="form-group" style="flex:1;"><label>Key</label><input type="text" id="wsSongKey" class="form-control"></div><div class="form-group" style="flex:1;"><label>BPM</label><input type="text" id="wsSongBPM" class="form-control"></div></div>
-                    <div class="form-group"><label>Audio Link</label><input type="url" id="wsSongAudio" class="form-control"></div>
-                    <div class="form-group"><label>YouTube Link</label><input type="url" id="wsSongYoutube" class="form-control"></div>
-                    <div class="form-group"><label>Chords PDF</label><input type="url" id="wsSongChords" class="form-control"></div>
-                    <button type="submit" class="btn btn-primary" style="width:100%;">Add Song</button>
-                </form>
+        <!-- SLIM NATIVE TOP BAR -->
+        <div class="ws-topbar">
+            <div class="ws-topbar-left">
+                <div class="ws-topbar-title-row">
+                    <h2>&#x1F3B8; Worship Hub</h2>
+                    <span id="wsOfflineStatusPill" class="ws-offline-pill" title="Offline cache status">Offline Ready</span>
+                    <button type="button" id="wsSaveOfflineBtn" class="ws-mini-btn ws-offline-refresh-btn" data-action="save-offline" title="Refresh offline backup">&#x21BB; Save Offline</button>
+                </div>
+                <p class="ws-topbar-sub">Setlists, Team Roles, Stage Traxx Player &amp; Live MD Sync</p>
             </div>
-            <div class="card"><h2>Library</h2><div id="worshipLibraryList"></div></div>
-        </div>
-        <div id="subTabWorshipSetlists" class="worship-sub-tab" style="display:none;">
-            <div class="card">
-                <h2>Create Setlist</h2>
-                <form id="createSetlistForm" onsubmit="V3Worship.createSetlist(event)">
-                    <div class="form-group"><label>Name *</label><input type="text" id="wsSetlistName" class="form-control" required></div>
-                    <div class="form-group"><label>Date</label><input type="date" id="wsSetlistDate" class="form-control"></div>
-                    <button type="submit" class="btn btn-primary" style="width:100%;">Create</button>
-                </form>
+            <div class="ws-topbar-actions">
+                <button type="button" class="btn btn-primary btn-sm" data-action="open-lineup-modal">+ Setlist</button>
+                <button type="button" class="btn btn-outline btn-sm" data-action="open-import-modal">Import Chords</button>
+                <button type="button" class="btn btn-outline btn-sm" data-action="open-song-modal">+ Song</button>
             </div>
-            <div class="card"><h2>Setlists</h2><div id="worshipSetlistsContainer"></div></div>
+        </div>
+
+        <!-- LIVE MD ACTIVE BANNER -->
+        <div id="wsLiveMdBanner" class="ws-live-banner" style="display:none;"></div>
+
+        <!-- MY PENDING INVITES -->
+        <div id="wsMyInvitesContainer" style="display:none;"></div>
+
+        <!-- CLEAN 3-TAB SEGMENTED SWITCHER -->
+        <div class="ws-seg-tabs" role="tablist">
+            <button type="button" id="btnSubWorshipSetlists" class="ws-seg-btn active" role="tab" data-action="switch-subtab" data-tab="setlists">&#x1F4CB; Setlists</button>
+            <button type="button" id="btnSubWorshipCalendar" class="ws-seg-btn" role="tab" data-action="switch-subtab" data-tab="calendar">&#x1F4C5; Calendar</button>
+            <button type="button" id="btnSubWorshipLibrary" class="ws-seg-btn" role="tab" data-action="switch-subtab" data-tab="library">&#x1F3B5; Songbook</button>
+        </div>
+
+        <!-- SUB-TAB 1: SETLISTS & TEAM SCHEDULING -->
+        <div id="subTabWorshipSetlists" class="worship-sub-tab active">
+            <div class="ws-toolbar">
+                <div class="ws-filter-pills">
+                    <button type="button" class="ws-pill-btn active" data-action="filter-lineups" data-lineup-filter="upcoming">Upcoming</button>
+                    <button type="button" class="ws-pill-btn" data-action="filter-lineups" data-lineup-filter="Worship / GIG">Worship / GIG</button>
+                    <button type="button" class="ws-pill-btn" data-action="filter-lineups" data-lineup-filter="Hataw">Hataw</button>
+                    <button type="button" class="ws-pill-btn" data-action="filter-lineups" data-lineup-filter="Holy Mass / Choir">Holy Mass / Choir</button>
+                    <button type="button" class="ws-pill-btn" data-action="filter-lineups" data-lineup-filter="mine">My Roles</button>
+                    <button type="button" class="ws-pill-btn" data-action="filter-lineups" data-lineup-filter="all">All</button>
+                </div>
+                <input type="search" id="wsLineupSearch" class="form-control ws-search-input" placeholder="Search setlist, venue, song, or member...">
+            </div>
+            <div id="worshipSetlistsContainer">
+                <div class="card"><p style="color:var(--text-muted); text-align:center;">Loading worship setlists...</p></div>
+            </div>
+        </div>
+
+        <!-- SUB-TAB 2: CALENDAR & BLOCKOUT DATES -->
+        <div id="subTabWorshipCalendar" class="worship-sub-tab" style="display:none;">
+            <div class="ws-cal-layout">
+                <div class="card" style="margin-bottom:0;">
+                    <div class="ws-cal-header">
+                        <button type="button" class="btn btn-outline btn-sm" data-action="cal-shift" data-delta="-1">&lsaquo; Prev</button>
+                        <h3 id="wsCalMonthLabel" style="margin:0; border:none; padding:0;">Month Year</h3>
+                        <button type="button" class="btn btn-outline btn-sm" data-action="cal-shift" data-delta="1">Next &rsaquo;</button>
+                    </div>
+                    <div id="wsCalendarGrid" class="ws-cal-grid"></div>
+                    <div id="wsCalendarDayDetail" style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border-color);"></div>
+                </div>
+                <div>
+                    <div class="card">
+                        <h3 style="margin-top:0;">&#x1F6AB; My Blockout Dates</h3>
+                        <p style="font-size:0.82rem; color:var(--text-muted); margin-top:0;">Mark dates you cannot serve so leaders see an automatic conflict alert when scheduling.</p>
+                        <form id="wsBlockoutForm">
+                            <div class="form-group"><label>Date *</label><input type="date" id="wsBlockoutDate" class="form-control" required></div>
+                            <div class="form-group"><label>Reason (optional)</label><input type="text" id="wsBlockoutReason" class="form-control" placeholder="e.g., Out of town, Exams, Work shift"></div>
+                            <button type="submit" class="btn btn-primary btn-sm" style="width:100%;">Save Blockout Date</button>
+                        </form>
+                        <div id="wsMyBlockoutsList" style="margin-top:12px;"></div>
+                    </div>
+                    <div class="card">
+                        <h3 style="margin-top:0;">&#x1F4CB; Upcoming Team Blockouts</h3>
+                        <div id="wsTeamBlockoutsList"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- SUB-TAB 3: SONGBOOK & STEMS DATABASE -->
+        <div id="subTabWorshipLibrary" class="worship-sub-tab" style="display:none;">
+            <div class="ws-toolbar">
+                <div class="ws-filter-pills">
+                    <button type="button" class="ws-pill-btn active" data-action="filter-songs" data-song-filter="all">All</button>
+                    <button type="button" class="ws-pill-btn" data-action="filter-songs" data-song-filter="Worship">Worship</button>
+                    <button type="button" class="ws-pill-btn" data-action="filter-songs" data-song-filter="Hataw">Hataw</button>
+                    <button type="button" class="ws-pill-btn" data-action="filter-songs" data-song-filter="Holy Mass">Holy Mass</button>
+                    <button type="button" class="ws-pill-btn" data-action="filter-songs" data-song-filter="chords">ChordPro</button>
+                    <button type="button" class="ws-pill-btn" data-action="filter-songs" data-song-filter="audio">Audio</button>
+                    <button type="button" class="ws-pill-btn" data-action="filter-songs" data-song-filter="stems">4-Stems</button>
+                    <button type="button" class="ws-pill-btn" data-action="filter-songs" data-song-filter="synced">Synced</button>
+                </div>
+                <input type="search" id="wsSongSearch" class="form-control ws-search-input" placeholder="Search title, artist, key, category, tags...">
+            </div>
+            <div class="card">
+                <div id="worshipLibraryList"><p style="color:var(--text-muted); text-align:center;">Loading songbook...</p></div>
+            </div>
         </div>
     </div>
 
@@ -4271,30 +4339,485 @@
     <div id="fogLightboxCaption" class="fed-lightbox__caption" hidden></div>
 </div>
 
+<!-- WORSHIP HUB V2.0 MODALS -->
+<datalist id="wsSlotLabelOptions">
+    <option value="Hataw"></option>
+    <option value="Praise"></option>
+    <option value="Worship"></option>
+    <option value="Altar Call"></option>
+    <option value="Entrance"></option>
+    <option value="Kyrie"></option>
+    <option value="Gloria"></option>
+    <option value="Psalm"></option>
+    <option value="Offertory"></option>
+    <option value="Sanctus"></option>
+    <option value="Communion"></option>
+    <option value="Recessional"></option>
+</datalist>
+
 <div id="worshipSetlistModal" class="modal">
-    <div class="modal-content">
-        <span class="close-modal" onclick="V3Worship.closeSetlistManager()" style="float:right; font-size:28px; cursor:pointer;">&times;</span>
-        <h2 id="wsSetlistModalName">Editing Setlist</h2><input type="hidden" id="wsActiveSetlistId">
-        <div class="form-group"><label>Add Song</label><div style="display:flex; gap:10px;"><select id="wsSetlistAddSongSelect" class="form-control"></select><button type="button" class="btn btn-primary" onclick="V3Worship.addSongToActiveSetlist()">Add</button></div></div>
-        <div id="wsModalSongsList" style="max-height:300px; overflow-y:auto; margin-top:20px;"></div>
+    <div class="modal-content ws-modal-med">
+        <span class="close-modal" data-action="close-lineup-modal" style="float:right; font-size:28px; cursor:pointer;">&times;</span>
+        <h2 id="wsLineupModalTitle">Create Setlist</h2>
+        <form id="wsLineupForm">
+            <input type="hidden" id="wsLineupId">
+            <div class="ws-form-grid">
+                <div class="form-group"><label>Service / Event Name *</label><input type="text" id="wsLineupName" class="form-control" placeholder="e.g., Sunday Youth Worship / GIG Night" required></div>
+                <div class="form-group"><label>Category</label>
+                    <select id="wsLineupCategory" class="form-control">
+                        <option value="Worship / GIG">Worship / GIG</option>
+                        <option value="Hataw">Hataw</option>
+                        <option value="Holy Mass / Choir">Holy Mass / Choir</option>
+                        <option value="Practice / Other">Practice / Other</option>
+                    </select>
+                </div>
+            </div>
+            <div class="ws-form-grid">
+                <div class="form-group"><label>Service Date *</label><input type="date" id="wsLineupDate" class="form-control" required></div>
+                <div class="form-group"><label>Call / Service Time</label><input type="time" id="wsLineupTime" class="form-control"></div>
+                <div class="form-group"><label>Rehearsal Date</label><input type="date" id="wsLineupRehearsalDate" class="form-control"></div>
+                <div class="form-group"><label>Rehearsal Time</label><input type="time" id="wsLineupRehearsalTime" class="form-control"></div>
+            </div>
+            <div class="ws-form-grid">
+                <div class="form-group"><label>Venue</label><input type="text" id="wsLineupVenue" class="form-control" placeholder="e.g., FOG Center / Main Sanctuary"></div>
+                <div class="form-group"><label>Theme / Focus</label><input type="text" id="wsLineupTheme" class="form-control" placeholder="e.g., Encounter / First Friday"></div>
+                <div class="form-group"><label>Status</label>
+                    <select id="wsLineupStatus" class="form-control">
+                        <option value="Published">Published (Reminders Active)</option>
+                        <option value="Draft">Draft (No Auto-Reminders)</option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-group"><label>Lineup Flow / Leader Notes</label><textarea id="wsLineupNotes" class="form-control" rows="3" placeholder="Dress code, transitions, soundcheck call time, special instructions..."></textarea></div>
+            <button type="submit" class="btn btn-primary" style="width:100%;">Save Setlist</button>
+        </form>
+    </div>
+</div>
+
+<div id="worshipAssignModal" class="modal">
+    <div class="modal-content ws-modal-med">
+        <span class="close-modal" data-action="close-assign-modal" style="float:right; font-size:28px; cursor:pointer;">&times;</span>
+        <h2 id="wsAssignModalTitle">Assign Worship Team Member</h2>
+        <input type="hidden" id="wsAssignSetlistId">
+        <div class="form-group">
+            <label>1. Quick Role Preset (or enter any custom role below)</label>
+            <div class="ws-role-chip-picker" id="wsRolePresetChips">
+                <button type="button" class="ws-role-chip" data-action="pick-role-preset" data-group="Worship Leader" data-role="Worship Leader">&#x1F3A4; Worship Leader</button>
+                <button type="button" class="ws-role-chip" data-action="pick-role-preset" data-group="Worship Leader" data-role="Musical Director">&#x1F3BC; Musical Director</button>
+                <button type="button" class="ws-role-chip" data-action="pick-role-preset" data-group="Vocals" data-role="Backup Vocal">&#x1F3B6; Backup Vocal</button>
+                <button type="button" class="ws-role-chip" data-action="pick-role-preset" data-group="Vocals" data-role="Choir - Soprano">Choir - Soprano</button>
+                <button type="button" class="ws-role-chip" data-action="pick-role-preset" data-group="Vocals" data-role="Choir - Alto">Choir - Alto</button>
+                <button type="button" class="ws-role-chip" data-action="pick-role-preset" data-group="Vocals" data-role="Choir - Tenor/Bass">Choir - Tenor/Bass</button>
+                <button type="button" class="ws-role-chip" data-action="pick-role-preset" data-group="Band" data-role="Acoustic Guitar">&#x1F3B8; Acoustic Guitar</button>
+                <button type="button" class="ws-role-chip" data-action="pick-role-preset" data-group="Band" data-role="Electric Guitar">&#x26A1; Electric Guitar</button>
+                <button type="button" class="ws-role-chip" data-action="pick-role-preset" data-group="Band" data-role="Keys / Piano">&#x1F3B9; Keys / Piano</button>
+                <button type="button" class="ws-role-chip" data-action="pick-role-preset" data-group="Band" data-role="Bass Guitar">&#x1F3B8; Bass Guitar</button>
+                <button type="button" class="ws-role-chip" data-action="pick-role-preset" data-group="Band" data-role="Drums / Cajon">&#x1F941; Drums / Cajon</button>
+                <button type="button" class="ws-role-chip" data-action="pick-role-preset" data-group="Tech / AVL" data-role="Lyrics / Projection">&#x1F5A5;&#xFE0F; Lyrics / Projection</button>
+                <button type="button" class="ws-role-chip" data-action="pick-role-preset" data-group="Tech / AVL" data-role="Sound Tech">&#x1F39A;&#xFE0F; Sound Tech</button>
+            </div>
+        </div>
+        <div class="ws-form-grid">
+            <div class="form-group">
+                <label>Role Group</label>
+                <select id="wsAssignRoleGroup" class="form-control">
+                    <option value="Worship Leader">Worship Leader</option>
+                    <option value="Vocals">Vocals</option>
+                    <option value="Band" selected>Band</option>
+                    <option value="Tech / AVL">Tech / AVL</option>
+                    <option value="Custom">Custom</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Role Name (Preset or Custom) *</label>
+                <input type="text" id="wsAssignRoleName" class="form-control" placeholder="e.g., Acoustic Guitar, Violin, Liturgist" required>
+            </div>
+        </div>
+        <div class="form-group">
+            <label>2. Select Member (Seraphs &amp; Instrumentalists listed first)</label>
+            <input type="search" id="wsAssignMemberSearch" class="form-control" placeholder="Type name or ministry to filter..." style="margin-bottom:8px;">
+            <select id="wsAssignMemberSelect" class="form-control" size="6" style="height:auto;"></select>
+        </div>
+        <div id="wsAssignBlockoutWarning" style="display:none; background:#FEF2F2; border:1px solid #FCA5A5; color:#991B1B; padding:10px; border-radius:8px; margin-bottom:10px; font-size:0.85rem;"></div>
+        <button type="button" class="btn btn-primary" style="width:100%;" data-action="submit-assignment" data-force="0">Assign &amp; Send Push Invite &#x1F514;</button>
+    </div>
+</div>
+
+<!-- SEARCH-FIRST SONG PICKER MODAL -->
+<div id="worshipAddSongToLineupModal" class="modal">
+    <div class="modal-content ws-modal-med">
+        <span class="close-modal" data-action="close-picker-modal" style="float:right; font-size:28px; cursor:pointer;">&times;</span>
+        <h2 id="wsAddSongLineupTitle">Add Song to Setlist</h2>
+        <input type="hidden" id="wsAddSongLineupId">
+
+        <div class="form-group" style="margin-bottom:10px;">
+            <label>Search Songbook (Title, Artist, Key, Category, Tags)</label>
+            <input type="search" id="wsPickerSearchInput" class="form-control" placeholder="Type song title, artist, key, or tag..." autocomplete="off">
+        </div>
+
+        <div class="ws-form-grid" style="margin-bottom:10px;">
+            <div class="form-group" style="margin-bottom:0;">
+                <label>Slot Label (optional)</label>
+                <input type="text" id="wsLineupSongSlotLabel" class="form-control" list="wsSlotLabelOptions" placeholder="e.g., Hataw, Worship, Entrance">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+                <label>Key Override (optional)</label>
+                <select id="wsLineupSongKeyOverride" class="form-control">
+                    <option value="">Use Song Master Key</option>
+                    <option value="C">C</option><option value="C#">C#</option><option value="Db">Db</option><option value="D">D</option>
+                    <option value="Eb">Eb</option><option value="E">E</option><option value="F">F</option><option value="F#">F#</option>
+                    <option value="G">G</option><option value="Ab">Ab</option><option value="A">A</option><option value="Bb">Bb</option><option value="B">B</option>
+                    <option value="Am">Am</option><option value="Bm">Bm</option><option value="Cm">Cm</option><option value="Dm">Dm</option>
+                    <option value="Em">Em</option><option value="Fm">Fm</option><option value="Gm">Gm</option>
+                </select>
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+                <label>Flow Note (optional)</label>
+                <input type="text" id="wsLineupSongNote" class="form-control" placeholder="e.g., Soft pads into Chorus">
+            </div>
+        </div>
+
+        <div id="wsPickerResultsList" class="ws-picker-list"></div>
+
+        <div class="ws-picker-fallback">
+            <div class="ws-picker-fallback-label">Song not in the Songbook yet?</div>
+            <div class="ws-picker-fallback-actions">
+                <button type="button" class="btn btn-primary btn-sm" data-action="picker-import-url">&#x1F517; Import from URL / Smart Paste</button>
+                <button type="button" class="btn btn-outline btn-sm" data-action="picker-create-manual">+ Create New Song Manually</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- SMART CHORD CHART IMPORTER MODAL (URL GRABBER + PASTE CONVERTER) -->
+<div id="worshipImportModal" class="modal">
+    <div class="modal-content ws-modal-wide">
+        <span class="close-modal" data-action="close-import-modal" style="float:right; font-size:28px; cursor:pointer;">&times;</span>
+        <h2>&#x1F517; Import Chord Chart (URL or Smart Paste)</h2>
+        <p style="font-size:0.84rem; color:var(--text-muted); margin-top:0;">
+            Grab chords &amp; lyrics from a link or paste any standard chord sheet. It converts automatically to interactive <strong>ChordPro</strong> so your team can edit and transpose up/down!
+        </p>
+
+        <div class="ws-filter-pills" style="margin-bottom:12px;">
+            <button type="button" class="ws-pill-btn active" id="wsImpTabUrl" data-action="switch-import-tab" data-tab="url">&#x1F310; Grab from Link URL</button>
+            <button type="button" class="ws-pill-btn" id="wsImpTabPaste" data-action="switch-import-tab" data-tab="paste">&#x1F4CB; Smart Paste Chords</button>
+        </div>
+
+        <div id="wsImpPanelUrl" class="ws-import-panel">
+            <label style="font-size:0.82rem; font-weight:700; display:block; margin-bottom:6px;">Chord Chart Webpage Link (Ultimate Guitar, WorshipChords, Blogs, .txt/.cho)</label>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <input type="url" id="wsImportUrlInput" class="form-control" style="flex:1; min-width:220px;" placeholder="https://tabs.ultimate-guitar.com/tab/... or any chord webpage URL">
+                <button type="button" class="btn btn-primary btn-sm" id="wsImportFetchBtn" data-action="fetch-chord-url">Grab &amp; Convert</button>
+            </div>
+        </div>
+
+        <div id="wsImpPanelPaste" class="ws-import-panel" style="display:none;">
+            <label style="font-size:0.82rem; font-weight:700; display:block; margin-bottom:6px;">Paste Standard Chords-Over-Lyrics Here (from any website, Messenger, PDF, or Word)</label>
+            <textarea id="wsImportRawPaste" class="form-control" rows="6" style="font-family:monospace; font-size:0.84rem;" placeholder="Verse 1&#10;G                 D/F#&#10;All my life You have been faithful&#10;Em7               C&#10;All my life You have been so, so good"></textarea>
+            <button type="button" class="btn btn-primary btn-sm" style="margin-top:8px;" data-action="convert-pasted-chords">Auto-Convert to Transposable ChordPro</button>
+        </div>
+
+        <div id="wsImportStatusMsg" style="display:none; padding:10px 12px; border-radius:8px; font-size:0.84rem; font-weight:700; margin-bottom:12px;"></div>
+
+        <form id="wsImportSaveForm">
+            <div class="ws-form-grid">
+                <div class="form-group"><label>Song Title *</label><input type="text" id="wsImpTitle" class="form-control" required placeholder="e.g., Goodness of God"></div>
+                <div class="form-group"><label>Artist / Band</label><input type="text" id="wsImpArtist" class="form-control" placeholder="e.g., Bethel Music"></div>
+                <div class="form-group"><label>Category</label>
+                    <select id="wsImpCategory" class="form-control">
+                        <option value="Worship">Worship</option>
+                        <option value="Hataw">Hataw</option>
+                        <option value="Holy Mass">Holy Mass</option>
+                        <option value="Other">Other</option>
+                    </select>
+                </div>
+                <div class="form-group"><label>Detected / Master Key</label>
+                    <select id="wsImpKey" class="form-control">
+                        <option value="">-- Auto / Select --</option>
+                        <option value="C">C</option><option value="C#">C#</option><option value="Db">Db</option><option value="D">D</option>
+                        <option value="Eb">Eb</option><option value="E">E</option><option value="F">F</option><option value="F#">F#</option>
+                        <option value="G">G</option><option value="Ab">Ab</option><option value="A">A</option><option value="Bb">Bb</option><option value="B">B</option>
+                        <option value="Am">Am</option><option value="Bm">Bm</option><option value="Cm">Cm</option><option value="C#m">C#m</option>
+                        <option value="Dm">Dm</option><option value="Em">Em</option><option value="Fm">Fm</option><option value="F#m">F#m</option><option value="Gm">Gm</option>
+                    </select>
+                </div>
+                <div class="form-group"><label>BPM</label><input type="number" id="wsImpBpm" class="form-control" placeholder="e.g., 72"></div>
+            </div>
+            <div class="ws-form-grid">
+                <div class="form-group"><label>Add Directly to Setlist (optional)</label>
+                    <select id="wsImpTargetSetlist" class="form-control"></select>
+                </div>
+                <div class="form-group"><label>Slot Label (optional)</label>
+                    <input type="text" id="wsImpSlotLabel" class="form-control" list="wsSlotLabelOptions" placeholder="e.g., Worship, Hataw, Entrance">
+                </div>
+                <div class="form-group"><label>Setlist Key Override (optional)</label>
+                    <select id="wsImpOverrideKey" class="form-control">
+                        <option value="">Use Song Master Key</option>
+                        <option value="C">C</option><option value="C#">C#</option><option value="Db">Db</option><option value="D">D</option>
+                        <option value="Eb">Eb</option><option value="E">E</option><option value="F">F</option><option value="F#">F#</option>
+                        <option value="G">G</option><option value="Ab">Ab</option><option value="A">A</option><option value="Bb">Bb</option><option value="B">B</option>
+                    </select>
+                </div>
+                <div class="form-group"><label>YouTube Reference Link (optional)</label>
+                    <input type="url" id="wsImpYoutube" class="form-control" placeholder="https://youtube.com/watch?v=...">
+                </div>
+            </div>
+            <input type="hidden" id="wsImpSourceUrl">
+            <div class="form-group">
+                <label>Editable ChordPro Output (Ready to Transpose Up/Down)</label>
+                <textarea id="wsImpChordPro" class="form-control" rows="8" style="font-family:monospace; font-size:0.85rem;" placeholder="Converted chords and lyrics will appear here..."></textarea>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="submit" class="btn btn-primary" style="flex:1;">&#x1F4BE; Save Locally &amp; Open Stage Player</button>
+            </div>
+        </form>
     </div>
 </div>
 
 <div id="editSongModal" class="modal">
-    <div class="modal-content">
-        <span class="close-modal" onclick="V3Worship.closeEditSongModal()" style="float:right; font-size:28px; cursor:pointer;">&times;</span>
-        <h2>Edit Song</h2>
-        <form id="editSongForm" onsubmit="V3Worship.saveEditSong(event)">
+    <div class="modal-content ws-modal-wide">
+        <span class="close-modal" data-action="close-song-modal" style="float:right; font-size:28px; cursor:pointer;">&times;</span>
+        <h2 id="wsSongModalHeading">Add Song</h2>
+        <form id="editSongForm">
             <input type="hidden" id="editSongId">
-            <div class="form-group"><label>Title *</label><input type="text" id="editSongTitle" class="form-control" required></div>
-            <div class="form-group"><label>Artist</label><input type="text" id="editSongArtist" class="form-control"></div>
-            <div style="display:flex; gap:15px;"><div class="form-group" style="flex:1;"><label>Key</label><input type="text" id="editSongKey" class="form-control"></div><div class="form-group" style="flex:1;"><label>BPM</label><input type="text" id="editSongBPM" class="form-control"></div></div>
-            <div class="form-group"><label>Audio MP3/WAV Link</label><input type="url" id="editSongAudio" class="form-control"></div>
-            <div class="form-group"><label>YouTube Link</label><input type="url" id="editSongYoutube" class="form-control"></div>
-            <div class="form-group"><label>Chord Chart Link</label><input type="url" id="editSongChords" class="form-control"></div>
-            <button type="submit" class="btn btn-primary" style="width:100%;">Save Changes</button>
+            <input type="hidden" id="editSongAttachSetlistId">
+            <div class="ws-form-grid">
+                <div class="form-group"><label>Song Title *</label><input type="text" id="editSongTitle" class="form-control" required></div>
+                <div class="form-group"><label>Artist / Band</label><input type="text" id="editSongArtist" class="form-control" placeholder="e.g., Victory Worship, Hillsong"></div>
+                <div class="form-group"><label>Category</label>
+                    <select id="editSongCategory" class="form-control">
+                        <option value="Worship">Worship</option>
+                        <option value="Hataw">Hataw</option>
+                        <option value="Holy Mass">Holy Mass</option>
+                        <option value="Other">Other</option>
+                    </select>
+                </div>
+            </div>
+            <div class="ws-form-grid">
+                <div class="form-group"><label>Original / Master Key</label>
+                    <select id="editSongKey" class="form-control">
+                        <option value="">-- Select Key --</option>
+                        <option value="C">C</option><option value="C#">C#</option><option value="Db">Db</option><option value="D">D</option>
+                        <option value="Eb">Eb</option><option value="E">E</option><option value="F">F</option><option value="F#">F#</option>
+                        <option value="G">G</option><option value="Ab">Ab</option><option value="A">A</option><option value="Bb">Bb</option><option value="B">B</option>
+                        <option value="Am">Am</option><option value="Bm">Bm</option><option value="Cm">Cm</option><option value="C#m">C#m</option>
+                        <option value="Dm">Dm</option><option value="Em">Em</option><option value="Fm">Fm</option><option value="F#m">F#m</option><option value="Gm">Gm</option>
+                    </select>
+                </div>
+                <div class="form-group"><label>BPM (Tempo)</label><input type="number" id="editSongBPM" class="form-control" placeholder="e.g., 72"></div>
+                <div class="form-group"><label>Time Signature</label>
+                    <select id="editSongTimeSig" class="form-control">
+                        <option value="4/4">4/4</option><option value="6/8">6/8</option><option value="3/4">3/4</option><option value="12/8">12/8</option>
+                    </select>
+                </div>
+                <div class="form-group"><label>Tags (comma-separated)</label><input type="text" id="editSongTags" class="form-control" placeholder="Joyful, Slow, Tagalog, Altar Call"></div>
+            </div>
+            <div class="ws-form-grid">
+                <div class="form-group"><label>YouTube Reference Link</label><input type="url" id="editSongYoutube" class="form-control" placeholder="https://youtube.com/watch?v=..."></div>
+                <div class="form-group"><label>External Audio URL (optional)</label><input type="url" id="editSongAudio" class="form-control" placeholder="Optional direct MP3/Drive link"></div>
+                <div class="form-group"><label>External Chord Chart / PDF URL (optional)</label><input type="url" id="editSongChords" class="form-control" placeholder="Optional PDF or source link"></div>
+            </div>
+            <div class="form-group">
+                <label>Arrangement / Roadmap Notes</label>
+                <input type="text" id="editSongArrangement" class="form-control" placeholder="e.g., Intro -> V1 -> C -> V2 -> C -> Bridge 2x -> Soft Chorus">
+            </div>
+            <div class="form-group">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:5px;">
+                    <label style="margin:0;">Interactive ChordPro Chart <small style="color:var(--text-muted);">(Wrap chords in [G], [D/F#], [Em7])</small></label>
+                    <div style="display:flex; gap:4px; flex-wrap:wrap;">
+                        <button type="button" class="ws-mini-btn" data-action="insert-chord-tag" data-tag="{comment: Verse 1}">+ Verse</button>
+                        <button type="button" class="ws-mini-btn" data-action="insert-chord-tag" data-tag="{comment: Pre-Chorus}">+ Pre-Chorus</button>
+                        <button type="button" class="ws-mini-btn" data-action="insert-chord-tag" data-tag="{comment: Chorus}">+ Chorus</button>
+                        <button type="button" class="ws-mini-btn" data-action="insert-chord-tag" data-tag="{comment: Bridge}">+ Bridge</button>
+                        <button type="button" class="ws-mini-btn studio" data-action="auto-convert-edit">&#x2728; Auto-Convert</button>
+                        <button type="button" class="ws-mini-btn" data-action="insert-sample-chordpro">Sample</button>
+                    </div>
+                </div>
+                <textarea id="editSongChordPro" class="form-control" rows="8" style="font-family:monospace; font-size:0.86rem;" placeholder="{comment: Verse 1}&#10;[G]All my life You have [D/F#]been faithful&#10;[Em7]All my life You have [C]been so, so good"></textarea>
+            </div>
+            <button type="submit" class="btn btn-primary" style="width:100%;">&#x1F4BE; Save Song Details &amp; Chords</button>
         </form>
+
+        <!-- TIER 3 DIRECT SERVER MEDIA & 4-STEM UPLOADER -->
+        <div id="wsSongMediaUploadSection" style="margin-top:18px; padding-top:14px; border-top:2px solid var(--border-color); display:none;">
+            <h3 style="margin:0 0 4px 0;">&#x1F39B;&#xFE0F; Practice Audio &amp; 4-Stem Rehearsal Uploads</h3>
+            <p style="font-size:0.82rem; color:var(--text-muted); margin:0 0 10px 0;">
+                Upload a full MP3 for <strong>Real-Time Key Changing &amp; Tempo Control</strong>, or upload 4 stems to unlock the <strong>4-Stem Rehearsal Mixer</strong>.
+            </p>
+            <div id="wsUploadStatusMsg" style="font-size:0.83rem; font-weight:700; color:#047857; margin-bottom:8px;"></div>
+            <div class="ws-upload-grid" id="wsMediaUploadSlots"></div>
+        </div>
     </div>
+</div>
+
+<!-- STAGE TRAXX-INSPIRED 95% FULLSCREEN FOCUS PLAYER -->
+<div id="worshipStudioModal" class="modal ws-stage-modal">
+    <div class="ws-stage-shell" id="wsStageShell">
+        <!-- ULTRA-SLIM TOP BAR (~44px) -->
+        <header class="ws-stage-topbar">
+            <div class="ws-stage-title-wrap">
+                <h2 id="wsStudioTitle" class="ws-stage-title">Song Title</h2>
+                <span id="wsStudioKeyDisplay" class="ws-stage-key-badge">G</span>
+                <span id="wsStudioCapoShape" class="ws-stage-capo-badge" style="display:none;"></span>
+                <span id="wsStageLivePill" class="ws-stage-live-pill" style="display:none;">LIVE</span>
+            </div>
+            <div class="ws-stage-top-controls">
+                <div class="ws-stage-view-pills" role="group" aria-label="Sheet view">
+                    <button type="button" class="ws-stage-pill active" id="wsViewChordsBtn" data-action="studio-view" data-view="chords">Chords</button>
+                    <button type="button" class="ws-stage-pill" id="wsViewNashvilleBtn" data-action="studio-view" data-view="nashville">1-4-5</button>
+                    <button type="button" class="ws-stage-pill" id="wsViewLyricsBtn" data-action="studio-view" data-view="lyrics">Lyrics</button>
+                </div>
+                <button type="button" class="ws-stage-icon-btn" id="wsStageDarkToggle" data-action="toggle-stage-dark" title="Toggle Dark Stage Mode">&#x263E;</button>
+                <button type="button" class="ws-stage-icon-btn ws-stage-close-btn" data-action="close-studio" title="Close Stage Player">&times;</button>
+            </div>
+        </header>
+
+        <!-- THIN CLICKABLE SECTION RIBBON -->
+        <nav id="wsStageSectionRibbon" class="ws-stage-section-ribbon" style="display:none;" aria-label="Song sections"></nav>
+
+        <!-- NON-BLOCKING LIVE STAGE CUE TOAST -->
+        <div id="wsLiveCueToast" class="ws-live-cue-toast" style="display:none;" role="status" aria-live="polite"></div>
+
+        <!-- ARRANGEMENT / ROADMAP SLIM STRIP -->
+        <div id="wsStudioArrangementBox" class="ws-stage-roadmap" style="display:none;"></div>
+
+        <!-- OPTIONAL YOUTUBE EMBED -->
+        <div id="wsStudioYtContainer" class="ws-stage-yt-wrap" style="display:none;"></div>
+
+        <!-- 1-PASS TAP-TO-SYNC RECORDER BAR (HIDDEN UNTIL ENABLED IN TOOLS) -->
+        <div id="wsSyncRecorderBar" class="ws-sync-recorder-bar" style="display:none;">
+            <div class="ws-sync-recorder-info">
+                <strong>&#x23F1; Tap-to-Sync Recorder</strong>
+                <span id="wsSyncRecorderStatus">Press Space or tap Stamp as each line starts</span>
+            </div>
+            <div class="ws-sync-recorder-actions">
+                <button type="button" class="btn btn-primary btn-sm" id="wsSyncStampBtn" data-action="sync-stamp-next">Stamp Next Line (Space)</button>
+                <button type="button" class="btn btn-sm ws-btn-emerald" data-action="sync-save">Save Sync</button>
+                <button type="button" class="btn btn-outline btn-sm" data-action="sync-clear">Clear</button>
+                <button type="button" class="btn btn-outline btn-sm" data-action="sync-toggle">Done</button>
+            </div>
+        </div>
+
+        <!-- 95% FULLSCREEN CHORD & LYRIC CANVAS -->
+        <main id="wsStudioChordSheet" class="ws-chord-sheet ws-stage-canvas"></main>
+
+        <!-- BEGINNER GUITAR & PIANO CHORD DIAGRAM POPOVER -->
+        <div id="wsChordDiagramPopover" class="ws-chord-popover" style="display:none;" role="dialog" aria-label="Chord diagram"></div>
+
+        <!-- COMPACT FLOATING BOTTOM DOCK (NON-BLOCKING + COLLAPSIBLE) -->
+        <div id="wsStageDock" class="ws-stage-dock">
+            <div class="ws-stage-dock-inner">
+                <button type="button" class="ws-dock-btn ws-dock-play" id="wsDockPlayBtn" data-action="deck-toggle-play" style="display:none;" title="Play / Pause">&#x25B6;</button>
+                <button type="button" class="ws-dock-btn" id="wsDockPrevBtn" data-action="studio-prev" style="display:none;" title="Previous song in setlist">&#x23EE;</button>
+                <button type="button" class="ws-dock-btn" id="wsDockNextBtn" data-action="studio-next" style="display:none;" title="Next song in setlist">&#x23ED;</button>
+                <div class="ws-dock-key-group">
+                    <button type="button" class="ws-dock-btn" data-action="studio-transpose" data-delta="-1" title="Transpose down">&minus;</button>
+                    <span id="wsDockKeyText" class="ws-dock-key-label">Key</span>
+                    <button type="button" class="ws-dock-btn" data-action="studio-transpose" data-delta="1" title="Transpose up">+</button>
+                </div>
+                <button type="button" class="ws-dock-btn" id="wsAutoScrollBtn" data-action="toggle-autoscroll" title="Toggle Auto-Scroll">&#x23EC; Scroll</button>
+                <button type="button" class="ws-dock-btn ws-dock-tools" id="wsDockToolsBtn" data-action="toggle-tools-drawer">&#x2699; Tools</button>
+                <button type="button" class="ws-dock-btn ws-dock-collapse" id="wsDockCollapseBtn" data-action="toggle-dock-collapse" title="Minimize dock">&#x25BE;</button>
+            </div>
+            <button type="button" class="ws-dock-expand-pill" id="wsDockExpandBtn" data-action="toggle-dock-collapse" style="display:none;" title="Expand controls">&#x25B4; Stage</button>
+        </div>
+
+        <!-- SLIDE-UP TOOLS & MIXER DRAWER (HIDDEN UNTIL TAPPED) -->
+        <div id="wsStageToolsBackdrop" class="ws-tools-backdrop" data-action="close-tools-drawer" style="display:none;"></div>
+        <aside id="wsStageToolsDrawer" class="ws-tools-drawer" style="display:none;" aria-label="Stage Tools and Mixer">
+            <div class="ws-tools-handle-row">
+                <div>
+                    <strong class="ws-tools-heading">Stage Tools &amp; Rehearsal Mixer</strong>
+                    <div id="wsStudioMeta" class="ws-meta-chips" style="margin-top:4px;"></div>
+                </div>
+                <button type="button" class="ws-mini-btn" data-action="close-tools-drawer">&times; Close</button>
+            </div>
+
+            <!-- DISPLAY, CAPO & SHORTCUTS -->
+            <div class="ws-tools-section">
+                <div class="ws-tools-row">
+                    <div class="ws-ctrl-group">
+                        <span>Capo:</span>
+                        <select id="wsStudioCapo" class="ws-ctrl-select">
+                            <option value="0">Off</option>
+                            <option value="1">1</option><option value="2">2</option><option value="3">3</option>
+                            <option value="4">4</option><option value="5">5</option><option value="6">6</option>
+                            <option value="7">7</option><option value="8">8</option><option value="9">9</option>
+                        </select>
+                    </div>
+                    <div class="ws-ctrl-group">
+                        <span>Font:</span>
+                        <button type="button" class="ws-ctrl-btn" data-action="studio-font" data-delta="-1">A-</button>
+                        <button type="button" class="ws-ctrl-btn" data-action="studio-font" data-delta="1">A+</button>
+                    </div>
+                    <button type="button" class="ws-ctrl-btn" data-action="studio-reset-transpose">&#x21BA; Reset Key</button>
+                    <button type="button" class="ws-ctrl-btn" id="wsMetroBtn" data-action="toggle-metronome">&#x1F941; Click</button>
+                    <button type="button" class="ws-ctrl-btn" id="wsToggleYtBtn" data-action="toggle-youtube" style="display:none;">&#x25B6; YouTube Ref</button>
+                    <button type="button" class="ws-ctrl-btn" id="wsStudioPdfBtn" data-action="open-studio-pdf" style="display:none;">&#x1F4C4; Source / PDF</button>
+                    <button type="button" class="ws-ctrl-btn" data-action="edit-studio-song">&#x270F;&#xFE0F; Edit / Stems</button>
+                </div>
+            </div>
+
+            <!-- LIVE MD HOST / FOLLOWER CONTROLS -->
+            <div id="wsStageLiveMdPanel" class="ws-tools-section" style="display:none;"></div>
+
+            <!-- TIER 3 AUDIO KEY-SHIFTER & 4-STEM MIXER DECK -->
+            <div id="wsStudioAudioDeck" class="ws-audio-studio-deck" style="display:none;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+                    <strong id="wsDeckModeBadge" style="color:#34D399; font-size:0.84rem;">&#x1F3A7; Audio Key-Shifter &amp; Mixer</strong>
+                    <label style="font-size:0.78rem; display:inline-flex; align-items:center; gap:5px; cursor:pointer;">
+                        <input type="checkbox" id="wsSyncAudioPitch" checked> Sync Audio Key with Chords
+                    </label>
+                </div>
+                <div id="wsDeckLoadStatus" style="font-size:0.8rem; color:#FBBF24; margin-bottom:6px; display:none;"></div>
+                <div class="ws-transport-row">
+                    <button type="button" class="ws-ctrl-btn active" id="wsDeckPlayBtn" data-action="deck-toggle-play">&#x25B6; Play</button>
+                    <button type="button" class="ws-ctrl-btn" data-action="deck-stop">&#x23F9;</button>
+                    <span id="wsDeckTimeCur" style="font-size:0.78rem; font-family:monospace;">0:00</span>
+                    <input type="range" id="wsDeckSeek" class="ws-seek-slider" min="0" max="100" value="0" step="0.1">
+                    <span id="wsDeckTimeDur" style="font-size:0.78rem; font-family:monospace;">0:00</span>
+                    <span id="wsDeckTimeRem" style="font-size:0.74rem; font-family:monospace; color:#94A3B8;">-0:00</span>
+                </div>
+                <div class="ws-dsp-row">
+                    <div class="ws-ctrl-group">
+                        <span>Audio Key:</span>
+                        <button type="button" class="ws-ctrl-btn" data-action="deck-pitch" data-delta="-1">&minus;</button>
+                        <span id="wsDeckPitchVal" style="min-width:42px; text-align:center; color:#34D399;">0 st</span>
+                        <button type="button" class="ws-ctrl-btn" data-action="deck-pitch" data-delta="1">+</button>
+                    </div>
+                    <div class="ws-ctrl-group">
+                        <span>Speed:</span>
+                        <input type="range" id="wsDeckTempo" min="0.75" max="1.15" step="0.05" value="1" style="width:85px; accent-color:#38BDF8;">
+                        <span id="wsDeckTempoVal">100%</span>
+                    </div>
+                    <div class="ws-ctrl-group">
+                        <span>A-B Loop:</span>
+                        <button type="button" class="ws-ctrl-btn" data-action="deck-loop-mark" data-point="a">Set A</button>
+                        <button type="button" class="ws-ctrl-btn" data-action="deck-loop-mark" data-point="b">Set B</button>
+                        <button type="button" class="ws-ctrl-btn" id="wsDeckLoopBtn" data-action="deck-loop-toggle">&#x1F501; Off</button>
+                        <span id="wsDeckLoopInfo" style="font-size:0.72rem; color:#CBD5E1;"></span>
+                    </div>
+                    <div class="ws-ctrl-group">
+                        <button type="button" class="ws-ctrl-btn" id="wsSyncToggleBtn" data-action="sync-toggle">&#x23F1; Tap-to-Sync</button>
+                    </div>
+                </div>
+                <div id="wsStemsMixerContainer" class="ws-stems-mixer" style="display:none;"></div>
+            </div>
+        </aside>
+    </div>
+</div>
+
+<!-- FLOATING MINI PLAYER FALLBACK -->
+<div id="worshipAudioPlayer" class="worship-player-container">
+    <div class="worship-player-info">
+        <strong id="wpTitle">Song</strong>
+        <small id="wpArtist">Artist</small>
+    </div>
+    <div class="worship-player-controls">
+        <audio id="wpAudio" controls></audio>
+        <div id="wpYoutubeContainer" style="display:none;"></div>
+    </div>
+    <button class="worship-player-close" data-action="close-fallback-player">&times;</button>
 </div>
 
 <div id="editEventRoleModal" class="modal">
@@ -4961,12 +5484,12 @@
 </script>
 
 <script src="/js/offline-data.js?v=12.2"></script>
-<script src="/js/fog-offline-cache.js?v=249"></script>
-<script src="/js/fog-offline-outbox.js?v=249"></script>
+<script src="/js/fog-offline-cache.js?v=250"></script>
+<script src="/js/fog-offline-outbox.js?v=250"></script>
 <script src="/js/fog-offline-checkin.js?v=160"></script>
 <script src="/js/legal-acceptance.js?v=1"></script>
 <script src="/js/app.js?v=13.42"></script>
-<script src="/js/fog-explorer-view.js?v=249"></script>
+<script src="/js/fog-explorer-view.js?v=250"></script>
 <script src="/js/fog-event-media.js?v=158"></script>
 <script src="/js/fog-sites.js?v=155"></script>
 <script src="/js/fog-calendar.js?v=155"></script>
@@ -4979,7 +5502,8 @@
 <script src="/js/watchtower.js?v=2"></script>
 <script src="/js/prayer-covenant-monitor.js?v=4"></script>
 <script src="/js/v2-discipleship.js?v=12.5"></script>
-<script src="/js/v3-worship.js?v=12.2"></script>
+<script src="/js/worship-audio-engine.js?v=250"></script>
+<script src="/js/v3-worship.js?v=250"></script>
 <script src="/js/v4-communications.js?v=12.3"></script>
 <script src="/js/community-spotlight-admin.js?v=4"></script>
 <script src="/js/community-spotlight-member.js?v=3"></script>
@@ -5011,30 +5535,30 @@
 <script src="/js/embercare.js?v=158"></script>
 <script src="/js/event-roles-pro.js?v=2a1"></script>
 <script src="/js/fog-equip.js?v=158"></script>
-<script src="/js/silas-ai.js?v=249"></script>
+<script src="/js/silas-ai.js?v=250"></script>
 <script src="/js/facilitator-hub.js?v=165"></script>
-<script src="/js/koinonia-avatar.js?v=249"></script>
-<script src="/js/koinonia-avatar-icons.js?v=249"></script>
-<script type="module" src="/js/koinonia-mobile-controls.js?v=249"></script>
-<script type="module" src="/js/koinonia-scenic-horizon.js?v=249"></script>
-<script type="module" src="/js/koinonia-obby-core.js?v=249"></script>
-<script type="module" src="/js/koinonia-summit-trials.js?v=249"></script>
-<script type="module" src="/js/koinonia-builders-bay.js?v=249"></script>
-    <script type="module" src="/js/koinonia-campaigns.js?v=249"></script>
-    <script type="module" src="/js/koinonia-dawnbreak-3d.js?v=249"></script>
-<script type="module" src="/js/koinonia-sports-fest.js?v=249"></script>
-<script type="module" src="/js/koinonia-basketball-3v3.js?v=249"></script>
-<script src="/js/koinonia-campfires-ui.js?v=249"></script>
-<script type="module" src="/js/koinonia-alpha-session1.js?v=249"></script>
-<script type="module" src="/js/koinonia-alpha-session2.js?v=249"></script>
-<script type="module" src="/js/koinonia-alpha-hub.js?v=249"></script>
-<script type="module" src="/js/koinonia-world-map.js?v=249"></script>
-<script type="module" src="/js/ember-haven-3d.js?v=249"></script>
-<script type="module" src="/js/koinonia-sports.js?v=249"></script>
-<script type="module" src="/js/koinonia-story-dioramas-w1b.js?v=249"></script>
-<script type="module" src="/js/koinonia-story-dioramas-w2a.js?v=249"></script>
-<script type="module" src="/js/koinonia-story-dioramas-w2b.js?v=249"></script>
-<script type="module" src="/js/koinonia-story-rescue.js?v=249"></script>
+<script src="/js/koinonia-avatar.js?v=250"></script>
+<script src="/js/koinonia-avatar-icons.js?v=250"></script>
+<script type="module" src="/js/koinonia-mobile-controls.js?v=250"></script>
+<script type="module" src="/js/koinonia-scenic-horizon.js?v=250"></script>
+<script type="module" src="/js/koinonia-obby-core.js?v=250"></script>
+<script type="module" src="/js/koinonia-summit-trials.js?v=250"></script>
+<script type="module" src="/js/koinonia-builders-bay.js?v=250"></script>
+    <script type="module" src="/js/koinonia-campaigns.js?v=250"></script>
+    <script type="module" src="/js/koinonia-dawnbreak-3d.js?v=250"></script>
+<script type="module" src="/js/koinonia-sports-fest.js?v=250"></script>
+<script type="module" src="/js/koinonia-basketball-3v3.js?v=250"></script>
+<script src="/js/koinonia-campfires-ui.js?v=250"></script>
+<script type="module" src="/js/koinonia-alpha-session1.js?v=250"></script>
+<script type="module" src="/js/koinonia-alpha-session2.js?v=250"></script>
+<script type="module" src="/js/koinonia-alpha-hub.js?v=250"></script>
+<script type="module" src="/js/koinonia-world-map.js?v=250"></script>
+<script type="module" src="/js/ember-haven-3d.js?v=250"></script>
+<script type="module" src="/js/koinonia-sports.js?v=250"></script>
+<script type="module" src="/js/koinonia-story-dioramas-w1b.js?v=250"></script>
+<script type="module" src="/js/koinonia-story-dioramas-w2a.js?v=250"></script>
+<script type="module" src="/js/koinonia-story-dioramas-w2b.js?v=250"></script>
+<script type="module" src="/js/koinonia-story-rescue.js?v=250"></script>
 
 
 

@@ -1,0 +1,1327 @@
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const express = require('express');
+const { importFromUrl, convertTextToChordPro } = require('../lib/worship-chord-importer');
+
+const VALID_SLOTS = Object.freeze({
+    main: 'local_audio_path',
+    vocals: 'stem_vocals_path',
+    drums: 'stem_drums_path',
+    bass: 'stem_bass_path',
+    other: 'stem_other_path'
+});
+
+const ALLOWED_AUDIO_EXTS = new Set(['.mp3', '.wav', '.m4a', '.ogg', '.aac', '.flac', '.webm']);
+const SETLIST_CATEGORIES = new Set(['Worship / GIG', 'Hataw', 'Holy Mass / Choir', 'Practice / Other']);
+const SONG_CATEGORIES = new Set(['Worship', 'Hataw', 'Holy Mass', 'Other']);
+const LIVE_ROOM_IDLE_TTL_MS = 4 * 60 * 60 * 1000; // 4 hours
+
+function normalizeSetlistCategory(val) {
+    const clean = String(val || '').trim();
+    return SETLIST_CATEGORIES.has(clean) ? clean : 'Worship / GIG';
+}
+
+function normalizeSongCategory(val) {
+    const clean = String(val || '').trim();
+    return SONG_CATEGORIES.has(clean) ? clean : 'Worship';
+}
+
+function parseSyncTimings(raw) {
+    if (raw == null || raw === '') return [];
+    let arr = raw;
+    if (typeof raw === 'string') {
+        try { arr = JSON.parse(raw); } catch (_) { return []; }
+    }
+    if (!Array.isArray(arr)) return [];
+    const byLine = new Map();
+    for (const item of arr) {
+        if (!item || typeof item !== 'object') continue;
+        const lineIdx = Number(item.lineIdx);
+        const time = Number(item.time);
+        if (!Number.isInteger(lineIdx) || lineIdx < 0 || lineIdx > 5000) continue;
+        if (!Number.isFinite(time) || time < 0 || time > 7200) continue;
+        byLine.set(lineIdx, Math.round(time * 100) / 100);
+    }
+    return Array.from(byLine.entries())
+        .sort((a, b) => a[0] - b[0])
+        .map(([lineIdx, time]) => ({ lineIdx, time }));
+}
+
+function mountWorshipHubV2Routes(app, deps) {
+    const {
+        db,
+        requireAuth,
+        authorizationHasPermission,
+        isStrongAdmin,
+        getCanonicalAuditActor,
+        getCanonicalDisplayActor,
+        getManilaTime,
+        logActivity,
+        pushToUser,
+        cron,
+        worshipMediaDir
+    } = deps;
+
+    fs.mkdirSync(worshipMediaDir, { recursive: true });
+
+    const dbAll = (sql, params = []) => new Promise((resolve, reject) => {
+        db.all(sql, params, (err, rows) => (err ? reject(err) : resolve(rows || [])));
+    });
+    const dbGet = (sql, params = []) => new Promise((resolve, reject) => {
+        db.get(sql, params, (err, row) => (err ? reject(err) : resolve(row || null)));
+    });
+    const dbRun = (sql, params = []) => new Promise((resolve, reject) => {
+        db.run(sql, params, function(err) {
+            if (err) return reject(err);
+            resolve({ lastID: this.lastID, changes: this.changes });
+        });
+    });
+
+    const safeAlter = (sql) => dbRun(sql).catch(() => {});
+
+    async function ensureSchema() {
+        await dbRun(`CREATE TABLE IF NOT EXISTS songs (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT, artist TEXT, song_key TEXT, bpm TEXT, audio_url TEXT, youtube_url TEXT, chord_chart_url TEXT, created_at DATETIME)`);
+        await dbRun(`CREATE TABLE IF NOT EXISTS setlists (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, scheduled_date TEXT, created_at DATETIME)`);
+        await dbRun(`CREATE TABLE IF NOT EXISTS setlist_songs (id INTEGER PRIMARY KEY AUTOINCREMENT, setlist_id INTEGER, song_id INTEGER, sort_order INTEGER, UNIQUE(setlist_id, song_id))`);
+
+        // Tier 2, 3 & V2.2 Song columns
+        const songCols = [
+            'chordpro TEXT',
+            'time_signature TEXT',
+            'arrangement_notes TEXT',
+            'tags TEXT',
+            'category TEXT',
+            'sync_timings TEXT',
+            'local_audio_path TEXT',
+            'stem_vocals_path TEXT',
+            'stem_drums_path TEXT',
+            'stem_bass_path TEXT',
+            'stem_other_path TEXT',
+            'updated_by TEXT',
+            'updated_at DATETIME'
+        ];
+        for (const col of songCols) await safeAlter(`ALTER TABLE songs ADD COLUMN ${col}`);
+
+        // Tier 1 & V2.2 Setlist / Lineup columns
+        const setlistCols = [
+            'category TEXT',
+            'service_time TEXT',
+            'rehearsal_date TEXT',
+            'rehearsal_time TEXT',
+            'venue TEXT',
+            'theme TEXT',
+            'notes TEXT',
+            'status TEXT',
+            'reminder_3d_sent INTEGER DEFAULT 0',
+            'reminder_1d_sent INTEGER DEFAULT 0',
+            'reminder_2h_sent INTEGER DEFAULT 0',
+            'created_by TEXT'
+        ];
+        for (const col of setlistCols) await safeAlter(`ALTER TABLE setlists ADD COLUMN ${col}`);
+
+        // Per-setlist song overrides & slot labels
+        const ssCols = [
+            'override_key TEXT',
+            'slot_label TEXT',
+            'notes TEXT',
+            'worship_leader_id INTEGER'
+        ];
+        for (const col of ssCols) await safeAlter(`ALTER TABLE setlist_songs ADD COLUMN ${col}`);
+
+        // Tier 1 Lineup Role Assignments
+        await dbRun(`CREATE TABLE IF NOT EXISTS worship_lineup_assignments (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            setlist_id INTEGER NOT NULL,
+            youth_id INTEGER NOT NULL,
+            role_group TEXT NOT NULL DEFAULT 'Band',
+            role_name TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'Pending',
+            decline_reason TEXT,
+            responded_at DATETIME,
+            assigned_by TEXT,
+            created_at DATETIME,
+            UNIQUE(setlist_id, youth_id, role_name)
+        )`);
+
+        // Collaborative Lineup Rehearsal Comments
+        await dbRun(`CREATE TABLE IF NOT EXISTS worship_setlist_comments (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            setlist_id INTEGER NOT NULL,
+            youth_id INTEGER,
+            author_name TEXT,
+            comment TEXT NOT NULL,
+            created_at DATETIME
+        )`);
+    }
+
+    const schemaReady = ensureSchema().catch((err) => console.error('[Worship V2] Schema init warning:', err.message));
+
+    app.use('/api/worship/v2', (_req, _res, next) => {
+        schemaReady.then(() => next()).catch(() => next());
+    });
+
+    function hasWorshipAccess(auth) {
+        if (!auth) return false;
+        if (typeof isStrongAdmin === 'function' && isStrongAdmin(auth)) return true;
+        if (typeof authorizationHasPermission === 'function' && authorizationHasPermission(auth, 'access_worship')) return true;
+        return false;
+    }
+
+    function canDeleteWorship(auth) {
+        if (!auth) return false;
+        if (typeof isStrongAdmin === 'function' && isStrongAdmin(auth)) return true;
+        if (typeof authorizationHasPermission === 'function' && authorizationHasPermission(auth, 'delete_entries')) return true;
+        return false;
+    }
+
+    function requireWorshipAccess(req, res, next) {
+        if (!hasWorshipAccess(req.auth)) {
+            return res.status(403).json({ error: 'Worship Hub access permission required.' });
+        }
+        next();
+    }
+
+    function getActor(auth) {
+        if (typeof getCanonicalDisplayActor === 'function') return getCanonicalDisplayActor(auth) || 'Worship Member';
+        if (typeof getCanonicalAuditActor === 'function') return getCanonicalAuditActor(auth) || 'Worship Member';
+        return (auth && (auth.username || (auth.member && auth.member.name))) || 'Worship Member';
+    }
+
+    function safeDeleteFile(filename) {
+        if (!filename || typeof filename !== 'string') return;
+        const clean = path.basename(filename);
+        const full = path.join(worshipMediaDir, clean);
+        if (fs.existsSync(full)) {
+            try { fs.unlinkSync(full); } catch (_) {}
+        }
+    }
+
+    async function loadTeamDirectory() {
+        const members = await dbAll(`SELECT id, name, profile_picture FROM youth ORDER BY name ASC`);
+        const seraphsMap = new Map();
+
+        try {
+            const tables = await dbAll(`SELECT name FROM sqlite_master WHERE type='table'`);
+            const tableNames = new Set(tables.map((t) => t.name));
+            const candidate = ['ministry_roles', 'ministry_members', 'youth_ministries'].find((t) => tableNames.has(t));
+
+            if (candidate && tableNames.has('ministries')) {
+                const cols = await dbAll(`PRAGMA table_info(${candidate})`);
+                const colNames = new Set(cols.map((c) => c.name));
+                const subCol = colNames.has('sub_role') ? 'r.sub_role' : "''";
+                const roleCol = colNames.has('role_level') ? 'r.role_level' : (colNames.has('role') ? 'r.role' : "''");
+                if (colNames.has('youth_id') && colNames.has('ministry_id')) {
+                    const rows = await dbAll(`
+                        SELECT r.youth_id, m.name AS ministry_name, ${roleCol} AS role_level, ${subCol} AS sub_role
+                        FROM ${candidate} r
+                        JOIN ministries m ON m.id = r.ministry_id
+                    `);
+                    for (const row of rows) {
+                        const existing = seraphsMap.get(row.youth_id) || { is_seraphs: false, ministries: [], sub_roles: [] };
+                        if (row.ministry_name) {
+                            existing.ministries.push(row.ministry_name);
+                            if (/seraph|worship|music|band|avl|tech/i.test(row.ministry_name)) existing.is_seraphs = true;
+                        }
+                        if (row.sub_role) existing.sub_roles.push(row.sub_role);
+                        seraphsMap.set(row.youth_id, existing);
+                    }
+                }
+            }
+        } catch (err) {
+            console.warn('[Worship V2] Ministry directory lookup fallback:', err.message);
+        }
+
+        return members.map((m) => {
+            const info = seraphsMap.get(m.id) || { is_seraphs: false, ministries: [], sub_roles: [] };
+            return {
+                id: m.id,
+                name: m.name,
+                profile_picture: m.profile_picture || null,
+                is_seraphs: info.is_seraphs,
+                ministries: [...new Set(info.ministries)],
+                sub_roles: [...new Set(info.sub_roles)]
+            };
+        }).sort((a, b) => {
+            if (a.is_seraphs !== b.is_seraphs) return a.is_seraphs ? -1 : 1;
+            return (a.name || '').localeCompare(b.name || '');
+        });
+    }
+
+    async function loadSongsWithUsage() {
+        const rows = await dbAll(`
+            SELECT s.*,
+                   COUNT(ss.id) AS usage_count,
+                   MAX(NULLIF(sl.scheduled_date, '')) AS last_sung_date
+            FROM songs s
+            LEFT JOIN setlist_songs ss ON ss.song_id = s.id
+            LEFT JOIN setlists sl ON sl.id = ss.setlist_id
+            GROUP BY s.id
+            ORDER BY s.title ASC
+        `);
+        return rows.map((r) => ({
+            ...r,
+            category: r.category || 'Worship',
+            usage_count: Number(r.usage_count) || 0,
+            last_sung_date: r.last_sung_date || null
+        }));
+    }
+
+    async function loadEnrichedSetlists() {
+        const setlists = await dbAll(`SELECT * FROM setlists ORDER BY COALESCE(NULLIF(scheduled_date, ''), '9999-99-99') DESC, id DESC`);
+        const allSongs = await dbAll(`
+            SELECT ss.id AS mapping_id, ss.setlist_id, ss.song_id, ss.sort_order,
+                   ss.override_key, ss.slot_label, ss.notes AS setlist_notes, ss.worship_leader_id,
+                   s.title, s.artist, s.song_key, s.bpm, s.time_signature, s.tags, s.category, s.sync_timings,
+                   s.audio_url, s.youtube_url, s.chord_chart_url, s.chordpro, s.arrangement_notes,
+                   s.local_audio_path, s.stem_vocals_path, s.stem_drums_path, s.stem_bass_path, s.stem_other_path
+            FROM setlist_songs ss
+            JOIN songs s ON s.id = ss.song_id
+            ORDER BY ss.sort_order ASC, ss.id ASC
+        `);
+        const allAssignments = await dbAll(`
+            SELECT a.*, y.name AS member_name, y.profile_picture
+            FROM worship_lineup_assignments a
+            LEFT JOIN youth y ON y.id = a.youth_id
+            ORDER BY CASE a.role_group
+                WHEN 'Worship Leader' THEN 1
+                WHEN 'Vocals' THEN 2
+                WHEN 'Band' THEN 3
+                ELSE 4
+            END, a.role_name ASC, y.name ASC
+        `);
+        const commentCounts = await dbAll(`SELECT setlist_id, COUNT(*) AS cnt FROM worship_setlist_comments GROUP BY setlist_id`);
+        const allComments = await dbAll(`SELECT * FROM worship_setlist_comments ORDER BY created_at ASC, id ASC`);
+
+        const songsBySetlist = new Map();
+        for (const s of allSongs) {
+            const list = songsBySetlist.get(s.setlist_id) || [];
+            list.push(s);
+            songsBySetlist.set(s.setlist_id, list);
+        }
+
+        const assignBySetlist = new Map();
+        for (const a of allAssignments) {
+            const list = assignBySetlist.get(a.setlist_id) || [];
+            list.push(a);
+            assignBySetlist.set(a.setlist_id, list);
+        }
+
+        const commentsBySetlist = new Map();
+        for (const c of allComments) {
+            const list = commentsBySetlist.get(c.setlist_id) || [];
+            list.push(c);
+            commentsBySetlist.set(c.setlist_id, list);
+        }
+
+        const countMap = new Map(commentCounts.map((r) => [r.setlist_id, r.cnt]));
+
+        return setlists.map((sl) => ({
+            ...sl,
+            category: sl.category || 'Worship / GIG',
+            songs: songsBySetlist.get(sl.id) || [],
+            assignments: assignBySetlist.get(sl.id) || [],
+            comments: commentsBySetlist.get(sl.id) || [],
+            comment_count: countMap.get(sl.id) || 0
+        }));
+    }
+
+    // ------------------------------------------------------------------
+    // BOOTSTRAP
+    // ------------------------------------------------------------------
+    app.get('/api/worship/v2/bootstrap', requireAuth, requireWorshipAccess, async (req, res) => {
+        try {
+            const youthId = Number(req.auth && req.auth.youthId) || 0;
+            const [songs, setlists, teamDirectory, allBlockouts] = await Promise.all([
+                loadSongsWithUsage(),
+                loadEnrichedSetlists(),
+                loadTeamDirectory(),
+                dbAll(`SELECT b.*, y.name AS member_name FROM blockout_dates b LEFT JOIN youth y ON y.id = b.youth_id ORDER BY b.block_date ASC`)
+            ]);
+
+            const myInvites = [];
+            for (const sl of setlists) {
+                for (const a of sl.assignments) {
+                    if (youthId && Number(a.youth_id) === youthId) {
+                        myInvites.push({
+                            assignment_id: a.id,
+                            setlist_id: sl.id,
+                            setlist_name: sl.name,
+                            scheduled_date: sl.scheduled_date,
+                            service_time: sl.service_time,
+                            rehearsal_date: sl.rehearsal_date,
+                            rehearsal_time: sl.rehearsal_time,
+                            venue: sl.venue,
+                            role_group: a.role_group,
+                            role_name: a.role_name,
+                            status: a.status,
+                            decline_reason: a.decline_reason
+                        });
+                    }
+                }
+            }
+
+            res.json({
+                songs,
+                setlists,
+                teamDirectory,
+                blockouts: allBlockouts,
+                myBlockouts: allBlockouts.filter((b) => youthId && Number(b.youth_id) === youthId),
+                myInvites,
+                canDelete: canDeleteWorship(req.auth),
+                currentYouthId: youthId,
+                manilaNow: getManilaTime()
+            });
+        } catch (err) {
+            console.error('[Worship V2] bootstrap error:', err);
+            res.status(500).json({ error: 'Failed to load Worship Hub V2 data.' });
+        }
+    });
+
+    // ------------------------------------------------------------------
+    // SONGS CRUD + AUDIO & 4-STEM UPLOAD / STREAMING + AUDIO SYNC TIMINGS
+    // ------------------------------------------------------------------
+    app.get('/api/worship/v2/songs', requireAuth, requireWorshipAccess, async (req, res) => {
+        try {
+            const rows = await loadSongsWithUsage();
+            res.json(rows);
+        } catch (err) {
+            res.status(500).json({ error: 'Failed to load songs.' });
+        }
+    });
+
+    app.post('/api/worship/v2/songs', requireAuth, requireWorshipAccess, async (req, res) => {
+        try {
+            const b = req.body || {};
+            if (!b.title || !String(b.title).trim()) return res.status(400).json({ error: 'Song title is required.' });
+            const now = getManilaTime();
+            const actor = getActor(req.auth);
+            const category = normalizeSongCategory(b.category);
+            const result = await dbRun(
+                `INSERT INTO songs (title, artist, song_key, bpm, time_signature, tags, category, audio_url, youtube_url, chord_chart_url, chordpro, arrangement_notes, created_at, updated_by, updated_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                [
+                    String(b.title).trim(),
+                    String(b.artist || '').trim(),
+                    String(b.song_key || '').trim(),
+                    String(b.bpm || '').trim(),
+                    String(b.time_signature || '4/4').trim(),
+                    String(b.tags || '').trim(),
+                    category,
+                    String(b.audio_url || '').trim(),
+                    String(b.youtube_url || '').trim(),
+                    String(b.chord_chart_url || '').trim(),
+                    String(b.chordpro || ''),
+                    String(b.arrangement_notes || '').trim(),
+                    now,
+                    actor,
+                    now
+                ]
+            );
+            if (typeof logActivity === 'function') logActivity(actor, 'Worship V2', `Added song "${b.title}"`);
+            const created = await dbGet(`SELECT * FROM songs WHERE id = ?`, [result.lastID]);
+            res.json({ success: true, id: result.lastID, song: created });
+        } catch (err) {
+            console.error('[Worship V2] create song error:', err);
+            res.status(500).json({ error: 'Failed to add song.' });
+        }
+    });
+
+    app.put('/api/worship/v2/songs/:id', requireAuth, requireWorshipAccess, async (req, res) => {
+        try {
+            const id = Number(req.params.id);
+            const b = req.body || {};
+            if (!b.title || !String(b.title).trim()) return res.status(400).json({ error: 'Song title is required.' });
+            const now = getManilaTime();
+            const actor = getActor(req.auth);
+            const category = normalizeSongCategory(b.category);
+            await dbRun(
+                `UPDATE songs SET title=?, artist=?, song_key=?, bpm=?, time_signature=?, tags=?, category=?, audio_url=?, youtube_url=?, chord_chart_url=?, chordpro=?, arrangement_notes=?, updated_by=?, updated_at=? WHERE id=?`,
+                [
+                    String(b.title).trim(),
+                    String(b.artist || '').trim(),
+                    String(b.song_key || '').trim(),
+                    String(b.bpm || '').trim(),
+                    String(b.time_signature || '4/4').trim(),
+                    String(b.tags || '').trim(),
+                    category,
+                    String(b.audio_url || '').trim(),
+                    String(b.youtube_url || '').trim(),
+                    String(b.chord_chart_url || '').trim(),
+                    String(b.chordpro || ''),
+                    String(b.arrangement_notes || '').trim(),
+                    actor,
+                    now,
+                    id
+                ]
+            );
+            const updated = await dbGet(`SELECT * FROM songs WHERE id = ?`, [id]);
+            res.json({ success: true, song: updated });
+        } catch (err) {
+            console.error('[Worship V2] update song error:', err);
+            res.status(500).json({ error: 'Failed to update song.' });
+        }
+    });
+
+    app.put('/api/worship/v2/songs/:id/sync', requireAuth, requireWorshipAccess, async (req, res) => {
+        try {
+            const id = Number(req.params.id);
+            if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Invalid song ID.' });
+            const song = await dbGet(`SELECT id FROM songs WHERE id = ?`, [id]);
+            if (!song) return res.status(404).json({ error: 'Song not found.' });
+
+            const rawTimings = req.body && Object.prototype.hasOwnProperty.call(req.body, 'sync_timings')
+                ? req.body.sync_timings
+                : (req.body && req.body.timings);
+
+            if (rawTimings !== null && rawTimings !== undefined && !Array.isArray(rawTimings)) {
+                return res.status(400).json({ error: 'sync_timings must be an array of { lineIdx, time } objects.' });
+            }
+
+            const cleaned = parseSyncTimings(rawTimings || []);
+            const serialized = cleaned.length > 0 ? JSON.stringify(cleaned) : null;
+            const now = getManilaTime();
+            const actor = getActor(req.auth);
+
+            await dbRun(
+                `UPDATE songs SET sync_timings = ?, updated_by = ?, updated_at = ? WHERE id = ?`,
+                [serialized, actor, now, id]
+            );
+            const updated = await dbGet(`SELECT * FROM songs WHERE id = ?`, [id]);
+            res.json({ success: true, sync_timings: cleaned, song: updated });
+        } catch (err) {
+            console.error('[Worship V2] save sync error:', err);
+            res.status(500).json({ error: 'Failed to save audio sync timings.' });
+        }
+    });
+
+    app.delete('/api/worship/v2/songs/:id', requireAuth, requireWorshipAccess, async (req, res) => {
+        try {
+            if (!canDeleteWorship(req.auth)) return res.status(403).json({ error: 'Delete permission required.' });
+            const id = Number(req.params.id);
+            const song = await dbGet(`SELECT * FROM songs WHERE id = ?`, [id]);
+            if (song) {
+                Object.values(VALID_SLOTS).forEach((col) => safeDeleteFile(song[col]));
+            }
+            await dbRun(`DELETE FROM songs WHERE id = ?`, [id]);
+            await dbRun(`DELETE FROM setlist_songs WHERE song_id = ?`, [id]);
+            res.json({ success: true });
+        } catch (err) {
+            res.status(500).json({ error: 'Failed to delete song.' });
+        }
+    });
+
+    app.post(
+        '/api/worship/v2/songs/:id/upload-media',
+        requireAuth,
+        requireWorshipAccess,
+        express.raw({ type: ['audio/*', 'application/octet-stream', 'video/mp4'], limit: '30mb' }),
+        async (req, res) => {
+            try {
+                const id = Number(req.params.id);
+                const slot = String(req.query.slot || 'main').toLowerCase();
+                const col = VALID_SLOTS[slot];
+                if (!col) return res.status(400).json({ error: 'Invalid media slot. Use main, vocals, drums, bass, or other.' });
+                if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+                    return res.status(400).json({ error: 'Empty audio payload.' });
+                }
+
+                const song = await dbGet(`SELECT * FROM songs WHERE id = ?`, [id]);
+                if (!song) return res.status(404).json({ error: 'Song not found.' });
+
+                let origName = String(req.headers['x-filename'] || 'track.mp3');
+                try { origName = decodeURIComponent(origName); } catch (_) {}
+                let ext = path.extname(origName).toLowerCase();
+                if (!ALLOWED_AUDIO_EXTS.has(ext)) ext = '.mp3';
+
+                const filename = `song_${id}_${slot}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}${ext}`;
+                const targetPath = path.join(worshipMediaDir, filename);
+
+                fs.writeFileSync(targetPath, req.body);
+                if (song[col]) safeDeleteFile(song[col]);
+
+                const now = getManilaTime();
+                const actor = getActor(req.auth);
+                await dbRun(`UPDATE songs SET ${col} = ?, updated_by = ?, updated_at = ? WHERE id = ?`, [filename, actor, now, id]);
+
+                const updated = await dbGet(`SELECT * FROM songs WHERE id = ?`, [id]);
+                res.json({ success: true, slot, filename, url: `/api/worship/v2/media/${filename}`, song: updated });
+            } catch (err) {
+                console.error('[Worship V2] upload-media error:', err);
+                res.status(500).json({ error: 'Failed to save audio file.' });
+            }
+        }
+    );
+
+    app.delete('/api/worship/v2/songs/:id/media/:slot', requireAuth, requireWorshipAccess, async (req, res) => {
+        try {
+            const id = Number(req.params.id);
+            const slot = String(req.params.slot || '').toLowerCase();
+            const col = VALID_SLOTS[slot];
+            if (!col) return res.status(400).json({ error: 'Invalid slot.' });
+
+            const song = await dbGet(`SELECT * FROM songs WHERE id = ?`, [id]);
+            if (!song) return res.status(404).json({ error: 'Song not found.' });
+            if (song[col]) safeDeleteFile(song[col]);
+
+            await dbRun(`UPDATE songs SET ${col} = NULL, updated_by = ?, updated_at = ? WHERE id = ?`, [getActor(req.auth), getManilaTime(), id]);
+            const updated = await dbGet(`SELECT * FROM songs WHERE id = ?`, [id]);
+            res.json({ success: true, song: updated });
+        } catch (err) {
+            res.status(500).json({ error: 'Failed to remove media.' });
+        }
+    });
+
+    app.get('/api/worship/v2/media/:filename', requireAuth, (req, res) => {
+        const clean = path.basename(String(req.params.filename || ''));
+        if (!clean || !/^[A-Za-z0-9._-]+$/.test(clean)) return res.status(400).json({ error: 'Invalid filename.' });
+        const full = path.join(worshipMediaDir, clean);
+        if (!fs.existsSync(full)) return res.status(404).json({ error: 'Audio file not found.' });
+        res.setHeader('Cache-Control', 'private, max-age=86400');
+        res.sendFile(full);
+    });
+
+    // ------------------------------------------------------------------
+    // LINEUPS / SETLISTS CRUD & SONG ORDERING + KEY OVERRIDES
+    // ------------------------------------------------------------------
+    app.get('/api/worship/v2/setlists', requireAuth, requireWorshipAccess, async (req, res) => {
+        try {
+            res.json(await loadEnrichedSetlists());
+        } catch (err) {
+            res.status(500).json({ error: 'Failed to load lineups.' });
+        }
+    });
+
+    app.post('/api/worship/v2/setlists', requireAuth, requireWorshipAccess, async (req, res) => {
+        try {
+            const b = req.body || {};
+            if (!b.name || !String(b.name).trim()) return res.status(400).json({ error: 'Lineup name is required.' });
+            const actor = getActor(req.auth);
+            const category = normalizeSetlistCategory(b.category);
+            const result = await dbRun(
+                `INSERT INTO setlists (name, category, scheduled_date, service_time, rehearsal_date, rehearsal_time, venue, theme, notes, status, created_by, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                [
+                    String(b.name).trim(),
+                    category,
+                    String(b.scheduled_date || '').trim(),
+                    String(b.service_time || '').trim(),
+                    String(b.rehearsal_date || '').trim(),
+                    String(b.rehearsal_time || '').trim(),
+                    String(b.venue || '').trim(),
+                    String(b.theme || '').trim(),
+                    String(b.notes || '').trim(),
+                    String(b.status || 'Published').trim(),
+                    actor,
+                    getManilaTime()
+                ]
+            );
+            if (typeof logActivity === 'function') logActivity(actor, 'Worship V2', `Created lineup "${b.name}"`);
+            res.json({ success: true, id: result.lastID });
+        } catch (err) {
+            console.error('[Worship V2] create setlist error:', err);
+            res.status(500).json({ error: 'Failed to create lineup.' });
+        }
+    });
+
+    app.put('/api/worship/v2/setlists/:id', requireAuth, requireWorshipAccess, async (req, res) => {
+        try {
+            const id = Number(req.params.id);
+            const b = req.body || {};
+            if (!b.name || !String(b.name).trim()) return res.status(400).json({ error: 'Lineup name is required.' });
+            const category = normalizeSetlistCategory(b.category);
+            await dbRun(
+                `UPDATE setlists SET name=?, category=?, scheduled_date=?, service_time=?, rehearsal_date=?, rehearsal_time=?, venue=?, theme=?, notes=?, status=? WHERE id=?`,
+                [
+                    String(b.name).trim(),
+                    category,
+                    String(b.scheduled_date || '').trim(),
+                    String(b.service_time || '').trim(),
+                    String(b.rehearsal_date || '').trim(),
+                    String(b.rehearsal_time || '').trim(),
+                    String(b.venue || '').trim(),
+                    String(b.theme || '').trim(),
+                    String(b.notes || '').trim(),
+                    String(b.status || 'Published').trim(),
+                    id
+                ]
+            );
+            res.json({ success: true });
+        } catch (err) {
+            res.status(500).json({ error: 'Failed to update lineup.' });
+        }
+    });
+
+    app.post('/api/worship/v2/setlists/:id/duplicate', requireAuth, requireWorshipAccess, async (req, res) => {
+        try {
+            const sourceId = Number(req.params.id);
+            const orig = await dbGet(`SELECT * FROM setlists WHERE id = ?`, [sourceId]);
+            if (!orig) return res.status(404).json({ error: 'Setlist not found.' });
+
+            const b = req.body || {};
+            const actor = getActor(req.auth);
+            const now = getManilaTime();
+            const newName = String(b.name || `${orig.name} (Copy)`).trim();
+            const includeRoles = Boolean(b.include_roles);
+
+            const insertRes = await dbRun(
+                `INSERT INTO setlists (name, category, scheduled_date, service_time, rehearsal_date, rehearsal_time, venue, theme, notes, status, created_by, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Draft', ?, ?)`,
+                [
+                    newName,
+                    normalizeSetlistCategory(orig.category),
+                    String(b.scheduled_date !== undefined ? b.scheduled_date : (orig.scheduled_date || '')).trim(),
+                    String(orig.service_time || '').trim(),
+                    String(orig.rehearsal_date || '').trim(),
+                    String(orig.rehearsal_time || '').trim(),
+                    String(orig.venue || '').trim(),
+                    String(orig.theme || '').trim(),
+                    String(orig.notes || '').trim(),
+                    actor,
+                    now
+                ]
+            );
+            const newSetlistId = insertRes.lastID;
+
+            const origSongs = await dbAll(`SELECT * FROM setlist_songs WHERE setlist_id = ? ORDER BY sort_order ASC, id ASC`, [sourceId]);
+            let clonedSongs = 0;
+            for (const s of origSongs) {
+                await dbRun(
+                    `INSERT OR IGNORE INTO setlist_songs (setlist_id, song_id, sort_order, override_key, slot_label, notes, worship_leader_id)
+                     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+                    [newSetlistId, s.song_id, s.sort_order, s.override_key || '', s.slot_label || '', s.notes || '', s.worship_leader_id || null]
+                );
+                clonedSongs++;
+            }
+
+            let clonedRoles = 0;
+            if (includeRoles) {
+                const origRoles = await dbAll(`SELECT * FROM worship_lineup_assignments WHERE setlist_id = ?`, [sourceId]);
+                for (const r of origRoles) {
+                    await dbRun(
+                        `INSERT OR IGNORE INTO worship_lineup_assignments (setlist_id, youth_id, role_group, role_name, status, decline_reason, responded_at, assigned_by, created_at)
+                         VALUES (?, ?, ?, ?, 'Pending', NULL, NULL, ?, ?)`,
+                        [newSetlistId, r.youth_id, r.role_group || 'Band', r.role_name, actor, now]
+                    );
+                    clonedRoles++;
+                }
+            }
+
+            if (typeof logActivity === 'function') logActivity(actor, 'Worship V2', `Duplicated setlist "${orig.name}" -> "${newName}"`);
+            const created = await dbGet(`SELECT * FROM setlists WHERE id = ?`, [newSetlistId]);
+            res.json({
+                success: true,
+                id: newSetlistId,
+                setlist: created,
+                cloned_songs_count: clonedSongs,
+                cloned_roles_count: clonedRoles
+            });
+        } catch (err) {
+            console.error('[Worship V2] duplicate setlist error:', err);
+            res.status(500).json({ error: 'Failed to duplicate setlist.' });
+        }
+    });
+
+    app.delete('/api/worship/v2/setlists/:id', requireAuth, requireWorshipAccess, async (req, res) => {
+        try {
+            if (!canDeleteWorship(req.auth)) return res.status(403).json({ error: 'Delete permission required.' });
+            const id = Number(req.params.id);
+            await dbRun(`DELETE FROM setlists WHERE id = ?`, [id]);
+            await dbRun(`DELETE FROM setlist_songs WHERE setlist_id = ?`, [id]);
+            await dbRun(`DELETE FROM worship_lineup_assignments WHERE setlist_id = ?`, [id]);
+            await dbRun(`DELETE FROM worship_setlist_comments WHERE setlist_id = ?`, [id]);
+            res.json({ success: true });
+        } catch (err) {
+            res.status(500).json({ error: 'Failed to delete lineup.' });
+        }
+    });
+
+    app.post('/api/worship/v2/setlists/:id/songs', requireAuth, requireWorshipAccess, async (req, res) => {
+        try {
+            const setlistId = Number(req.params.id);
+            const songId = Number(req.body && req.body.song_id);
+            if (!songId) return res.status(400).json({ error: 'Song is required.' });
+            const maxRow = await dbGet(`SELECT MAX(sort_order) AS max_sort FROM setlist_songs WHERE setlist_id = ?`, [setlistId]);
+            const nextSort = ((maxRow && maxRow.max_sort !== null) ? Number(maxRow.max_sort) : 0) + 1;
+            const slotLabel = String((req.body && req.body.slot_label) || '').trim().slice(0, 40);
+            await dbRun(
+                `INSERT OR IGNORE INTO setlist_songs (setlist_id, song_id, sort_order, override_key, slot_label, notes) VALUES (?, ?, ?, ?, ?, ?)`,
+                [setlistId, songId, nextSort, String((req.body && req.body.override_key) || '').trim(), slotLabel, String((req.body && req.body.notes) || '').trim()]
+            );
+            res.json({ success: true });
+        } catch (err) {
+            res.status(500).json({ error: 'Failed to add song to lineup.' });
+        }
+    });
+
+    app.put('/api/worship/v2/setlists/:id/songs/:mappingId', requireAuth, requireWorshipAccess, async (req, res) => {
+        try {
+            const setlistId = Number(req.params.id);
+            const mappingId = Number(req.params.mappingId);
+            const b = req.body || {};
+            const slotLabel = String(b.slot_label || '').trim().slice(0, 40);
+            await dbRun(
+                `UPDATE setlist_songs SET override_key = ?, slot_label = ?, notes = ? WHERE id = ? AND setlist_id = ?`,
+                [String(b.override_key || '').trim(), slotLabel, String(b.notes || '').trim(), mappingId, setlistId]
+            );
+            res.json({ success: true });
+        } catch (err) {
+            res.status(500).json({ error: 'Failed to update song override.' });
+        }
+    });
+
+    app.post('/api/worship/v2/setlists/:id/songs/reorder', requireAuth, requireWorshipAccess, async (req, res) => {
+        try {
+            const setlistId = Number(req.params.id);
+            const order = Array.isArray(req.body && req.body.mapping_ids) ? req.body.mapping_ids : [];
+            for (let i = 0; i < order.length; i++) {
+                await dbRun(`UPDATE setlist_songs SET sort_order = ? WHERE id = ? AND setlist_id = ?`, [i + 1, Number(order[i]), setlistId]);
+            }
+            res.json({ success: true });
+        } catch (err) {
+            res.status(500).json({ error: 'Failed to reorder songs.' });
+        }
+    });
+
+    app.delete('/api/worship/v2/setlists/:id/songs/:mappingId', requireAuth, requireWorshipAccess, async (req, res) => {
+        try {
+            await dbRun(`DELETE FROM setlist_songs WHERE id = ? AND setlist_id = ?`, [Number(req.params.mappingId), Number(req.params.id)]);
+            res.json({ success: true });
+        } catch (err) {
+            res.status(500).json({ error: 'Failed to remove song from lineup.' });
+        }
+    });
+
+    // ------------------------------------------------------------------
+    // TEAM ASSIGNMENTS, 1-TAP ACCEPT/DECLINE, BLOCKOUT CHECK & PUSH
+    // ------------------------------------------------------------------
+    app.post('/api/worship/v2/setlists/:id/assignments', requireAuth, requireWorshipAccess, async (req, res) => {
+        try {
+            const setlistId = Number(req.params.id);
+            const b = req.body || {};
+            const youthId = Number(b.youth_id);
+            const roleGroup = String(b.role_group || 'Band').trim();
+            const roleName = String(b.role_name || '').trim();
+            if (!youthId || !roleName) return res.status(400).json({ error: 'Member and role are required.' });
+
+            const setlist = await dbGet(`SELECT * FROM setlists WHERE id = ?`, [setlistId]);
+            if (!setlist) return res.status(404).json({ error: 'Lineup not found.' });
+
+            // Blockout Date Check
+            if (setlist.scheduled_date && !b.force) {
+                const block = await dbGet(`SELECT reason FROM blockout_dates WHERE youth_id = ? AND block_date = ?`, [youthId, setlist.scheduled_date]);
+                if (block) {
+                    return res.status(409).json({
+                        error: `Member blocked out ${setlist.scheduled_date} (${block.reason || 'Unavailable'}).`,
+                        blocked: true,
+                        reason: block.reason || 'Unavailable'
+                    });
+                }
+            }
+
+            const actor = getActor(req.auth);
+            const now = getManilaTime();
+            const result = await dbRun(
+                `INSERT OR REPLACE INTO worship_lineup_assignments (setlist_id, youth_id, role_group, role_name, status, decline_reason, responded_at, assigned_by, created_at)
+                 VALUES (?, ?, ?, ?, 'Pending', NULL, NULL, ?, ?)`,
+                [setlistId, youthId, roleGroup, roleName, actor, now]
+            );
+
+            if (typeof pushToUser === 'function') {
+                const whenText = setlist.scheduled_date ? ` on ${setlist.scheduled_date}${setlist.service_time ? ' ' + setlist.service_time : ''}` : '';
+                pushToUser(
+                    youthId,
+                    `\u{1F3B8} Worship Lineup Invite`,
+                    `You're scheduled as ${roleName} for "${setlist.name}"${whenText}. Open Worship Hub to accept and view songs!`,
+                    '/#worshipTab'
+                );
+            }
+
+            res.json({ success: true, id: result.lastID });
+        } catch (err) {
+            console.error('[Worship V2] assign error:', err);
+            res.status(500).json({ error: 'Failed to assign member.' });
+        }
+    });
+
+    app.delete('/api/worship/v2/setlists/:id/assignments/:assignmentId', requireAuth, requireWorshipAccess, async (req, res) => {
+        try {
+            await dbRun(`DELETE FROM worship_lineup_assignments WHERE id = ? AND setlist_id = ?`, [Number(req.params.assignmentId), Number(req.params.id)]);
+            res.json({ success: true });
+        } catch (err) {
+            res.status(500).json({ error: 'Failed to remove assignment.' });
+        }
+    });
+
+    app.post('/api/worship/v2/assignments/:assignmentId/respond', requireAuth, async (req, res) => {
+        try {
+            const assignmentId = Number(req.params.assignmentId);
+            const status = String((req.body && req.body.status) || '').trim();
+            if (!['Accepted', 'Declined', 'Pending'].includes(status)) {
+                return res.status(400).json({ error: 'Invalid status.' });
+            }
+            const row = await dbGet(`SELECT * FROM worship_lineup_assignments WHERE id = ?`, [assignmentId]);
+            if (!row) return res.status(404).json({ error: 'Assignment not found.' });
+
+            const myYouthId = Number(req.auth && req.auth.youthId) || 0;
+            if (Number(row.youth_id) !== myYouthId && !canDeleteWorship(req.auth)) {
+                return res.status(403).json({ error: 'You can only respond to your own assignment.' });
+            }
+
+            const reason = status === 'Declined' ? String((req.body && req.body.decline_reason) || '').trim() : null;
+            await dbRun(
+                `UPDATE worship_lineup_assignments SET status = ?, decline_reason = ?, responded_at = ? WHERE id = ?`,
+                [status, reason, getManilaTime(), assignmentId]
+            );
+            res.json({ success: true, status });
+        } catch (err) {
+            res.status(500).json({ error: 'Failed to update response.' });
+        }
+    });
+
+    app.post('/api/worship/v2/setlists/:id/notify', requireAuth, requireWorshipAccess, async (req, res) => {
+        try {
+            const setlistId = Number(req.params.id);
+            const setlist = await dbGet(`SELECT * FROM setlists WHERE id = ?`, [setlistId]);
+            if (!setlist) return res.status(404).json({ error: 'Lineup not found.' });
+
+            const members = await dbAll(
+                `SELECT DISTINCT youth_id, role_name FROM worship_lineup_assignments WHERE setlist_id = ? AND status != 'Declined'`,
+                [setlistId]
+            );
+            const customMsg = String((req.body && req.body.message) || '').trim();
+            let sent = 0;
+
+            if (typeof pushToUser === 'function') {
+                const seen = new Set();
+                for (const m of members) {
+                    if (seen.has(m.youth_id)) continue;
+                    seen.add(m.youth_id);
+                    const body = customMsg || `Reminder for "${setlist.name}" (${setlist.scheduled_date || 'Upcoming'}): review your chords & practice tracks in Worship Hub!`;
+                    pushToUser(m.youth_id, `\u{1F3B5} Worship Team Reminder`, body, '/#worshipTab');
+                    sent++;
+                }
+            }
+            res.json({ success: true, notified_count: sent });
+        } catch (err) {
+            res.status(500).json({ error: 'Failed to send reminders.' });
+        }
+    });
+
+    // ------------------------------------------------------------------
+    // COLLABORATIVE COMMENTS
+    // ------------------------------------------------------------------
+    app.post('/api/worship/v2/setlists/:id/comments', requireAuth, requireWorshipAccess, async (req, res) => {
+        try {
+            const setlistId = Number(req.params.id);
+            const comment = String((req.body && req.body.comment) || '').trim();
+            if (!comment) return res.status(400).json({ error: 'Comment cannot be empty.' });
+            const youthId = Number(req.auth && req.auth.youthId) || null;
+            const author = getActor(req.auth);
+            const result = await dbRun(
+                `INSERT INTO worship_setlist_comments (setlist_id, youth_id, author_name, comment, created_at) VALUES (?, ?, ?, ?, ?)`,
+                [setlistId, youthId, author, comment, getManilaTime()]
+            );
+            res.json({ success: true, id: result.lastID });
+        } catch (err) {
+            res.status(500).json({ error: 'Failed to post note.' });
+        }
+    });
+
+    app.delete('/api/worship/v2/setlists/:id/comments/:commentId', requireAuth, requireWorshipAccess, async (req, res) => {
+        try {
+            const commentId = Number(req.params.commentId);
+            const row = await dbGet(`SELECT * FROM worship_setlist_comments WHERE id = ?`, [commentId]);
+            if (!row) return res.json({ success: true });
+            const myYouthId = Number(req.auth && req.auth.youthId) || 0;
+            if (Number(row.youth_id) !== myYouthId && !canDeleteWorship(req.auth)) {
+                return res.status(403).json({ error: 'Not allowed to delete this note.' });
+            }
+            await dbRun(`DELETE FROM worship_setlist_comments WHERE id = ?`, [commentId]);
+            res.json({ success: true });
+        } catch (err) {
+            res.status(500).json({ error: 'Failed to delete note.' });
+        }
+    });
+
+    // ------------------------------------------------------------------
+    // BLOCKOUT DATES (SYNCED WITH PORTAL blockout_dates)
+    // ------------------------------------------------------------------
+    app.post('/api/worship/v2/blockouts', requireAuth, requireWorshipAccess, async (req, res) => {
+        try {
+            const youthId = Number(req.auth && req.auth.youthId);
+            if (!youthId) return res.status(400).json({ error: 'Member profile required to add blockout dates.' });
+            const blockDate = String((req.body && req.body.block_date) || '').trim();
+            const reason = String((req.body && req.body.reason) || 'Unavailable').trim();
+            if (!blockDate) return res.status(400).json({ error: 'Date is required.' });
+            await dbRun(
+                `INSERT INTO blockout_dates (youth_id, block_date, reason, created_at) VALUES (?, ?, ?, ?)`,
+                [youthId, blockDate, reason, getManilaTime()]
+            );
+            res.json({ success: true });
+        } catch (err) {
+            if (String(err.message || '').includes('UNIQUE')) {
+                return res.status(400).json({ error: 'You already blocked out that date.' });
+            }
+            res.status(500).json({ error: 'Failed to save blockout date.' });
+        }
+    });
+
+    app.delete('/api/worship/v2/blockouts/:id', requireAuth, requireWorshipAccess, async (req, res) => {
+        try {
+            const id = Number(req.params.id);
+            const row = await dbGet(`SELECT * FROM blockout_dates WHERE id = ?`, [id]);
+            if (!row) return res.json({ success: true });
+            const myYouthId = Number(req.auth && req.auth.youthId) || 0;
+            if (Number(row.youth_id) !== myYouthId && !canDeleteWorship(req.auth)) {
+                return res.status(403).json({ error: 'You can only remove your own blockout dates.' });
+            }
+            await dbRun(`DELETE FROM blockout_dates WHERE id = ?`, [id]);
+            res.json({ success: true });
+        } catch (err) {
+            res.status(500).json({ error: 'Failed to delete blockout date.' });
+        }
+    });
+
+    // ------------------------------------------------------------------
+    // AUTOMATED WORSHIP PUSH REMINDER SCHEDULER (3d / 1d / 2h)
+    // ------------------------------------------------------------------
+    let worshipReminderTask = null;
+    function startReminderScheduler() {
+        if (worshipReminderTask) return worshipReminderTask;
+        if (cron && typeof cron.schedule === 'function' && typeof pushToUser === 'function') {
+            worshipReminderTask = cron.schedule('15 * * * *', async () => {
+                try {
+                    const nowStr = getManilaTime(); // YYYY-MM-DD HH:MM:SS
+                    const nowMs = Date.parse(nowStr.replace(' ', 'T') + '+08:00');
+                    if (Number.isNaN(nowMs)) return;
+    
+                    const upcoming = await dbAll(`SELECT * FROM setlists WHERE scheduled_date IS NOT NULL AND scheduled_date != '' AND (status IS NULL OR status != 'Draft')`);
+                    for (const sl of upcoming) {
+                        const timePart = (sl.service_time && /^\d{2}:\d{2}/.test(sl.service_time)) ? sl.service_time.slice(0, 5) : '09:00';
+                        const targetMs = Date.parse(`${sl.scheduled_date}T${timePart}:00+08:00`);
+                        if (Number.isNaN(targetMs)) continue;
+                        const diffHours = (targetMs - nowMs) / 3600000;
+                        if (diffHours <= 0 || diffHours > 76) continue;
+    
+                        let flagCol = null;
+                        let title = '';
+                        let body = '';
+                        if (diffHours <= 2.5 && !sl.reminder_2h_sent) {
+                            flagCol = 'reminder_2h_sent';
+                            title = `\u23F0 Worship Call Time Soon`;
+                            body = `"${sl.name}" starts in ~2 hours (${timePart}). See you on stage!`;
+                        } else if (diffHours <= 26 && diffHours > 2.5 && !sl.reminder_1d_sent) {
+                            flagCol = 'reminder_1d_sent';
+                            title = `\u{1F3B8} Worship Tomorrow: ${sl.name}`;
+                            body = `Service is tomorrow (${sl.scheduled_date} ${timePart}). Check final keys & lineup notes in Worship Hub!`;
+                        } else if (diffHours <= 74 && diffHours > 26 && !sl.reminder_3d_sent) {
+                            flagCol = 'reminder_3d_sent';
+                            title = `\u{1F3B5} Practice Reminder (3 Days Left)`;
+                            body = `Start practicing your songs for "${sl.name}" (${sl.scheduled_date}) inside FOG Worship Hub.`;
+                        }
+    
+                        if (!flagCol) continue;
+                        const assigned = await dbAll(
+                            `SELECT DISTINCT youth_id FROM worship_lineup_assignments WHERE setlist_id = ? AND status != 'Declined'`,
+                            [sl.id]
+                        );
+                        for (const m of assigned) {
+                            pushToUser(m.youth_id, title, body, '/#worshipTab');
+                        }
+                        await dbRun(`UPDATE setlists SET ${flagCol} = 1 WHERE id = ?`, [sl.id]);
+                    }
+                } catch (err) {
+                    console.warn('[Worship V2] Reminder cron warning:', err.message);
+                }
+            });
+        }
+        return worshipReminderTask;
+    }
+    function stopReminderScheduler() {
+        if (worshipReminderTask && typeof worshipReminderTask.stop === 'function') {
+            try { worshipReminderTask.stop(); } catch (_) {}
+        }
+        worshipReminderTask = null;
+    }
+
+    
+    // ------------------------------------------------------------------
+    // SMART CHORD CHART IMPORTER (URL GRABBER + TEXT-TO-CHORDPRO)
+    // ------------------------------------------------------------------
+    app.post('/api/worship/v2/import-url', requireAuth, requireWorshipAccess, async (req, res) => {
+        try {
+            const url = String((req.body && req.body.url) || '').trim();
+            if (!url) return res.status(400).json({ error: 'Please paste a chord chart URL.' });
+            const result = await importFromUrl(url);
+            if (!result.ok) {
+                return res.status(422).json({ error: result.error, fallback_paste: Boolean(result.fallback_paste) });
+            }
+            res.json(result);
+        } catch (err) {
+            console.error('[Worship V2] import-url error:', err);
+            res.status(500).json({ error: 'Failed to import chord chart from URL.', fallback_paste: true });
+        }
+    });
+
+    app.post('/api/worship/v2/convert-chords', requireAuth, requireWorshipAccess, (req, res) => {
+        try {
+            const rawText = String((req.body && req.body.text) || '');
+            if (!rawText.trim()) return res.status(400).json({ error: 'Please paste chords and lyrics first.' });
+            const parsed = convertTextToChordPro(rawText);
+            res.json({ ok: true, ...parsed });
+        } catch (err) {
+            res.status(500).json({ error: 'Failed to convert chord sheet.' });
+        }
+    });
+
+    // ------------------------------------------------------------------
+    // LIVE MD PHONE SYNC (STAGE TRAXX HOST-CLIENT NETWORK SESSION VIA SSE)
+    // ------------------------------------------------------------------
+    const liveRooms = new Map();
+
+    function serializeLiveRoom(room) {
+        if (!room || !room.active) {
+            return {
+                active: false,
+                setlistId: room ? room.setlistId : 0,
+                viewerCount: room ? room.clients.size : 0
+            };
+        }
+        return {
+            active: true,
+            setlistId: room.setlistId,
+            setlistName: room.setlistName || '',
+            hostYouthId: room.hostYouthId || 0,
+            hostName: room.hostName || 'MD',
+            songIndex: Number(room.songIndex) || 0,
+            songId: room.songId ? Number(room.songId) : null,
+            songTitle: room.songTitle || '',
+            overrideKey: room.overrideKey || '',
+            transpose: Number(room.transpose) || 0,
+            sectionIdx: Number.isInteger(room.sectionIdx) ? room.sectionIdx : -1,
+            sectionName: room.sectionName || '',
+            cueText: room.cueText || '',
+            cueSeq: Number(room.cueSeq) || 0,
+            cueAt: room.cueAt || null,
+            viewerCount: room.clients.size,
+            updatedAt: room.updatedAt
+        };
+    }
+
+    function sendSseEvent(res, eventName, payload) {
+        try {
+            res.write(`event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`);
+            if (typeof res.flush === 'function') res.flush();
+        } catch (_) {}
+    }
+
+    function broadcastLiveRoom(room) {
+        if (!room) return;
+        const payload = serializeLiveRoom(room);
+        for (const client of Array.from(room.clients)) {
+            if (client.res.writableEnded || client.res.destroyed) {
+                room.clients.delete(client);
+                continue;
+            }
+            sendSseEvent(client.res, 'state', payload);
+        }
+    }
+
+    function pruneIdleLiveRooms() {
+        const now = Date.now();
+        for (const [key, room] of liveRooms.entries()) {
+            if (now - (room.updatedAt || 0) > LIVE_ROOM_IDLE_TTL_MS) {
+                room.active = false;
+                broadcastLiveRoom(room);
+                for (const client of Array.from(room.clients)) {
+                    try { client.res.end(); } catch (_) {}
+                }
+                room.clients.clear();
+                liveRooms.delete(key);
+            }
+        }
+    }
+
+    const livePruneInterval = setInterval(pruneIdleLiveRooms, 15 * 60 * 1000);
+    if (typeof livePruneInterval.unref === 'function') livePruneInterval.unref();
+
+    app.get('/api/worship/v2/live/active', requireAuth, requireWorshipAccess, (_req, res) => {
+        pruneIdleLiveRooms();
+        const sessions = [];
+        for (const room of liveRooms.values()) {
+            if (room.active) sessions.push(serializeLiveRoom(room));
+        }
+        sessions.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+        res.json({ sessions });
+    });
+
+    app.get('/api/worship/v2/live/:setlistId/state', requireAuth, requireWorshipAccess, (req, res) => {
+        pruneIdleLiveRooms();
+        const setlistId = Number(req.params.setlistId);
+        if (!Number.isInteger(setlistId) || setlistId <= 0) {
+            return res.status(400).json({ error: 'Invalid setlist ID.' });
+        }
+        const room = liveRooms.get(String(setlistId));
+        if (!room || !room.active) {
+            return res.json({ active: false, setlistId, viewerCount: room ? room.clients.size : 0 });
+        }
+        res.json(serializeLiveRoom(room));
+    });
+
+    app.get('/api/worship/v2/live/:setlistId/stream', requireAuth, requireWorshipAccess, (req, res) => {
+        pruneIdleLiveRooms();
+        const setlistId = Number(req.params.setlistId);
+        if (!Number.isInteger(setlistId) || setlistId <= 0) {
+            return res.status(400).json({ error: 'Invalid setlist ID.' });
+        }
+
+        res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache, no-transform');
+        res.setHeader('Connection', 'keep-alive');
+        res.setHeader('X-Accel-Buffering', 'no');
+        if (typeof res.flushHeaders === 'function') res.flushHeaders();
+
+        const key = String(setlistId);
+        let room = liveRooms.get(key);
+        if (!room) {
+            room = {
+                setlistId,
+                setlistName: '',
+                active: false,
+                hostYouthId: 0,
+                hostName: '',
+                songIndex: 0,
+                songId: null,
+                songTitle: '',
+                overrideKey: '',
+                transpose: 0,
+                sectionIdx: -1,
+                sectionName: '',
+                cueText: '',
+                cueSeq: 0,
+                cueAt: null,
+                updatedAt: Date.now(),
+                clients: new Set()
+            };
+            liveRooms.set(key, room);
+        }
+
+        const client = {
+            res,
+            youthId: Number(req.auth && req.auth.youthId) || 0,
+            name: getActor(req.auth)
+        };
+        room.clients.add(client);
+
+        sendSseEvent(res, 'state', serializeLiveRoom(room));
+        if (room.active) broadcastLiveRoom(room);
+
+        const keepalive = setInterval(() => {
+            if (res.writableEnded || res.destroyed) return;
+            try { res.write(': keepalive\n\n'); } catch (_) {}
+        }, 20000);
+        if (typeof keepalive.unref === 'function') keepalive.unref();
+
+        req.on('close', () => {
+            clearInterval(keepalive);
+            room.clients.delete(client);
+            if (room.active) {
+                broadcastLiveRoom(room);
+            } else if (room.clients.size === 0) {
+                liveRooms.delete(key);
+            }
+        });
+    });
+
+    app.post('/api/worship/v2/live/:setlistId/state', requireAuth, requireWorshipAccess, async (req, res) => {
+        try {
+            pruneIdleLiveRooms();
+            const setlistId = Number(req.params.setlistId);
+            if (!Number.isInteger(setlistId) || setlistId <= 0) {
+                return res.status(400).json({ error: 'Invalid setlist ID.' });
+            }
+
+            const setlist = await dbGet(`SELECT id, name FROM setlists WHERE id = ?`, [setlistId]);
+            if (!setlist) return res.status(404).json({ error: 'Setlist not found.' });
+
+            const b = req.body || {};
+            const key = String(setlistId);
+            const actor = getActor(req.auth);
+            const actorYouthId = Number(req.auth && req.auth.youthId) || 0;
+
+            if (b.active === false) {
+                const existing = liveRooms.get(key);
+                if (existing) {
+                    existing.active = false;
+                    existing.updatedAt = Date.now();
+                    broadcastLiveRoom(existing);
+                    if (existing.clients.size === 0) liveRooms.delete(key);
+                }
+                return res.json({ success: true, state: { active: false, setlistId, viewerCount: existing ? existing.clients.size : 0 } });
+            }
+
+            let room = liveRooms.get(key);
+            if (!room) {
+                room = {
+                    setlistId,
+                    setlistName: setlist.name || '',
+                    active: true,
+                    hostYouthId: actorYouthId,
+                    hostName: actor,
+                    songIndex: 0,
+                    songId: null,
+                    songTitle: '',
+                    overrideKey: '',
+                    transpose: 0,
+                    sectionIdx: -1,
+                    sectionName: '',
+                    cueText: '',
+                    cueSeq: 0,
+                    cueAt: null,
+                    updatedAt: Date.now(),
+                    clients: new Set()
+                };
+                liveRooms.set(key, room);
+            }
+
+            room.active = true;
+            room.setlistName = setlist.name || room.setlistName || '';
+            if (!room.hostName || b.claimHost) {
+                room.hostName = actor;
+                room.hostYouthId = actorYouthId;
+            }
+            if (b.songIndex !== undefined) room.songIndex = Math.max(0, parseInt(b.songIndex, 10) || 0);
+            if (b.songId !== undefined) room.songId = b.songId ? Number(b.songId) : null;
+            if (b.songTitle !== undefined) room.songTitle = String(b.songTitle || '').trim().slice(0, 140);
+            if (b.overrideKey !== undefined) room.overrideKey = String(b.overrideKey || '').trim().slice(0, 16);
+            if (b.transpose !== undefined) room.transpose = Math.max(-11, Math.min(11, parseInt(b.transpose, 10) || 0));
+            if (b.sectionIdx !== undefined) room.sectionIdx = Number.isInteger(Number(b.sectionIdx)) ? Number(b.sectionIdx) : -1;
+            if (b.sectionName !== undefined) room.sectionName = String(b.sectionName || '').trim().slice(0, 80);
+
+            if (b.cueText !== undefined) {
+                const cue = String(b.cueText || '').trim().slice(0, 120);
+                room.cueText = cue;
+                if (cue) {
+                    room.cueSeq = (room.cueSeq || 0) + 1;
+                    room.cueAt = Date.now();
+                }
+            }
+
+            room.updatedAt = Date.now();
+            broadcastLiveRoom(room);
+            res.json({ success: true, state: serializeLiveRoom(room) });
+        } catch (err) {
+            console.error('[Worship V2] live state error:', err);
+            res.status(500).json({ error: 'Failed to broadcast Live MD state.' });
+        }
+    });
+
+    console.log('[Worship V2] Routes, Live MD SSE & Reminder Cron mounted successfully.');
+    return { startReminderScheduler, stopReminderScheduler, schemaReady };
+    return { schemaReady };
+}
+
+module.exports = { mountWorshipHubV2Routes };
