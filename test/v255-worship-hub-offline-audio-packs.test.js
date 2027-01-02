@@ -125,14 +125,14 @@ test('v255 (1): SW preserves fog-worship-audio-offline-v1 across activate cleanu
     );
 
     assert.equal(selfObj.__exports.WORSHIP_OFFLINE_AUDIO_CACHE, 'fog-worship-audio-offline-v1');
-    assert.equal(selfObj.__exports.CACHE_NAME, 'fog-portal-v258');
-    assert.equal(selfObj.__exports.MEDIA_CACHE_NAME, 'fog-portal-media-v258');
+    assert.equal(selfObj.__exports.CACHE_NAME, 'fog-portal-v259');
+    assert.equal(selfObj.__exports.MEDIA_CACHE_NAME, 'fog-portal-media-v259');
 
     // Seed stale caches + current caches + persistent worship offline audio vault
     mockCaches.store.set('fog-portal-v253', new Map([['/index.html', new Response('old')]]));
     mockCaches.store.set('fog-portal-media-v253', new Map([['/uploads/a.png', new Response('old')]]));
-    mockCaches.store.set('fog-portal-v258', new Map([['/index.html', new Response('cur')]]));
-    mockCaches.store.set('fog-portal-media-v258', new Map([['/uploads/b.png', new Response('cur')]]));
+    mockCaches.store.set('fog-portal-v259', new Map([['/index.html', new Response('cur')]]));
+    mockCaches.store.set('fog-portal-media-v259', new Map([['/uploads/b.png', new Response('cur')]]));
     mockCaches.store.set('fog-worship-audio-offline-v1', new Map([['/api/worship/v2/media/song1.mp3', new Response('mp3')]]));
 
     let waitP = null;
@@ -141,8 +141,8 @@ test('v255 (1): SW preserves fog-worship-audio-offline-v1 across activate cleanu
 
     assert.equal(mockCaches.store.has('fog-portal-v253'), false, 'Stale shell cache must be purged');
     assert.equal(mockCaches.store.has('fog-portal-media-v253'), false, 'Stale media cache must be purged');
-    assert.equal(mockCaches.store.has('fog-portal-v258'), true, 'Active shell cache must be preserved');
-    assert.equal(mockCaches.store.has('fog-portal-media-v258'), true, 'Active media cache must be preserved');
+    assert.equal(mockCaches.store.has('fog-portal-v259'), true, 'Active shell cache must be preserved');
+    assert.equal(mockCaches.store.has('fog-portal-media-v259'), true, 'Active media cache must be preserved');
     assert.equal(mockCaches.store.has('fog-worship-audio-offline-v1'), true, 'Worship offline audio vault MUST survive SW updates');
     assert.equal(mockCaches.store.get('fog-worship-audio-offline-v1').has('/api/worship/v2/media/song1.mp3'), true);
 });
@@ -596,9 +596,9 @@ test('v255 (4): Strict UI, White-Label, Security, Branding, CSS & 31-table DB Gu
     assert.ok(tabHtml.includes('src="/img/logo.png"'));
     assert.ok(studioHtml.includes('src="/img/logo.png"'));
     assert.equal(worshipCss.includes('.eh-dock'), false, 'v3-styles.css must preserve v189 CSS rule');
-    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v258'"));
+    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v259'"));
     assert.ok(swSrc.includes("const WORSHIP_OFFLINE_AUDIO_CACHE = 'fog-worship-audio-offline-v1'"));
-    assert.ok(indexHtml.includes('/js/v3-worship.js?v=258') && indexHtml.includes('/css/v3-styles.css?v=258'));
+    assert.ok(indexHtml.includes('/js/v3-worship.js?v=259') && indexHtml.includes('/css/v3-styles.css?v=259'));
 
     // 5. Verify exact 31 koinonia_* + 1 coop_chat_audit_logs tables remain intact after mounting Worship Hub V2 routes
     const tmpDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'fog-v255-db-'));

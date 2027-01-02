@@ -21,10 +21,10 @@
    ========================================================================== */
 
 import * as DEFAULT_THREE from '/vendor/three/three.module.min.js';
-import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=258';
-import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=258';
-import { createActivePlayerAvatar } from './koinonia-main-map-rig.js?v=258';
-import { configureCrispRendererAndShadows, createStorybookSurfaceMaps, getSunlitAtmospherePalette } from './koinonia-visual-pbr.js?v=258';
+import { buildScenicHorizonBackdrop } from './koinonia-scenic-horizon.js?v=259';
+import { triggerControlFeedback, updateJoystickVisuals } from './koinonia-mobile-controls.js?v=259';
+import { createActivePlayerAvatar } from './koinonia-main-map-rig.js?v=259';
+import { configureCrispRendererAndShadows, createStorybookSurfaceMaps, getSunlitAtmospherePalette } from './koinonia-visual-pbr.js?v=259';
 
 const OVERLAY_ID = 'koinoniaBasketball3v3Overlay';
 const SPORTS_WS_PATH = '/ws/koinonia/sports';

@@ -361,6 +361,52 @@ window.V3Worship = {
             .replace(/'/g, '&#39;');
     },
     escapeHtml: function(str) { return this.esc(str); },
+    cleanTextEntities: function(str) {
+        if (str == null || str === '') return '';
+        const map = {
+            nbsp: ' ', ensp: ' ', emsp: ' ', thinsp: ' ',
+            amp: '&', lt: '<', gt: '>', quot: '"', apos: "'",
+            lsquo: "'", rsquo: "'", sbquo: "'", prime: "'",
+            ldquo: '"', rdquo: '"', bdquo: '"', laquo: '"', raquo: '"',
+            ndash: '-', mdash: '-', minus: '-', hyphen: '-',
+            hellip: '...', colon: ':', semi: ';', excl: '!', quest: '?',
+            comma: ',', period: '.', sol: '/', lpar: '(', rpar: ')',
+            lsqb: '[', rsqb: ']', lcub: '{', rcub: '}', num: '#',
+            ast: '*', plus: '+', equals: '=', percnt: '%', times: 'x',
+            sharp: '#', flat: 'b'
+        };
+        let out = String(str);
+        for (let pass = 0; pass < 2; pass++) {
+            const next = out
+                .replace(/&([a-zA-Z][a-zA-Z0-9]+);/g, function(full, name) {
+                    const hit = map[name] || map[name.toLowerCase()];
+                    return hit !== undefined ? hit : full;
+                })
+                .replace(/&#x([0-9a-fA-F]+);/g, function(full, hex) {
+                    const cp = parseInt(hex, 16);
+                    if (!Number.isFinite(cp) || cp < 0 || cp > 0x10FFFF) return '';
+                    if (cp < 32 && cp !== 9 && cp !== 10 && cp !== 13) return '';
+                    try { return String.fromCodePoint(cp); } catch (_) { return full; }
+                })
+                .replace(/&#([0-9]+);/g, function(full, dec) {
+                    const cp = parseInt(dec, 10);
+                    if (!Number.isFinite(cp) || cp < 0 || cp > 0x10FFFF) return '';
+                    if (cp < 32 && cp !== 9 && cp !== 10 && cp !== 13) return '';
+                    try { return String.fromCodePoint(cp); } catch (_) { return full; }
+                });
+            if (next === out) break;
+            out = next;
+        }
+        return out
+            .replace(/[\u2018\u2019\u201A\u201B\u2032\u02BC]/g, "'")
+            .replace(/[\u201C\u201D\u201E\u201F\u2033]/g, '"')
+            .replace(/[\u2010\u2011\u2012\u2013\u2014\u2015\u2212]/g, '-')
+            .replace(/\u2026/g, '...')
+            .replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, ' ')
+            .replace(/[\u200B\u200C\u200D\uFEFF\u00AD]/g, '')
+            .replace(/\u266F/g, '#')
+            .replace(/\u266D/g, 'b');
+    },
 
     todayYMD: function() {
         if (this._data.manilaNow && /^\d{4}-\d{2}-\d{2}/.test(this._data.manilaNow)) {
@@ -3355,7 +3401,7 @@ window.V3Worship = {
         sheet.style.fontSize = st.fontSize + 'px';
         sheet.classList.toggle('lyrics-only', st.view === 'lyrics');
 
-        const raw = (song.chordpro || '').trim();
+        const raw = this.cleanTextEntities(song.chordpro || '').trim();
         st.sections = [];
         st.syncableLineIndices = [];
         st.syncableLinesMeta = [];

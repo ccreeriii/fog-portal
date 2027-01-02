@@ -530,19 +530,19 @@ test('v250 (5): Static & UI Guardrails (SW precache parity, zero inline onclick 
     ]);
 
     // 1. Precache parity & v249 version alignment (never bumped to v250)
-    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v258'"), 'sw.js CACHE_NAME must stay fog-portal-v258');
+    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v259'"), 'sw.js CACHE_NAME must stay fog-portal-v259');
     for (const asset of [
-        '/css/v3-styles.css?v=258',
-        '/js/worship-audio-engine.js?v=258',
-        '/js/worship-pitch-worklet.js?v=258',
-        '/js/v3-worship.js?v=258'
+        '/css/v3-styles.css?v=259',
+        '/js/worship-audio-engine.js?v=259',
+        '/js/worship-pitch-worklet.js?v=259',
+        '/js/v3-worship.js?v=259'
     ]) {
         assert.ok(swSrc.includes(`'${asset}'`), `sw.js must precache ${asset}`);
     }
-    assert.ok(indexHtml.includes('href="/css/v3-styles.css?v=258"'));
-    assert.ok(indexHtml.includes('src="/js/worship-audio-engine.js?v=258"'));
-    assert.ok(indexHtml.includes('src="/js/v3-worship.js?v=258"'));
-    assert.ok(audioJs.includes("'/js/worship-pitch-worklet.js?v=258'"));
+    assert.ok(indexHtml.includes('href="/css/v3-styles.css?v=259"'));
+    assert.ok(indexHtml.includes('src="/js/worship-audio-engine.js?v=259"'));
+    assert.ok(indexHtml.includes('src="/js/v3-worship.js?v=259"'));
+    assert.ok(audioJs.includes("'/js/worship-pitch-worklet.js?v=259'"));
 
     // 2. Zero inline dynamic event handlers inside v3-worship.js templates
     assert.equal(/\bon(?:click|change|input|submit)\s*=/i.test(worshipJs), false, 'v3-worship.js must have zero inline onclick/onchange/oninput/onsubmit handlers');

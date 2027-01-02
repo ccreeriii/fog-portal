@@ -558,6 +558,6 @@ test('v258 (4): HTML/CSS UI markup, 12 delta buttons, zero inline onclick, zero 
 
     // data-koinonia-offline-control="1" preserved on Worship modals & v257 cache untouched
     assert.ok(studioHtml.includes('id="worshipStudioModal" class="modal ws-stage-modal" data-koinonia-offline-control="1"'));
-    assert.ok(swSrc.includes("CACHE_NAME = 'fog-portal-v258'"), 'Cache name must remain fog-portal-v258');
-    assert.ok(indexHtml.includes('/js/v3-worship.js?v=258') && indexHtml.includes('/css/v3-styles.css?v=258'), 'Cache query must remain ?v=258');
+    assert.ok(swSrc.includes("CACHE_NAME = 'fog-portal-v259'"), 'Cache name must remain fog-portal-v259');
+    assert.ok(indexHtml.includes('/js/v3-worship.js?v=259') && indexHtml.includes('/css/v3-styles.css?v=259'), 'Cache query must remain ?v=259');
 });

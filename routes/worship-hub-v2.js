@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const express = require('express');
-const { importFromUrl, convertTextToChordPro } = require('../lib/worship-chord-importer');
+const { importFromUrl, convertTextToChordPro, cleanWorshipText } = require('../lib/worship-chord-importer');
 
 const VALID_SLOTS = Object.freeze({
     main: 'local_audio_path',
@@ -757,6 +757,10 @@ function mountWorshipHubV2Routes(app, deps) {
     app.post('/api/worship/v2/songs', requireAuth, requireWorshipAccess, async (req, res) => {
         try {
             const b = req.body || {};
+            if (b.title != null) b.title = cleanWorshipText(b.title);
+            if (b.artist != null) b.artist = cleanWorshipText(b.artist);
+            if (b.chordpro != null) b.chordpro = cleanWorshipText(b.chordpro);
+            if (b.arrangement_notes != null) b.arrangement_notes = cleanWorshipText(b.arrangement_notes);
             if (!b.title || !String(b.title).trim()) return res.status(400).json({ error: 'Song title is required.' });
             const now = getManilaTime();
             const actor = getActor(req.auth);
@@ -795,6 +799,10 @@ function mountWorshipHubV2Routes(app, deps) {
         try {
             const id = Number(req.params.id);
             const b = req.body || {};
+            if (b.title != null) b.title = cleanWorshipText(b.title);
+            if (b.artist != null) b.artist = cleanWorshipText(b.artist);
+            if (b.chordpro != null) b.chordpro = cleanWorshipText(b.chordpro);
+            if (b.arrangement_notes != null) b.arrangement_notes = cleanWorshipText(b.arrangement_notes);
             if (!b.title || !String(b.title).trim()) return res.status(400).json({ error: 'Song title is required.' });
             const now = getManilaTime();
             const actor = getActor(req.auth);
