@@ -3,7 +3,7 @@
 /**
  * FOG Portal v239 — UX Polish, Sunlit Preloader & Anti-Flicker Performance Fix,
  * Dawnbreak / Builders Bay / Main Map HUD Polish, Leader Controls Chat & Badges Tab,
- * Avatar Neck-Ring Removal & Marshal-Style Chest Medal Pins, and fog-portal-v255 Parity
+ * Avatar Neck-Ring Removal & Marshal-Style Chest Medal Pins, and fog-portal-v256 Parity
  *
  * test/v239-ui-polish-preloader-flicker-and-marshal-badges.test.js
  */
@@ -698,8 +698,8 @@ test('3. Avatar Neck-Ring Removal, Marshal Star/Circle Chest Medal Pins (Up to 6
     const ehCss = fs.readFileSync(path.join(ROOT, 'public', 'css', 'ember-haven-3d.css'), 'utf8');
     const obbySrc = fs.readFileSync(path.join(ROOT, 'public', 'js', 'koinonia-obby-core.js'), 'utf8');
 
-    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v255';"));
-    assert.ok(sw.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v255';"));
+    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v256';"));
+    assert.ok(sw.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v256';"));
     for (const [label, src] of [
         ['sw.js', sw],
         ['index.html', indexHtml],
@@ -723,9 +723,9 @@ test('3. Avatar Neck-Ring Removal, Marshal Star/Circle Chest Medal Pins (Up to 6
     assert.equal(obbyImports.length, 3, `Expected exact 3 top-level static ESM imports in koinonia-obby-core.js, found ${obbyImports.length}`);
 
     // FAQ v239 parity & Clean Copy Rule (zero unnecessary "3D" labels in new v239 guide)
-    assert.equal(FAQ_ASSET_VERSION, '255');
+    assert.equal(FAQ_ASSET_VERSION, '256');
     assert.equal(faqHtml, renderFaqPageHtml({ authenticated: false }), 'public/faq/index.html must match renderFaqPageHtml() byte-for-byte');
-    assert.ok(faqHtml.includes('Synced · v255 / Current Portal Features'));
+    assert.ok(faqHtml.includes('Synced · v256 / Current Portal Features'));
     const v239GuideId = 'growth-koinonia-v239-preloader-anti-flicker-hud-polish-and-marshal-badges';
     const guideIdx = faqHtml.indexOf(`id="${v239GuideId}"`);
     assert.ok(guideIdx > 0, 'FAQ must include new v239 guide');

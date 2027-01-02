@@ -151,7 +151,7 @@ test('v195 - Real-Time SSE Presence, Broadcast Greetings & Co-Op Invites, Quick 
             assert.match(ehJs, /openQuickActionsModal\(/);
             assert.match(ehJs, /data-eh-qa-target="__ALL__"/);
             assert.match(ehCss, /\.eh-right-fab-stack\b/);
-            assert.match(swJs, /CACHE_NAME\s*=\s*['"]fog-portal-v255['"]/);
+            assert.match(swJs, /CACHE_NAME\s*=\s*['"]fog-portal-v256['"]/);
             assert.match(faqHtml, /v199/);
         });
     } finally {

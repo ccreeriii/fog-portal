@@ -167,7 +167,7 @@ window.WorshipAudioEngine = (function() {
 
             if (ctx.audioWorklet && typeof AudioWorkletNode !== 'undefined') {
                 try {
-                    await ctx.audioWorklet.addModule('/js/worship-pitch-worklet.js?v=255');
+                    await ctx.audioWorklet.addModule('/js/worship-pitch-worklet.js?v=256');
                     workletLoaded = true;
                     pitchNode = new AudioWorkletNode(ctx, 'worship-pitch-shifter', {
                         numberOfInputs: 1,

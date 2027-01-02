@@ -3,7 +3,7 @@
 /**
  * FOG Portal v233 — Two-Layer Co-Op Communication (Tactical Callouts + Ephemeral
  * Face-to-Face Verified Squad Chat), Leader Controls Policy API, Exact 31 Tables,
- * Exact 3 Obby Imports & fog-portal-v255 Parity
+ * Exact 3 Obby Imports & fog-portal-v256 Parity
  * test/v233-coop-tactical-callouts-and-verified-lobby-chat.test.js
  */
 
@@ -548,7 +548,7 @@ test('v233 — 2. Legacy preset_cheer FREE_TEXT_FORBIDDEN across Sports/Dawnbrea
 // ============================================================================
 // 3. FRONTEND HOOKS, XSS SAFETY & v233 PARITY PROOF
 // ============================================================================
-test('v233 — 3. Frontend Tactical Callout & Squad Chat hooks, escapeHtml() XSS safety, v189 CSS guardrail, Clean Copy & fog-portal-v255 parity', () => {
+test('v233 — 3. Frontend Tactical Callout & Squad Chat hooks, escapeHtml() XSS safety, v189 CSS guardrail, Clean Copy & fog-portal-v256 parity', () => {
     const sw = fs.readFileSync(path.join(ROOT, 'public', 'sw.js'), 'utf8');
     const indexHtml = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
     const playHtml = fs.readFileSync(path.join(ROOT, 'public', 'play.html'), 'utf8');
@@ -585,14 +585,14 @@ test('v233 — 3. Frontend Tactical Callout & Squad Chat hooks, escapeHtml() XSS
     }
 
     // 3C. SW, Asset & FAQ v233 Parity (zero stale ?v=232 refs)
-    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v255';"), 'public/sw.js must use fog-portal-v255');
+    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v256';"), 'public/sw.js must use fog-portal-v256');
     assert.equal(sw.includes('?v=232'), false, 'public/sw.js must have zero stale ?v=232 refs');
     assert.equal(indexHtml.includes('?v=232'), false, 'public/index.html must have zero stale ?v=232 refs');
     assert.equal(playHtml.includes('?v=232'), false, 'public/play.html must have zero stale ?v=232 refs');
     assert.equal(playJoinHtml.includes('?v=232'), false, 'public/play-join.html must have zero stale ?v=232 refs');
-    assert.equal(FAQ_ASSET_VERSION, '255', 'FAQ_ASSET_VERSION must be 233');
-    assert.ok(faqJs.includes('?v=255'), 'public/faq/faq.js must reference ?v=255');
-    assert.ok(faqHtml.includes('Synced · v255'), 'public/faq/index.html must display Synced · v255');
+    assert.equal(FAQ_ASSET_VERSION, '256', 'FAQ_ASSET_VERSION must be 233');
+    assert.ok(faqJs.includes('?v=256'), 'public/faq/faq.js must reference ?v=256');
+    assert.ok(faqHtml.includes('Synced · v256'), 'public/faq/index.html must display Synced · v256');
     assert.ok(faqHtml.includes('growth-koinonia-v233-coop-communication'), 'FAQ must include v233 Two-Layer Co-Op Communication guide');
     assert.equal(faqHtml, renderFaqPageHtml({ authenticated: false }), 'public/faq/index.html must match renderFaqPageHtml() byte-for-byte');
 

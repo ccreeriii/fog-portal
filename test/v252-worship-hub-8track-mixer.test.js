@@ -629,6 +629,6 @@ test('v252 (3): UI 8-Track Upload Slots, 8-Track Mixer Renderer, Dynamic Badges,
         assert.equal(/\?\?/.test(src), false, `${name} must not contain ?? sequences`);
     }
     assert.equal(worshipCss.includes('.eh-dock'), false, 'v3-styles.css must preserve v189 CSS guardrail');
-    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v255'"), 'sw.js CACHE_NAME must stay fog-portal-v255');
-    assert.ok(indexHtml.includes('/js/v3-worship.js?v=255') && indexHtml.includes('/js/worship-audio-engine.js?v=255'));
+    assert.ok(swSrc.includes("const CACHE_NAME = 'fog-portal-v256'"), 'sw.js CACHE_NAME must stay fog-portal-v256');
+    assert.ok(indexHtml.includes('/js/v3-worship.js?v=256') && indexHtml.includes('/js/worship-audio-engine.js?v=256'));
 });
