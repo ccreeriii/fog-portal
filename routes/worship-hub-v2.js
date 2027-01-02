@@ -11,8 +11,18 @@ const VALID_SLOTS = Object.freeze({
     vocals: 'stem_vocals_path',
     drums: 'stem_drums_path',
     bass: 'stem_bass_path',
-    other: 'stem_other_path'
+    guitar: 'stem_guitar_path',
+    piano: 'stem_piano_path',
+    other: 'stem_other_path',
+    click: 'stem_click_path',
+    cue: 'stem_cue_path'
 });
+
+function normalizeMediaSlot(rawSlot) {
+    const clean = String(rawSlot || '').trim().toLowerCase();
+    if (clean === 'cues') return 'cue';
+    return clean;
+}
 
 const ALLOWED_AUDIO_EXTS = new Set(['.mp3', '.wav', '.m4a', '.ogg', '.aac', '.flac', '.webm']);
 const SETLIST_CATEGORIES = new Set(['Worship / GIG', 'Hataw', 'Holy Mass / Choir', 'Practice / Other']);
@@ -168,7 +178,7 @@ function mountWorshipHubV2Routes(app, deps) {
         await dbRun(`CREATE TABLE IF NOT EXISTS setlists (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, scheduled_date TEXT, created_at DATETIME)`);
         await dbRun(`CREATE TABLE IF NOT EXISTS setlist_songs (id INTEGER PRIMARY KEY AUTOINCREMENT, setlist_id INTEGER, song_id INTEGER, sort_order INTEGER, UNIQUE(setlist_id, song_id))`);
 
-        // Tier 2, 3, V2.2 & V2.3 Song columns
+        // Tier 2, 3, V2.2, V2.3 & V2.4 (8-Track Mixer) Song columns
         const songCols = [
             'chordpro TEXT',
             'time_signature TEXT',
@@ -183,7 +193,11 @@ function mountWorshipHubV2Routes(app, deps) {
             'stem_vocals_path TEXT',
             'stem_drums_path TEXT',
             'stem_bass_path TEXT',
+            'stem_guitar_path TEXT',
+            'stem_piano_path TEXT',
             'stem_other_path TEXT',
+            'stem_click_path TEXT',
+            'stem_cue_path TEXT',
             'updated_by TEXT',
             'updated_at DATETIME'
         ];
@@ -364,7 +378,9 @@ function mountWorshipHubV2Routes(app, deps) {
                    s.title, s.artist, s.song_key, s.bpm, s.time_signature, s.tags, s.category,
                    s.sync_timings, s.audio_regions, s.scroll_speed, s.sync_offset,
                    s.audio_url, s.youtube_url, s.chord_chart_url, s.chordpro, s.arrangement_notes,
-                   s.local_audio_path, s.stem_vocals_path, s.stem_drums_path, s.stem_bass_path, s.stem_other_path
+                   s.local_audio_path, s.stem_vocals_path, s.stem_drums_path, s.stem_bass_path,
+                   s.stem_guitar_path, s.stem_piano_path, s.stem_other_path,
+                   s.stem_click_path, s.stem_cue_path
             FROM setlist_songs ss
             JOIN songs s ON s.id = ss.song_id
             ORDER BY ss.sort_order ASC, ss.id ASC
@@ -634,7 +650,11 @@ function mountWorshipHubV2Routes(app, deps) {
             const id = Number(req.params.id);
             const song = await dbGet(`SELECT * FROM songs WHERE id = ?`, [id]);
             if (song) {
-                Object.values(VALID_SLOTS).forEach((col) => safeDeleteFile(song[col]));
+                const uniqueFiles = new Set();
+                [...new Set(Object.values(VALID_SLOTS))].forEach((col) => {
+                    if (song[col]) uniqueFiles.add(song[col]);
+                });
+                uniqueFiles.forEach((filename) => safeDeleteFile(filename));
             }
             await dbRun(`DELETE FROM songs WHERE id = ?`, [id]);
             await dbRun(`DELETE FROM setlist_songs WHERE song_id = ?`, [id]);
@@ -652,9 +672,13 @@ function mountWorshipHubV2Routes(app, deps) {
         async (req, res) => {
             try {
                 const id = Number(req.params.id);
-                const slot = String(req.query.slot || 'main').toLowerCase();
+                const slot = normalizeMediaSlot(req.query.slot || 'main');
                 const col = VALID_SLOTS[slot];
-                if (!col) return res.status(400).json({ error: 'Invalid media slot. Use main, vocals, drums, bass, or other.' });
+                if (!col) {
+                    return res.status(400).json({
+                        error: 'Invalid media slot. Use main, vocals, drums, bass, guitar, piano, other, click, cue.'
+                    });
+                }
                 if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
                     return res.status(400).json({ error: 'Empty audio payload.' });
                 }
@@ -689,9 +713,13 @@ function mountWorshipHubV2Routes(app, deps) {
     app.delete('/api/worship/v2/songs/:id/media/:slot', requireAuth, requireWorshipAccess, async (req, res) => {
         try {
             const id = Number(req.params.id);
-            const slot = String(req.params.slot || '').toLowerCase();
+            const slot = normalizeMediaSlot(req.params.slot);
             const col = VALID_SLOTS[slot];
-            if (!col) return res.status(400).json({ error: 'Invalid slot.' });
+            if (!col) {
+                return res.status(400).json({
+                    error: 'Invalid slot. Use main, vocals, drums, bass, guitar, piano, other, click, cue.'
+                });
+            }
 
             const song = await dbGet(`SELECT * FROM songs WHERE id = ?`, [id]);
             if (!song) return res.status(404).json({ error: 'Song not found.' });

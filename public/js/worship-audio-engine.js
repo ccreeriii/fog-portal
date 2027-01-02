@@ -1,23 +1,32 @@
 // ==============================================================================
-// FOG WORSHIP HUB V2.3 — STAGE TRAXX 4 REAL-TIME AUDIO, REGIONS & SILENT ENGINE
-// Supports Single MP3 + 4-Stem Mixer + Voice Cues Channel, Pitch Shift (-6..+6),
-// Tempo (0.75x..1.15x), A-B Loop, Quantized Audio Regions (Arm-vs-Jump + 40ms
-// anti-click micro-crossfade), Offline Cue Tones, Metronome, & Lyrics-Only Timer.
+// FOG WORSHIP HUB V2.4 — STAGE TRAXX 8-TRACK AUDIO, REGIONS & SILENT ENGINE
+// Supports Single MP3 + 8-Track Stage Mixer (6 Musical Stems + Click + MD Cue),
+// Separate Pitch Bus vs. Pitch-Bypass Utility Bus, Unified 8-Track Mute & Solo,
+// Pitch Shift (-6..+6), Tempo (0.75x..1.15x), A-B Loop, Quantized Audio Regions
+// (Arm-vs-Jump + 40ms anti-click micro-crossfade), Offline Cue Tones, Metronome,
+// & Lyrics-Only Silent Timer.
 // ==============================================================================
 
 window.WorshipAudioEngine = (function() {
     const CUE_MIX_STORAGE_KEY = 'fog_worship_cue_mix_v1';
+    const CLICK_MIX_STORAGE_KEY = 'fog_worship_click_mix_v1';
     const REGION_LOOKAHEAD_SEC = 0.25;
     const CROSSFADE_HALF_SEC = 0.02; // 20ms down + 20ms up = ~40ms micro-crossfade
     const VALID_REGION_MODES = new Set(['continue', 'repeat_once', 'repeat', 'skip', 'pause']);
+    const MUSICAL_STEM_ORDER = ['vocals', 'drums', 'bass', 'guitar', 'piano', 'other'];
+    const UTILITY_TRACK_ORDER = ['click', 'cues'];
+    const TRACK_ORDER = ['vocals', 'drums', 'bass', 'guitar', 'piano', 'other', 'click', 'cues'];
+    const UTILITY_SLOTS = new Set(['click', 'cues']);
 
     let ctx = null;
     let workletLoaded = false;
     let pitchNode = null;
     let masterGain = null;
     let mixBus = null;
+    let utilityBus = null;
 
-    // Decoded AudioBuffers keyed by track slot: { main?, vocals?, drums?, bass?, other? }
+    // Decoded AudioBuffers keyed by track slot:
+    // { main?, vocals?, drums?, bass?, guitar?, piano?, other?, click?, cues? }
     let buffers = {};
     let activeSources = {};
     let stemGains = {};
@@ -27,24 +36,30 @@ window.WorshipAudioEngine = (function() {
         vocals: { volume: 1.0, muted: false, solo: false },
         drums:  { volume: 1.0, muted: false, solo: false },
         bass:   { volume: 1.0, muted: false, solo: false },
+        guitar: { volume: 1.0, muted: false, solo: false },
+        piano:  { volume: 1.0, muted: false, solo: false },
         other:  { volume: 1.0, muted: false, solo: false },
-        cues:   { volume: 0.85, muted: false, solo: false }
+        click:  { volume: 0.85, muted: false, solo: false },
+        cues:   { volume: 0.85, muted: false, solo: false },
+        main:   { volume: 1.0, muted: false, solo: false }
     };
 
-    // Restore saved Voice Cues channel state so singers/drummers keep their local preference
-    try {
-        const savedCue = typeof localStorage !== 'undefined' ? localStorage.getItem(CUE_MIX_STORAGE_KEY) : null;
-        if (savedCue) {
-            const parsed = JSON.parse(savedCue);
-            if (parsed && typeof parsed === 'object') {
-                if (Number.isFinite(Number(parsed.volume))) {
-                    stemState.cues.volume = Math.max(0, Math.min(1.5, Number(parsed.volume)));
-                }
-                if (typeof parsed.muted === 'boolean') stemState.cues.muted = parsed.muted;
-                if (typeof parsed.solo === 'boolean') stemState.cues.solo = parsed.solo;
+    function restoreUtilityMix(storageKey, slot) {
+        try {
+            const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(storageKey) : null;
+            if (!raw) return;
+            const parsed = JSON.parse(raw);
+            if (!parsed || typeof parsed !== 'object') return;
+            if (Number.isFinite(Number(parsed.volume))) {
+                stemState[slot].volume = Math.max(0, Math.min(1.25, Number(parsed.volume)));
             }
-        }
-    } catch (_) {}
+            if (typeof parsed.muted === 'boolean') stemState[slot].muted = parsed.muted;
+        } catch (_) {}
+    }
+
+    // Restore saved local Click & MD Cue volume/mute preferences
+    restoreUtilityMix(CLICK_MIX_STORAGE_KEY, 'click');
+    restoreUtilityMix(CUE_MIX_STORAGE_KEY, 'cues');
 
     let duration = 0;
     let offsetSec = 0;
@@ -81,13 +96,37 @@ window.WorshipAudioEngine = (function() {
         onRegionTransition: null
     };
 
-    function persistCueMix() {
+    function normalizeSlot(slot) {
+        const s = String(slot || '').trim().toLowerCase();
+        if (s === 'cue') return 'cues';
+        return s;
+    }
+
+    function isUtilitySlot(slot) {
+        return UTILITY_SLOTS.has(normalizeSlot(slot));
+    }
+
+    function getTrackOrder() {
+        return TRACK_ORDER.slice();
+    }
+
+    function getTrackBus(slot) {
+        return isUtilitySlot(slot) ? 'utility' : 'pitch';
+    }
+
+    function persistUtilityMix(slot) {
         try {
-            if (typeof localStorage !== 'undefined') {
+            if (typeof localStorage === 'undefined') return;
+            if (!slot || slot === 'cues') {
                 localStorage.setItem(CUE_MIX_STORAGE_KEY, JSON.stringify({
                     volume: stemState.cues.volume,
-                    muted: stemState.cues.muted,
-                    solo: stemState.cues.solo
+                    muted: stemState.cues.muted
+                }));
+            }
+            if (!slot || slot === 'click') {
+                localStorage.setItem(CLICK_MIX_STORAGE_KEY, JSON.stringify({
+                    volume: stemState.click.volume,
+                    muted: stemState.click.muted
                 }));
             }
         } catch (_) {}
@@ -105,12 +144,15 @@ window.WorshipAudioEngine = (function() {
             if (!AudioCtx) return null;
             ctx = new AudioCtx();
             mixBus = ctx.createGain();
+            utilityBus = ctx.createGain();
             masterGain = ctx.createGain();
             masterGain.connect(ctx.destination);
+            // Utility tracks (Click & MD Voice Cues) bypass pitchNode completely
+            utilityBus.connect(masterGain);
 
             if (ctx.audioWorklet && typeof AudioWorkletNode !== 'undefined') {
                 try {
-                    await ctx.audioWorklet.addModule('/js/worship-pitch-worklet.js?v=251');
+                    await ctx.audioWorklet.addModule('/js/worship-pitch-worklet.js?v=252');
                     workletLoaded = true;
                     pitchNode = new AudioWorkletNode(ctx, 'worship-pitch-shifter', {
                         numberOfInputs: 1,
@@ -203,25 +245,48 @@ window.WorshipAudioEngine = (function() {
         }
     }
 
+    function hasAnySolo() {
+        if (stemState.main && stemState.main.solo) return true;
+        return TRACK_ORDER.some((k) => Boolean(stemState[k] && stemState[k].solo));
+    }
+
+    function isTrackAudible(slot) {
+        const key = normalizeSlot(slot);
+        const st = stemState[key];
+        if (!st) return false;
+        if (st.muted) return false;
+        if (Number(st.volume) <= 0.0001) return false;
+        if (hasAnySolo() && !st.solo) return false;
+        return true;
+    }
+
+    function getTrackEffectiveGain(slot) {
+        const key = normalizeSlot(slot);
+        const st = stemState[key];
+        if (!st) return 0;
+        if (!isTrackAudible(key)) return 0;
+        return Math.max(0, Math.min(1.25, Number(st.volume) || 0));
+    }
+
     function updateStemGains() {
-        if (mode !== 'stems') return;
-        const audioStems = ['vocals', 'drums', 'bass', 'other'];
-        const anySolo = audioStems.some((k) => buffers[k] && stemState[k].solo);
-        audioStems.forEach((k) => {
-            const g = stemGains[k];
-            if (!g) return;
-            const st = stemState[k];
-            let gainVal = st.volume;
-            if (st.muted) gainVal = 0;
-            if (anySolo && !st.solo) gainVal = 0;
-            g.gain.setTargetAtTime(gainVal, ctx ? ctx.currentTime : 0, 0.015);
+        Object.keys(stemGains).forEach((slot) => {
+            const g = stemGains[slot];
+            if (!g || !g.gain) return;
+            const gainVal = getTrackEffectiveGain(slot);
+            if (typeof g.gain.setTargetAtTime === 'function') {
+                g.gain.setTargetAtTime(gainVal, ctx ? ctx.currentTime : 0, 0.015);
+            } else {
+                g.gain.value = gainVal;
+            }
         });
     }
 
+    function getClickGain() {
+        return getTrackEffectiveGain('click');
+    }
+
     function getCueGain() {
-        const c = stemState.cues;
-        if (!c || c.muted) return 0;
-        return Math.max(0, Math.min(1.5, Number(c.volume) || 0));
+        return getTrackEffectiveGain('cues');
     }
 
     async function playCueTone(kind) {
@@ -387,8 +452,9 @@ window.WorshipAudioEngine = (function() {
             src.playbackRate.value = tempo;
 
             const gain = ctx.createGain();
+            const targetBus = isUtilitySlot(slot) ? utilityBus : mixBus;
             src.connect(gain);
-            gain.connect(mixBus);
+            gain.connect(targetBus);
 
             activeSources[slot] = src;
             stemGains[slot] = gain;
@@ -526,7 +592,13 @@ window.WorshipAudioEngine = (function() {
                 loopEnabled,
                 loopStart,
                 loopEnd,
-                availableStems: Object.keys(buffers).filter((k) => k !== 'main'),
+                availableStems: TRACK_ORDER.filter((k) => Boolean(buffers[k])),
+                loadedTracks: Object.keys(buffers),
+                hasMainTrack: Boolean(buffers.main),
+                hasClickAudio: Boolean(buffers.click),
+                hasCueAudio: Boolean(buffers.cues),
+                anySolo: hasAnySolo(),
+                trackOrder: TRACK_ORDER.slice(),
                 stemState: JSON.parse(JSON.stringify(stemState)),
                 metroRunning,
                 activeRegionIdx,
@@ -556,16 +628,41 @@ window.WorshipAudioEngine = (function() {
         armedRegionIdx = -1;
         repeatOnceConsumed.clear();
 
-        const entries = Object.entries(trackMap || {}).filter(([, url]) => Boolean(url));
-        if (entries.length === 0) {
+        // Normalize keys (map 'cue' -> 'cues') and filter non-empty URLs
+        const normalizedMap = {};
+        Object.entries(trackMap || {}).forEach(([rawKey, url]) => {
+            if (!url) return;
+            const key = normalizeSlot(rawKey);
+            if (key === 'main' || TRACK_ORDER.includes(key)) {
+                normalizedMap[key] = url;
+            }
+        });
+
+        const musicalEntries = MUSICAL_STEM_ORDER
+            .filter((k) => Boolean(normalizedMap[k]))
+            .map((k) => [k, normalizedMap[k]]);
+        const utilityEntries = UTILITY_TRACK_ORDER
+            .filter((k) => Boolean(normalizedMap[k]))
+            .map((k) => [k, normalizedMap[k]]);
+        const mainEntry = normalizedMap.main ? ['main', normalizedMap.main] : null;
+
+        let toLoad = [];
+        if (musicalEntries.length > 0) {
+            toLoad = [...musicalEntries, ...utilityEntries];
+            mode = 'stems';
+            if (stemState.main) stemState.main.solo = false;
+        } else if (mainEntry) {
+            toLoad = [mainEntry, ...utilityEntries];
+            mode = 'single';
+        } else if (utilityEntries.length > 0) {
+            toLoad = [...utilityEntries];
+            mode = 'stems';
+            if (stemState.main) stemState.main.solo = false;
+        } else {
             mode = 'none';
             notifyState();
             return { ok: false, error: 'No audio tracks provided.' };
         }
-
-        const hasStems = entries.some(([k]) => k !== 'main');
-        const toLoad = hasStems ? entries.filter(([k]) => k !== 'main') : entries.slice(0, 1);
-        mode = hasStems ? 'stems' : 'single';
 
         let loadedCount = 0;
         if (callbacks.onLoadProgress) callbacks.onLoadProgress(0, toLoad.length);
@@ -580,7 +677,15 @@ window.WorshipAudioEngine = (function() {
 
         loopEnd = duration;
         notifyState();
-        return { ok: true, mode, duration, stems: Object.keys(buffers) };
+        return {
+            ok: true,
+            mode,
+            duration,
+            stems: Object.keys(buffers),
+            musicalStems: MUSICAL_STEM_ORDER.filter((k) => Boolean(buffers[k])),
+            utilityTracks: UTILITY_TRACK_ORDER.filter((k) => Boolean(buffers[k])),
+            hasMain: Boolean(buffers.main)
+        };
     }
 
     function configureSilentTimer(durationSec) {
@@ -668,8 +773,9 @@ window.WorshipAudioEngine = (function() {
             src.playbackRate.value = tempo;
 
             const gain = ctx.createGain();
+            const targetBus = isUtilitySlot(slot) ? utilityBus : mixBus;
             src.connect(gain);
-            gain.connect(mixBus);
+            gain.connect(targetBus);
 
             activeSources[slot] = src;
             stemGains[slot] = gain;
@@ -816,26 +922,54 @@ window.WorshipAudioEngine = (function() {
     }
 
     function setStemVolume(slot, vol) {
-        if (!stemState[slot]) return;
-        stemState[slot].volume = Math.max(0, Math.min(1.5, Number(vol)));
-        if (slot === 'cues') persistCueMix();
-        else updateStemGains();
+        const key = normalizeSlot(slot);
+        if (!stemState[key]) return;
+        const parsed = Number(vol);
+        stemState[key].volume = Math.max(0, Math.min(1.25, Number.isFinite(parsed) ? parsed : 1.0));
+        if (isUtilitySlot(key)) persistUtilityMix(key);
+        updateStemGains();
         notifyState();
     }
 
     function toggleStemMute(slot) {
-        if (!stemState[slot]) return;
-        stemState[slot].muted = !stemState[slot].muted;
-        if (slot === 'cues') persistCueMix();
-        else updateStemGains();
+        const key = normalizeSlot(slot);
+        if (!stemState[key]) return;
+        stemState[key].muted = !stemState[key].muted;
+        if (isUtilitySlot(key)) persistUtilityMix(key);
+        updateStemGains();
         notifyState();
     }
 
     function toggleStemSolo(slot) {
-        if (!stemState[slot]) return;
-        stemState[slot].solo = !stemState[slot].solo;
-        if (slot === 'cues') persistCueMix();
-        else updateStemGains();
+        const key = normalizeSlot(slot);
+        if (!stemState[key]) return;
+        stemState[key].solo = !stemState[key].solo;
+        updateStemGains();
+        notifyState();
+    }
+
+    function clearSolo() {
+        TRACK_ORDER.forEach((k) => {
+            stemState[k].solo = false;
+        });
+        if (stemState.main) stemState.main.solo = false;
+        updateStemGains();
+        notifyState();
+    }
+
+    function resetMixer() {
+        TRACK_ORDER.forEach((k) => {
+            stemState[k].volume = 1.0;
+            stemState[k].muted = false;
+            stemState[k].solo = false;
+        });
+        if (stemState.main) {
+            stemState.main.volume = 1.0;
+            stemState.main.muted = false;
+            stemState.main.solo = false;
+        }
+        persistUtilityMix();
+        updateStemGains();
         notifyState();
     }
 
@@ -861,17 +995,20 @@ window.WorshipAudioEngine = (function() {
 
         const playClick = () => {
             if (!metroRunning || !ctx) return;
+            const clickGain = getTrackEffectiveGain('click');
+            const isDownbeat = (metroBeat % metroBeatsPerBar) === 0;
+            metroBeat++;
+            if (clickGain <= 0.005) return;
             const osc = ctx.createOscillator();
             const g = ctx.createGain();
-            const isDownbeat = (metroBeat % metroBeatsPerBar) === 0;
             osc.frequency.value = isDownbeat ? 1180 : 780;
-            g.gain.setValueAtTime(isDownbeat ? 0.28 : 0.16, ctx.currentTime);
+            const peak = Math.min(0.45, (isDownbeat ? 0.28 : 0.16) * clickGain);
+            g.gain.setValueAtTime(peak, ctx.currentTime);
             g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.045);
             osc.connect(g);
             g.connect(ctx.destination);
             osc.start();
             osc.stop(ctx.currentTime + 0.05);
-            metroBeat++;
         };
 
         playClick();
@@ -894,7 +1031,13 @@ window.WorshipAudioEngine = (function() {
         return {
             isPlaying, mode, duration, currentTime: getCurrentTime(),
             semitones, tempo, loopEnabled, loopStart, loopEnd,
-            availableStems: Object.keys(buffers).filter((k) => k !== 'main'),
+            availableStems: TRACK_ORDER.filter((k) => Boolean(buffers[k])),
+            loadedTracks: Object.keys(buffers),
+            hasMainTrack: Boolean(buffers.main),
+            hasClickAudio: Boolean(buffers.click),
+            hasCueAudio: Boolean(buffers.cues),
+            anySolo: hasAnySolo(),
+            trackOrder: TRACK_ORDER.slice(),
             stemState: JSON.parse(JSON.stringify(stemState)),
             metroRunning,
             regions: regions.map((r) => ({ ...r })),
@@ -914,7 +1057,9 @@ window.WorshipAudioEngine = (function() {
         setRegions, setRegionMode, armRegion, clearArmedRegion, jumpToRegionNow,
         setSemitones, setTempo,
         setStemVolume, toggleStemMute, toggleStemSolo,
-        getCueGain, playCueTone,
+        clearSolo, resetMixer,
+        isTrackAudible, getTrackEffectiveGain, getTrackOrder, getTrackBus,
+        getClickGain, getCueGain, playCueTone,
         setLoopPoints, toggleMetronome, stopMetronome,
         setCallbacks, getState
     };

@@ -631,13 +631,13 @@ test('v214 — P0 Idle Auto-Trigger Fix (All 30 Days), Dawnbreak Week 3 (Days 15
         sanctHeadless.update(0.8);
         sanctHeadless.dispose();
 
-        // 3b. SW fog-portal-v251 precache parity, FAQ_ASSET_VERSION = '214', zero stale ?v=213 imports
+        // 3b. SW fog-portal-v252 precache parity, FAQ_ASSET_VERSION = '214', zero stale ?v=213 imports
         const sw = fs.readFileSync(path.join(ROOT, 'public', 'sw.js'), 'utf8');
-        assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v251';"));
-        assert.ok(sw.includes("'/js/koinonia-visual-pbr.js?v=251'"));
-        assert.ok(sw.includes("'/js/koinonia-dawnbreak-3d.js?v=251'"));
+        assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v252';"));
+        assert.ok(sw.includes("'/js/koinonia-visual-pbr.js?v=252'"));
+        assert.ok(sw.includes("'/js/koinonia-dawnbreak-3d.js?v=252'"));
         assert.ok(sw.includes('staleWhileRevalidateStatic'));
-        assert.equal(FAQ_ASSET_VERSION, '251');
+        assert.equal(FAQ_ASSET_VERSION, '252');
 
         const jsDir = path.join(ROOT, 'public', 'js');
         const esmFiles = [

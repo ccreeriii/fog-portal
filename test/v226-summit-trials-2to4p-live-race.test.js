@@ -3,7 +3,7 @@
 /**
  * FOG Portal v226 — Summit Trials 2–4P Live Race WebSocket Engine (/ws/koinonia/summit),
  * Pre-Game Race Lobby, Smooth 3D Opponent Sync, Mini-Map Racer Dots, Finish Podium,
- * Leader Online Roster Merge & fog-portal-v251 Parity
+ * Leader Online Roster Merge & fog-portal-v252 Parity
  * test/v226-summit-trials-2to4p-live-race.test.js
  */
 
@@ -829,7 +829,7 @@ test('v226 — 3. Node VM 3D Runtime (openLobbyFirst pause, opponent avatar sync
     const ehCss = fs.readFileSync(path.join(repoRoot, 'public', 'css', 'ember-haven-3d.css'), 'utf8');
     const ehJs = fs.readFileSync(path.join(repoRoot, 'public', 'js', 'ember-haven-3d.js'), 'utf8');
 
-    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v251';"), 'SW must use fog-portal-v251');
+    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v252';"), 'SW must use fog-portal-v252');
     assert.equal(sw.includes('?v=225'), false, 'SW must contain zero stale ?v=225 refs');
     assert.equal(indexHtml.includes('?v=225'), false, 'index.html must contain zero stale ?v=225 refs');
     assert.equal(playHtml.includes('?v=225'), false, 'play.html must contain zero stale ?v=225 refs');
@@ -842,9 +842,9 @@ test('v226 — 3. Node VM 3D Runtime (openLobbyFirst pause, opponent avatar sync
         assert.equal(src.includes('?v=225'), false, `public/js/${f} must not contain stale ?v=225`);
     }
 
-    assert.equal(FAQ_ASSET_VERSION, '251');
-    assert.ok(faqJs.includes('?v=251'));
-    assert.ok(faqHtml.includes('Synced · v251'));
+    assert.equal(FAQ_ASSET_VERSION, '252');
+    assert.ok(faqJs.includes('?v=252'));
+    assert.ok(faqHtml.includes('Synced · v252'));
     assert.equal(faqHtml, renderFaqPageHtml({ authenticated: false }), 'public/faq/index.html must stay byte-synced with renderFaqPageHtml()');
 
     // v189 CSS guardrail intact

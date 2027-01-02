@@ -24,7 +24,7 @@
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <link rel="stylesheet" href="/css/styles.css?v=157">
     <link rel="stylesheet" href="/css/v2-styles.css?v=12.2">
-    <link rel="stylesheet" href="/css/v3-styles.css?v=251">
+    <link rel="stylesheet" href="/css/v3-styles.css?v=252">
     <link rel="stylesheet" href="/css/v4-styles.css?v=12.2">
     <link rel="stylesheet" href="/css/community-spotlight-admin.css?v=1">
     <link rel="stylesheet" href="/css/community-spotlight-member.css?v=2">
@@ -50,7 +50,7 @@
     <link rel="stylesheet" href="/css/fog-forms.css?v=1b4">
     <link rel="stylesheet" href="/css/embercare-roles.css?v=153">
     <link rel="stylesheet" href="/css/fog-equip.css?v=3a1">
-    <link rel="stylesheet" href="/css/silas-ai.css?v=251">
+    <link rel="stylesheet" href="/css/silas-ai.css?v=252">
     <link rel="stylesheet" href="/css/facilitator-hub.css?v=4b1">
     <link rel="stylesheet" href="/css/fog-theme-unified.css?v=160">
     <link rel="stylesheet" href="/css/fog-profile.css?v=157">
@@ -58,7 +58,7 @@
     <link rel="stylesheet" href="/css/fog-home-spotlight.css?v=148">
     <link rel="stylesheet" href="/css/fog-event-details.css?v=150">
     <link rel="stylesheet" href="/css/fog-sites.css?v=155">
-    <link rel="stylesheet" href="/css/ember-haven-3d.css?v=251">
+    <link rel="stylesheet" href="/css/ember-haven-3d.css?v=252">
     <style>
         .ai-chat-box { display: flex; flex-direction: column; gap: 15px; max-height: 450px; overflow-y: auto; padding: 15px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; margin-bottom: 15px; }
         .chat-msg { max-width: 85%; padding: 12px 16px; border-radius: 12px; font-size: 0.95rem; line-height: 1.4; }
@@ -3912,7 +3912,7 @@
                     <button type="button" class="ws-pill-btn" data-action="filter-songs" data-song-filter="Holy Mass">Holy Mass</button>
                     <button type="button" class="ws-pill-btn" data-action="filter-songs" data-song-filter="chords">ChordPro</button>
                     <button type="button" class="ws-pill-btn" data-action="filter-songs" data-song-filter="audio">Audio</button>
-                    <button type="button" class="ws-pill-btn" data-action="filter-songs" data-song-filter="stems">4-Stems</button>
+                    <button type="button" class="ws-pill-btn" data-action="filter-songs" data-song-filter="stems">Stems</button>
                     <button type="button" class="ws-pill-btn" data-action="filter-songs" data-song-filter="synced">Synced</button>
                 </div>
                 <input type="search" id="wsSongSearch" class="form-control ws-search-input" placeholder="Search title, artist, key, category, tags...">
@@ -4660,11 +4660,11 @@
             <button type="submit" class="btn btn-primary" style="width:100%;">&#x1F4BE; Save Song Details &amp; Chords</button>
         </form>
 
-        <!-- TIER 3 DIRECT SERVER MEDIA & 4-STEM UPLOADER -->
+        <!-- TIER 3 DIRECT SERVER MEDIA & 8-TRACK STAGE UPLOADER -->
         <div id="wsSongMediaUploadSection" style="margin-top:18px; padding-top:14px; border-top:2px solid var(--border-color); display:none;">
-            <h3 style="margin:0 0 4px 0;">&#x1F39B;&#xFE0F; Practice Audio &amp; 4-Stem Rehearsal Uploads</h3>
+            <h3 style="margin:0 0 4px 0;">8-Track Rehearsal &amp; Stage Uploads (6 Stems + Click + MD Cue)</h3>
             <p style="font-size:0.82rem; color:var(--text-muted); margin:0 0 10px 0;">
-                Upload a full MP3 for <strong>Real-Time Key Changing &amp; Tempo Control</strong>, or upload 4 stems to unlock the <strong>4-Stem Rehearsal Mixer</strong>.
+                Upload a full MP3 for <strong>Real-Time Key Changing &amp; Tempo Control</strong>, or upload up to <strong>6 Musical Stems + Click + MD Cue</strong> to unlock the full <strong>8-Track Stage Traxx Mixer</strong> (Click &amp; MD Cue automatically bypass key pitch-shifting).
             </p>
             <div id="wsUploadStatusMsg" style="font-size:0.83rem; font-weight:700; color:#047857; margin-bottom:8px;"></div>
             <div class="ws-upload-grid" id="wsMediaUploadSlots"></div>
@@ -4817,10 +4817,10 @@
                             </div>
                         </div>
 
-                        <!-- REAL-TIME PITCH, TEMPO, A-B LOOP & 4-STEM + VOICE CUES MIXER -->
+                        <!-- REAL-TIME PITCH, TEMPO, A-B LOOP & 8-TRACK STAGE MIXER -->
                         <div id="wsStudioAudioDeck" class="ws-audio-studio-deck">
                             <div class="ws-deck-head-row">
-                                <strong id="wsDeckModeBadge" class="ws-deck-badge">Audio &amp; Cues Mixer</strong>
+                                <strong id="wsDeckModeBadge" class="ws-deck-badge">8-Track Stage Mixer</strong>
                                 <label class="ws-deck-sync-label">
                                     <input type="checkbox" id="wsSyncAudioPitch" checked> Sync Audio Key
                                 </label>
@@ -5594,12 +5594,12 @@
 </script>
 
 <script src="/js/offline-data.js?v=12.2"></script>
-<script src="/js/fog-offline-cache.js?v=251"></script>
-<script src="/js/fog-offline-outbox.js?v=251"></script>
+<script src="/js/fog-offline-cache.js?v=252"></script>
+<script src="/js/fog-offline-outbox.js?v=252"></script>
 <script src="/js/fog-offline-checkin.js?v=160"></script>
 <script src="/js/legal-acceptance.js?v=1"></script>
 <script src="/js/app.js?v=13.42"></script>
-<script src="/js/fog-explorer-view.js?v=251"></script>
+<script src="/js/fog-explorer-view.js?v=252"></script>
 <script src="/js/fog-event-media.js?v=158"></script>
 <script src="/js/fog-sites.js?v=155"></script>
 <script src="/js/fog-calendar.js?v=155"></script>
@@ -5612,8 +5612,8 @@
 <script src="/js/watchtower.js?v=2"></script>
 <script src="/js/prayer-covenant-monitor.js?v=4"></script>
 <script src="/js/v2-discipleship.js?v=12.5"></script>
-<script src="/js/worship-audio-engine.js?v=251"></script>
-<script src="/js/v3-worship.js?v=251"></script>
+<script src="/js/worship-audio-engine.js?v=252"></script>
+<script src="/js/v3-worship.js?v=252"></script>
 <script src="/js/v4-communications.js?v=12.3"></script>
 <script src="/js/community-spotlight-admin.js?v=4"></script>
 <script src="/js/community-spotlight-member.js?v=3"></script>
@@ -5645,30 +5645,30 @@
 <script src="/js/embercare.js?v=158"></script>
 <script src="/js/event-roles-pro.js?v=2a1"></script>
 <script src="/js/fog-equip.js?v=158"></script>
-<script src="/js/silas-ai.js?v=251"></script>
+<script src="/js/silas-ai.js?v=252"></script>
 <script src="/js/facilitator-hub.js?v=165"></script>
-<script src="/js/koinonia-avatar.js?v=251"></script>
-<script src="/js/koinonia-avatar-icons.js?v=251"></script>
-<script type="module" src="/js/koinonia-mobile-controls.js?v=251"></script>
-<script type="module" src="/js/koinonia-scenic-horizon.js?v=251"></script>
-<script type="module" src="/js/koinonia-obby-core.js?v=251"></script>
-<script type="module" src="/js/koinonia-summit-trials.js?v=251"></script>
-<script type="module" src="/js/koinonia-builders-bay.js?v=251"></script>
-    <script type="module" src="/js/koinonia-campaigns.js?v=251"></script>
-    <script type="module" src="/js/koinonia-dawnbreak-3d.js?v=251"></script>
-<script type="module" src="/js/koinonia-sports-fest.js?v=251"></script>
-<script type="module" src="/js/koinonia-basketball-3v3.js?v=251"></script>
-<script src="/js/koinonia-campfires-ui.js?v=251"></script>
-<script type="module" src="/js/koinonia-alpha-session1.js?v=251"></script>
-<script type="module" src="/js/koinonia-alpha-session2.js?v=251"></script>
-<script type="module" src="/js/koinonia-alpha-hub.js?v=251"></script>
-<script type="module" src="/js/koinonia-world-map.js?v=251"></script>
-<script type="module" src="/js/ember-haven-3d.js?v=251"></script>
-<script type="module" src="/js/koinonia-sports.js?v=251"></script>
-<script type="module" src="/js/koinonia-story-dioramas-w1b.js?v=251"></script>
-<script type="module" src="/js/koinonia-story-dioramas-w2a.js?v=251"></script>
-<script type="module" src="/js/koinonia-story-dioramas-w2b.js?v=251"></script>
-<script type="module" src="/js/koinonia-story-rescue.js?v=251"></script>
+<script src="/js/koinonia-avatar.js?v=252"></script>
+<script src="/js/koinonia-avatar-icons.js?v=252"></script>
+<script type="module" src="/js/koinonia-mobile-controls.js?v=252"></script>
+<script type="module" src="/js/koinonia-scenic-horizon.js?v=252"></script>
+<script type="module" src="/js/koinonia-obby-core.js?v=252"></script>
+<script type="module" src="/js/koinonia-summit-trials.js?v=252"></script>
+<script type="module" src="/js/koinonia-builders-bay.js?v=252"></script>
+    <script type="module" src="/js/koinonia-campaigns.js?v=252"></script>
+    <script type="module" src="/js/koinonia-dawnbreak-3d.js?v=252"></script>
+<script type="module" src="/js/koinonia-sports-fest.js?v=252"></script>
+<script type="module" src="/js/koinonia-basketball-3v3.js?v=252"></script>
+<script src="/js/koinonia-campfires-ui.js?v=252"></script>
+<script type="module" src="/js/koinonia-alpha-session1.js?v=252"></script>
+<script type="module" src="/js/koinonia-alpha-session2.js?v=252"></script>
+<script type="module" src="/js/koinonia-alpha-hub.js?v=252"></script>
+<script type="module" src="/js/koinonia-world-map.js?v=252"></script>
+<script type="module" src="/js/ember-haven-3d.js?v=252"></script>
+<script type="module" src="/js/koinonia-sports.js?v=252"></script>
+<script type="module" src="/js/koinonia-story-dioramas-w1b.js?v=252"></script>
+<script type="module" src="/js/koinonia-story-dioramas-w2a.js?v=252"></script>
+<script type="module" src="/js/koinonia-story-dioramas-w2b.js?v=252"></script>
+<script type="module" src="/js/koinonia-story-rescue.js?v=252"></script>
 
 
 

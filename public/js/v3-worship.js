@@ -1,9 +1,10 @@
 // ==============================================================================
-// FIRE OF GOD (FOG) — WORSHIP HUB V2.3 (STAGE TRAXX 4 EDITION)
+// FIRE OF GOD (FOG) — WORSHIP HUB V2.4 (8-TRACK STAGE TRAXX MIXER EDITION)
 // Features: Official FOG Branding, Crisp SVG Icons, 4-Zone Stage Traxx 4 Layout,
-// Live Safety Locks, Quantized Audio Regions (Arm-vs-Jump + 40ms Crossfade),
-// Spoken Voice Cues Channel, Per-Line Timestamp & Scroll Editor, Live Queue +
-// Loop/Autoplay, Bulletproof Offline Mode + Lyrics-Only Timer, & Full MD Sync.
+// 8-Track Mixer (6 Musical Stems + Pitch-Bypass Click + MD Voice Cue), Live
+// Safety Locks, Quantized Audio Regions (Arm-vs-Jump + 40ms Crossfade), Per-Line
+// Timestamp & Scroll Editor, Live Queue + Loop/Autoplay, Bulletproof Offline
+// Mode + Lyrics-Only Timer, & Full MD Sync.
 // Security: 100% delegated DOM events (zero inline dynamic onclick handlers).
 // ==============================================================================
 
@@ -152,7 +153,13 @@ window.V3Worship = {
             plus: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
             refresh: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>`,
             jump: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="13 17 18 12 13 7"/><polyline points="6 17 11 12 6 7"/></svg>`,
-            calendar: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`
+            calendar: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`,
+            drums: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="9" rx="8" ry="3.5"/><path d="M4 9v7c0 1.9 3.6 3.5 8 3.5s8-1.6 8-3.5V9"/><line x1="7" y1="12" x2="10" y2="18.5"/><line x1="17" y1="12" x2="14" y2="18.5"/><line x1="5" y1="3" x2="11" y2="8"/><line x1="19" y1="3" x2="13" y2="8"/></svg>`,
+            bass: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 3l3 3-7 7"/><path d="M11 10c-2.5 0-5 2-5 5.5 0 2.5 1.8 4.5 4.2 4.5 2.7 0 4.8-2 4.8-4.8 0-1.2-.4-2.2-1-3"/><circle cx="10" cy="15.5" r="1.4"/></svg>`,
+            guitar: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.5 2.5l2 2-6.2 6.2"/><path d="M13 10.5c-1.8-.8-4-.3-5.2 1.2-1 1.2-1.2 2.7-2.6 3.6-1.5 1-2.2 2.8-1.4 4.5.9 1.9 3.2 2.6 5.2 1.6 1.5-.7 2.2-2.2 3.5-2.8 1.9-.9 3.1-3.1 2.2-5.1"/><circle cx="9.8" cy="15.5" r="1.3"/></svg>`,
+            piano: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="8" y1="4" x2="8" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/><line x1="16" y1="4" x2="16" y2="20"/><rect x="6.5" y="4" width="3" height="9" fill="currentColor"/><rect x="14.5" y="4" width="3" height="9" fill="currentColor"/></svg>`,
+            metronome: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 20L10.2 4h3.6L18 20H6z"/><line x1="12" y1="16" x2="17.5" y2="6.5"/><circle cx="15.5" cy="10" r="1.4" fill="currentColor"/></svg>`,
+            cue: `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11v2a2 2 0 0 0 2 2h2l5 4V5L7 9H5a2 2 0 0 0-2 2z"/><path d="M16 9.5a3.5 3.5 0 0 1 0 5"/><path d="M19 7a7 7 0 0 1 0 10"/></svg>`
         };
         return icons[name] || '';
     },
@@ -711,6 +718,9 @@ window.V3Worship = {
             case 'deck-loop-toggle': return this.toggleDeckLoop();
             case 'stem-mute': return this.toggleStemMute(d.slot);
             case 'stem-solo': return this.toggleStemSolo(d.slot);
+            case 'mixer-reset': return this.resetStemsMixer();
+            case 'mixer-clear-solo': return this.clearStemsSolo();
+            case 'test-md-cue': return this.testMdCueTrack();
             // Queue actions
             case 'queue-select': return this.playQueueIndex(Number(d.queueIdx));
             case 'queue-move': return this.moveQueueItem(Number(d.queueIdx), Number(d.dir));
@@ -1092,7 +1102,8 @@ window.V3Worship = {
             ? `<p style="font-size:0.8rem; color:var(--text-muted); margin:4px 0;">No songs yet. Tap <strong>+ Add Song</strong> to search Songbook or import chords.</p>`
             : `<div class="ws-song-list">${songs.map((s, idx) => {
                 const effKey = s.override_key || s.song_key || 'N/A';
-                const hasStems = Boolean(s.stem_vocals_path || s.stem_drums_path || s.stem_bass_path || s.stem_other_path);
+                const stemBadge = this.getSongStemBadgeText(s);
+                const hasStems = Boolean(stemBadge);
                 const hasAudio = Boolean(s.local_audio_path || s.audio_url);
                 const hasChords = (s.chordpro || '').trim().length > 0;
                 const hasSynced = this.parseSyncArray(s.sync_timings).length > 0;
@@ -1110,7 +1121,7 @@ window.V3Worship = {
                                     <span class="ws-chip ${s.override_key ? 'override' : 'key'}">Key: ${this.esc(effKey)}${s.override_key && s.song_key && s.override_key !== s.song_key ? ' (orig ' + this.esc(s.song_key) + ')' : ''}</span>
                                     ${s.bpm ? `<span class="ws-chip">${this.esc(s.bpm)} BPM</span>` : ''}
                                     ${hasChords ? `<span class="ws-chip chords">ChordPro</span>` : ''}
-                                    ${hasStems ? `<span class="ws-chip stems">4-Stems</span>` : (hasAudio ? `<span class="ws-chip audio">MP3</span>` : '')}
+                                    ${hasStems ? `<span class="ws-chip stems">${this.esc(stemBadge)}</span>` : (hasAudio ? `<span class="ws-chip audio">MP3</span>` : '')}
                                     ${hasSynced ? `<span class="ws-chip synced">Synced</span>` : ''}
                                     ${s.youtube_url ? `<span class="ws-chip yt">YT</span>` : ''}
                                 </div>
@@ -1490,7 +1501,8 @@ window.V3Worship = {
             const lastSung = s.last_sung_date ? `Last sung: ${this.esc(s.last_sung_date)}` : 'Never sung';
             const usage = Number(s.usage_count) || 0;
             const hasChords = (s.chordpro || '').trim().length > 0;
-            const hasStems = Boolean(s.stem_vocals_path || s.stem_drums_path || s.stem_bass_path || s.stem_other_path);
+            const stemBadge = this.getSongStemBadgeText(s);
+            const hasStems = Boolean(stemBadge);
             const hasAudio = Boolean(s.local_audio_path || s.audio_url);
             return `
                 <div class="ws-picker-row">
@@ -1500,7 +1512,7 @@ window.V3Worship = {
                             <span class="ws-chip key">${this.esc(s.song_key || 'N/A')}</span>
                             <span class="ws-chip ${this.getCategoryBadgeClass(s.category)}">${this.esc(s.category || 'Worship')}</span>
                             ${hasChords ? `<span class="ws-chip chords">Chords</span>` : ''}
-                            ${hasStems ? `<span class="ws-chip stems">4-Stems</span>` : (hasAudio ? `<span class="ws-chip audio">MP3</span>` : '')}
+                            ${hasStems ? `<span class="ws-chip stems">${this.esc(stemBadge)}</span>` : (hasAudio ? `<span class="ws-chip audio">MP3</span>` : '')}
                         </div>
                         <div class="ws-picker-meta">
                             ${this.esc(s.artist || 'Unknown Artist')} &middot; ${lastSung} &middot; Used ${usage}x
@@ -1939,8 +1951,31 @@ window.V3Worship = {
     },
 
     // ==========================================================================
-    // SONGBOOK & DIRECT AUDIO / 4-STEM UPLOADS
+    // SONGBOOK & DIRECT AUDIO / 8-TRACK STAGE UPLOADS (6 STEMS + CLICK + CUE)
     // ==========================================================================
+    getSongStemCount: function(song) {
+        if (!song) return 0;
+        const cols = [
+            'stem_vocals_path',
+            'stem_drums_path',
+            'stem_bass_path',
+            'stem_guitar_path',
+            'stem_piano_path',
+            'stem_other_path'
+        ];
+        return cols.reduce((acc, col) => acc + (song[col] ? 1 : 0), 0);
+    },
+
+    hasSongStems: function(song) {
+        return this.getSongStemCount(song) > 0;
+    },
+
+    getSongStemBadgeText: function(song) {
+        const count = this.getSongStemCount(song);
+        if (count <= 0) return '';
+        return count === 6 ? '6-Stems' : `Stems (${count})`;
+    },
+
     setSongFilter: function(filter, btn) {
         this._songFilter = filter;
         document.querySelectorAll('[data-song-filter]').forEach((b) => b.classList.remove('active'));
@@ -1956,8 +1991,8 @@ window.V3Worship = {
         let songs = [...(this._data.songs || [])];
 
         if (this._songFilter === 'chords') songs = songs.filter((s) => (s.chordpro || '').trim().length > 0);
-        else if (this._songFilter === 'audio') songs = songs.filter((s) => Boolean(s.local_audio_path || s.audio_url));
-        else if (this._songFilter === 'stems') songs = songs.filter((s) => Boolean(s.stem_vocals_path || s.stem_drums_path || s.stem_bass_path || s.stem_other_path));
+        else if (this._songFilter === 'audio') songs = songs.filter((s) => Boolean(s.local_audio_path || s.audio_url || this.hasSongStems(s) || s.stem_click_path || s.stem_cue_path));
+        else if (this._songFilter === 'stems') songs = songs.filter((s) => this.hasSongStems(s));
         else if (this._songFilter === 'synced') songs = songs.filter((s) => this.parseSyncArray(s.sync_timings).length > 0);
         else if (this._songFilter !== 'all') songs = songs.filter((s) => (s.category || 'Worship') === this._songFilter);
 
@@ -1973,7 +2008,8 @@ window.V3Worship = {
         container.innerHTML = songs.map((s) => {
             const hasChords = (s.chordpro || '').trim().length > 0;
             const hasAudio = Boolean(s.local_audio_path || s.audio_url);
-            const hasStems = Boolean(s.stem_vocals_path || s.stem_drums_path || s.stem_bass_path || s.stem_other_path);
+            const stemBadge = this.getSongStemBadgeText(s);
+            const hasStems = Boolean(stemBadge);
             const hasSynced = this.parseSyncArray(s.sync_timings).length > 0;
             const cat = s.category || 'Worship';
             const lastSung = s.last_sung_date ? `Last sung ${this.esc(s.last_sung_date)}` : 'Not yet sung';
@@ -1988,7 +2024,9 @@ window.V3Worship = {
                             <span class="ws-chip key">Key: ${this.esc(s.song_key || 'N/A')}</span>
                             ${s.bpm ? `<span class="ws-chip">${this.esc(s.bpm)} BPM</span>` : ''}
                             ${hasChords ? `<span class="ws-chip chords">ChordPro</span>` : ''}
-                            ${hasStems ? `<span class="ws-chip stems">4-Stems</span>` : (hasAudio ? `<span class="ws-chip audio">MP3</span>` : '')}
+                            ${hasStems ? `<span class="ws-chip stems">${this.esc(stemBadge)}</span>` : (hasAudio ? `<span class="ws-chip audio">MP3</span>` : '')}
+                            ${s.stem_click_path ? `<span class="ws-chip">Click</span>` : ''}
+                            ${s.stem_cue_path ? `<span class="ws-chip">MD Cue</span>` : ''}
                             ${hasSynced ? `<span class="ws-chip synced">Synced</span>` : ''}
                             ${s.youtube_url ? `<span class="ws-chip yt">YT</span>` : ''}
                             <span class="ws-chip">${lastSung} &middot; ${usage}x</span>
@@ -2098,8 +2136,8 @@ window.V3Worship = {
         if (!id && resp.data && resp.data.song) {
             this.openSongModal(resp.data.song.id, 0);
             document.getElementById('wsUploadStatusMsg').innerText = attachSetlistId
-                ? 'Song saved & added to setlist! Upload a practice MP3 or 4-stems below if needed.'
-                : 'Song saved! You can now upload a practice MP3 or 4-stems below (or close this window).';
+                ? 'Song saved & added to setlist! Upload a practice MP3 or 8-track stems / Click / MD Cue below if needed.'
+                : 'Song saved! You can now upload a practice MP3 or 8-track stems / Click / MD Cue below (or close this window).';
         } else {
             this.closeSongModal();
         }
@@ -2117,20 +2155,28 @@ window.V3Worship = {
         const box = document.getElementById('wsMediaUploadSlots');
         if (!box) return;
         const slots = [
-            { key: 'main',   label: '&#x1F3A7; Full Practice Track (MP3/WAV)', col: 'local_audio_path' },
-            { key: 'vocals', label: '&#x1F3A4; Stem 1: Vocals',                col: 'stem_vocals_path' },
-            { key: 'drums',  label: '&#x1F941; Stem 2: Drums',                 col: 'stem_drums_path' },
-            { key: 'bass',   label: '&#x1F3B8; Stem 3: Bass',                  col: 'stem_bass_path' },
-            { key: 'other',  label: '&#x1F3B9; Stem 4: Keys / Guitars / Other', col: 'stem_other_path' }
+            { key: 'main',   icon: 'music',     kind: 'main',    label: 'Full Practice Track (MP3/WAV)',                                     col: 'local_audio_path' },
+            { key: 'vocals', icon: 'mic',       kind: 'stem',    label: 'Stem 1: Vocals',                                                    col: 'stem_vocals_path' },
+            { key: 'drums',  icon: 'drums',     kind: 'stem',    label: 'Stem 2: Drums',                                                     col: 'stem_drums_path' },
+            { key: 'bass',   icon: 'bass',      kind: 'stem',    label: 'Stem 3: Bass',                                                      col: 'stem_bass_path' },
+            { key: 'guitar', icon: 'guitar',    kind: 'stem',    label: 'Stem 4: Guitar',                                                    col: 'stem_guitar_path' },
+            { key: 'piano',  icon: 'piano',     kind: 'stem',    label: 'Stem 5: Piano',                                                     col: 'stem_piano_path' },
+            { key: 'other',  icon: 'sliders',   kind: 'stem',    label: 'Stem 6: Other (Pads / Synth / Strings)',                            col: 'stem_other_path' },
+            { key: 'click',  icon: 'metronome', kind: 'utility', label: 'Track 7: Custom Click Audio (Optional — overrides built-in BPM click)', col: 'stem_click_path' },
+            { key: 'cue',    icon: 'cue',       kind: 'utility', label: 'Track 8: Custom MD Cue / Guide Track (Optional — plays alongside/replaces spoken cues)', col: 'stem_cue_path' }
         ];
 
         box.innerHTML = slots.map((sl) => {
             const has = Boolean(song[sl.col]);
+            const extraCls = sl.kind === 'utility' ? 'is-utility' : (sl.kind === 'main' ? 'is-main' : '');
             return `
-                <div class="ws-upload-slot ${has ? 'has-file' : ''}">
-                    <div style="font-weight:800; margin-bottom:6px;">${sl.label}</div>
-                    <div style="font-size:0.74rem; color:${has ? '#047857' : '#6B655F'}; margin-bottom:6px;">
-                        ${has ? '&#x2705; Uploaded on FOG Server' : 'Not uploaded yet'}
+                <div class="ws-upload-slot ${extraCls} ${has ? 'has-file' : ''}" data-upload-slot="${this.esc(sl.key)}">
+                    <div class="ws-upload-slot-head">
+                        <span class="ws-upload-slot-title">${this.renderIcon(sl.icon)}<span>${this.esc(sl.label)}</span></span>
+                        ${sl.kind === 'utility' ? '<span class="ws-upload-bypass-tag">Pitch Bypass</span>' : ''}
+                    </div>
+                    <div class="ws-upload-slot-status ${has ? 'is-ready' : ''}">
+                        ${has ? `${this.renderIcon('check')}<span>Uploaded on FOG Server</span>` : 'Not uploaded yet'}
                     </div>
                     <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
                         <label class="ws-mini-btn studio" style="cursor:pointer;">
@@ -4177,7 +4223,11 @@ window.V3Worship = {
         if (song.stem_vocals_path) trackMap.vocals = `/api/worship/v2/media/${song.stem_vocals_path}`;
         if (song.stem_drums_path)  trackMap.drums  = `/api/worship/v2/media/${song.stem_drums_path}`;
         if (song.stem_bass_path)   trackMap.bass   = `/api/worship/v2/media/${song.stem_bass_path}`;
+        if (song.stem_guitar_path) trackMap.guitar = `/api/worship/v2/media/${song.stem_guitar_path}`;
+        if (song.stem_piano_path)  trackMap.piano  = `/api/worship/v2/media/${song.stem_piano_path}`;
         if (song.stem_other_path)  trackMap.other  = `/api/worship/v2/media/${song.stem_other_path}`;
+        if (song.stem_click_path)  trackMap.click  = `/api/worship/v2/media/${song.stem_click_path}`;
+        if (song.stem_cue_path)    trackMap.cues   = `/api/worship/v2/media/${song.stem_cue_path}`;
         if (song.local_audio_path) trackMap.main   = `/api/worship/v2/media/${song.local_audio_path}`;
         else if (song.audio_url)   trackMap.main   = this.formatMediaUrl(song.audio_url);
 
@@ -4198,7 +4248,7 @@ window.V3Worship = {
                 window.WorshipAudioEngine.configureSilentTimer(estDur);
             }
             if (modePill) { modePill.style.display = 'inline-block'; modePill.innerText = 'Lyrics Timer'; }
-            if (modeBadge) modeBadge.innerText = 'Lyrics-Only Silent Timer + Voice Cues';
+            if (modeBadge) modeBadge.innerText = 'Lyrics Timer + Click & MD Cue Mixer';
             if (loadMsg) {
                 loadMsg.style.display = note ? 'block' : 'none';
                 loadMsg.innerText = note || '';
@@ -4210,22 +4260,26 @@ window.V3Worship = {
             if (modePill) modePill.style.display = 'none';
             if (loadMsg) {
                 loadMsg.style.display = 'block';
-                loadMsg.innerText = 'Decoding audio tracks for real-time key shifting...';
+                loadMsg.innerText = 'Decoding 8-track audio buffers for real-time Stage Traxx mixer...';
             }
             try {
                 const res = await window.WorshipAudioEngine.loadTracks(trackMap);
                 if (!res.ok) throw new Error(res.error || 'Could not decode audio.');
                 if (loadMsg) loadMsg.style.display = 'none';
-                const isStems = res.mode === 'stems';
+                const musicalCount = Array.isArray(res.musicalStems) ? res.musicalStems.length : 0;
                 if (modeBadge) {
-                    modeBadge.innerText = isStems
-                        ? `4-Stem + Voice Cues Mixer (${res.stems.length} Stems)`
-                        : 'Audio Key-Shifter + Voice Cues';
+                    if (musicalCount > 0) {
+                        modeBadge.innerText = `8-Track Stage Mixer (${musicalCount} Stem${musicalCount === 1 ? '' : 's'} + Click/Cue)`;
+                    } else if (res.hasMain) {
+                        modeBadge.innerText = '8-Track Mixer (Full Track + Click/Cue)';
+                    } else {
+                        modeBadge.innerText = '8-Track Mixer (Click / MD Cue Audio)';
+                    }
                 }
                 window.WorshipAudioEngine.setSemitones(this._studio.deckSemitones);
                 window.WorshipAudioEngine.setTempo(1.0);
                 this.updateDeckPitchLabel();
-                this.renderStemsMixer(isStems ? res.stems : []);
+                this.renderStemsMixer(res.stems || []);
             } catch (err) {
                 activateSilentFallback(`Offline/Audio fallback (${err.message}). Lyrics-Only Timer active.`);
             }
@@ -4237,53 +4291,211 @@ window.V3Worship = {
     renderStemsMixer: function(availableStems) {
         const box = document.getElementById('wsStemsMixerContainer');
         if (!box || !window.WorshipAudioEngine) return;
-        const meta = {
-            vocals: { icon: this.renderIcon('mic'), label: 'Vocals' },
-            drums:  { icon: this.renderIcon('music'), label: 'Drums' },
-            bass:   { icon: this.renderIcon('music'), label: 'Bass' },
-            other:  { icon: this.renderIcon('sliders'), label: 'Keys / Guitars' },
-            cues:   { icon: this.renderIcon('volume'), label: 'Voice Cues (Local)' }
-        };
-        const st = window.WorshipAudioEngine.getState().stemState || {};
-        const channels = [...(Array.isArray(availableStems) ? availableStems : []), 'cues'];
-        box.style.display = 'grid';
-        box.innerHTML = channels.map((slot) => {
-            const info = meta[slot] || { icon: this.renderIcon('music'), label: slot };
-            const s = st[slot] || { volume: 1, muted: false, solo: false };
-            const isCues = slot === 'cues';
+
+        const engState = window.WorshipAudioEngine.getState() || {};
+        const st = engState.stemState || {};
+        const loadedList = Array.isArray(availableStems) && availableStems.length > 0
+            ? availableStems
+            : (Array.isArray(engState.loadedTracks) ? engState.loadedTracks : []);
+        const loadedSet = new Set(loadedList);
+        const musicalOrder = ['vocals', 'drums', 'bass', 'guitar', 'piano', 'other'];
+        const hasMusicalStems = musicalOrder.some((k) => loadedSet.has(k));
+        const hasMainTrack = loadedSet.has('main') || Boolean(engState.hasMainTrack);
+        const hasClickAudio = loadedSet.has('click') || Boolean(engState.hasClickAudio);
+        const hasCueAudio = loadedSet.has('cues') || Boolean(engState.hasCueAudio);
+        const anySolo = Boolean(engState.anySolo);
+        const metroRunning = Boolean(engState.metroRunning);
+
+        const trackDefs = [
+            { slot: 'vocals', num: '1', label: 'Vocals', icon: 'mic',       kind: 'stem',    accent: '#10B981' },
+            { slot: 'drums',  num: '2', label: 'Drums',  icon: 'drums',     kind: 'stem',    accent: '#10B981' },
+            { slot: 'bass',   num: '3', label: 'Bass',   icon: 'bass',      kind: 'stem',    accent: '#10B981' },
+            { slot: 'guitar', num: '4', label: 'Guitar', icon: 'guitar',    kind: 'stem',    accent: '#10B981' },
+            { slot: 'piano',  num: '5', label: 'Piano',  icon: 'piano',     kind: 'stem',    accent: '#10B981' },
+            { slot: 'other',  num: '6', label: 'Other',  icon: 'sliders',   kind: 'stem',    accent: '#10B981' },
+            { slot: 'click',  num: '7', label: 'Click',  icon: 'metronome', kind: 'click',   accent: '#38BDF8' },
+            { slot: 'cues',   num: '8', label: 'MD Cue', icon: 'cue',       kind: 'cues',    accent: '#F59E0B' }
+        ];
+
+        const renderStrip = (cfg, opts) => {
+            const o = opts || {};
+            const s = st[cfg.slot] || { volume: 1.0, muted: false, solo: false };
+            const volPct = Math.round((Number(s.volume) || 0) * 100);
+            const isDisabled = Boolean(o.disabled);
+            const isSilenced = !isDisabled && (s.muted || (anySolo && !s.solo));
+            const stripCls = [
+                'ws-stem-strip',
+                cfg.kind === 'click' ? 'is-click' : '',
+                cfg.kind === 'cues' ? 'is-cues' : '',
+                cfg.kind === 'main' ? 'is-main' : '',
+                isDisabled ? 'is-empty' : '',
+                isSilenced ? 'is-silenced' : ''
+            ].filter(Boolean).join(' ');
+
             return `
-                <div class="ws-stem-strip ${isCues ? 'is-cues' : ''}">
+                <div class="${stripCls}" data-mixer-slot="${this.esc(cfg.slot)}">
                     <div class="ws-stem-head">
-                        <span style="display:inline-flex; align-items:center; gap:5px;">${info.icon} ${this.esc(info.label)}</span>
-                        <div style="display:flex; gap:4px;">
-                            <button type="button" class="ws-stem-btn ${s.muted ? 'muted' : ''}" id="wsStemMute_${this.esc(slot)}" data-action="stem-mute" data-slot="${this.esc(slot)}">M</button>
-                            <button type="button" class="ws-stem-btn ${s.solo ? 'solo' : ''}" id="wsStemSolo_${this.esc(slot)}" data-action="stem-solo" data-slot="${this.esc(slot)}">S</button>
+                        <span class="ws-stem-title-wrap">
+                            <span class="ws-stem-num">${this.esc(cfg.num)}</span>
+                            ${this.renderIcon(cfg.icon)}
+                            <span class="ws-stem-name">${this.esc(cfg.label)}</span>
+                            <span class="ws-stem-src-pill ${this.esc(o.pillClass || '')}">${this.esc(o.pillText || '')}</span>
+                        </span>
+                        <div class="ws-stem-controls">
+                            ${o.extraBtnHtml || ''}
+                            <button type="button" class="ws-stem-btn ${s.muted ? 'muted' : ''}" id="wsStemMute_${this.esc(cfg.slot)}" data-action="stem-mute" data-slot="${this.esc(cfg.slot)}" ${isDisabled ? 'disabled' : ''} title="Mute ${this.esc(cfg.label)}">M</button>
+                            <button type="button" class="ws-stem-btn ${s.solo ? 'solo' : ''}" id="wsStemSolo_${this.esc(cfg.slot)}" data-action="stem-solo" data-slot="${this.esc(cfg.slot)}" ${isDisabled ? 'disabled' : ''} title="Solo ${this.esc(cfg.label)}">S</button>
                         </div>
                     </div>
-                    <input type="range" min="0" max="1.25" step="0.05" value="${Number(s.volume)}" style="width:100%; accent-color:${isCues ? '#F59E0B' : '#10B981'};" data-action="stem-vol" data-slot="${this.esc(slot)}">
+                    <div class="ws-stem-vol-row">
+                        <input type="range" class="ws-stem-slider" id="wsStemSlider_${this.esc(cfg.slot)}" min="0" max="1.25" step="0.05" value="${Number(s.volume)}" style="accent-color:${cfg.accent};" data-action="stem-vol" data-slot="${this.esc(cfg.slot)}" ${isDisabled ? 'disabled' : ''} aria-label="${this.esc(cfg.label)} Volume">
+                        <span class="ws-stem-vol-val" id="wsStemVolVal_${this.esc(cfg.slot)}">${volPct}%</span>
+                    </div>
                 </div>
             `;
-        }).join('');
+        };
+
+        const clickExtraBtn = hasClickAudio
+            ? ''
+            : `<button type="button" class="ws-stem-quick-btn ${metroRunning ? 'active' : ''}" id="wsMixerMetroBtn" data-action="toggle-metronome" title="Start or stop built-in BPM click">${metroRunning ? 'Stop BPM Click' : 'Start BPM Click'}</button>`;
+        const cueExtraBtn = `<button type="button" class="ws-stem-quick-btn" data-action="test-md-cue" title="Audition MD Voice Cue">Test Cue</button>`;
+
+        const stripsHtml = [];
+        if (hasMusicalStems) {
+            trackDefs.slice(0, 6).forEach((cfg) => {
+                const loaded = loadedSet.has(cfg.slot);
+                stripsHtml.push(renderStrip(cfg, {
+                    disabled: !loaded,
+                    pillText: loaded ? 'Stem' : 'No Track',
+                    pillClass: loaded ? 'is-stem' : 'is-empty'
+                }));
+            });
+        } else {
+            if (hasMainTrack) {
+                stripsHtml.push(renderStrip(
+                    { slot: 'main', num: 'M', label: 'Full Track (Main)', icon: 'music', kind: 'main', accent: '#10B981' },
+                    { disabled: false, pillText: 'Audio', pillClass: 'is-audio' }
+                ));
+            }
+            stripsHtml.push(`
+                <div class="ws-mixer-stems-hint">
+                    <div class="ws-mixer-stems-hint-chips">
+                        <span>1 Vocals</span><span>2 Drums</span><span>3 Bass</span><span>4 Guitar</span><span>5 Piano</span><span>6 Other</span>
+                    </div>
+                    <button type="button" class="ws-stem-quick-btn is-upload" data-action="edit-studio-song">Upload 6 Stems</button>
+                </div>
+            `);
+        }
+
+        // Track 7: Click (Pitch Bypass)
+        stripsHtml.push(renderStrip(trackDefs[6], {
+            disabled: false,
+            pillText: hasClickAudio ? 'Audio Click' : 'Built-in',
+            pillClass: hasClickAudio ? 'is-audio' : 'is-builtin',
+            extraBtnHtml: clickExtraBtn
+        }));
+
+        // Track 8: MD Cue (Pitch Bypass)
+        stripsHtml.push(renderStrip(trackDefs[7], {
+            disabled: false,
+            pillText: hasCueAudio ? 'Audio Cue' : 'Voice Synth',
+            pillClass: hasCueAudio ? 'is-audio' : 'is-builtin',
+            extraBtnHtml: cueExtraBtn
+        }));
+
+        box.style.display = 'grid';
+        box.innerHTML = `
+            <div class="ws-mixer-header">
+                <span class="ws-mixer-title">${this.renderIcon('sliders')}<span>8-Track Mixer</span></span>
+                <div class="ws-mixer-actions">
+                    <button type="button" class="ws-mixer-btn ${anySolo ? 'is-solo-active' : ''}" id="wsMixerClearSoloBtn" data-action="mixer-clear-solo">Clear Solo</button>
+                    <button type="button" class="ws-mixer-btn" data-action="mixer-reset">Reset Mix</button>
+                </div>
+            </div>
+            ${stripsHtml.join('')}
+        `;
+    },
+
+    syncMixerUiState: function() {
+        if (!window.WorshipAudioEngine) return;
+        const engState = window.WorshipAudioEngine.getState() || {};
+        const st = engState.stemState || {};
+        const anySolo = Boolean(engState.anySolo);
+
+        const clearSoloBtn = document.getElementById('wsMixerClearSoloBtn');
+        if (clearSoloBtn) clearSoloBtn.classList.toggle('is-solo-active', anySolo);
+
+        const slots = ['main', 'vocals', 'drums', 'bass', 'guitar', 'piano', 'other', 'click', 'cues'];
+        slots.forEach((slot) => {
+            const s = st[slot];
+            if (!s) return;
+            const mBtn = document.getElementById(`wsStemMute_${slot}`);
+            const sBtn = document.getElementById(`wsStemSolo_${slot}`);
+            const slider = document.getElementById(`wsStemSlider_${slot}`);
+            const valEl = document.getElementById(`wsStemVolVal_${slot}`);
+            if (mBtn) mBtn.classList.toggle('muted', Boolean(s.muted));
+            if (sBtn) sBtn.classList.toggle('solo', Boolean(s.solo));
+            if (slider && Math.abs(Number(slider.value) - Number(s.volume)) > 0.005) {
+                slider.value = String(Number(s.volume));
+            }
+            if (valEl) valEl.innerText = `${Math.round((Number(s.volume) || 0) * 100)}%`;
+
+            const strip = document.querySelector(`[data-mixer-slot="${slot}"]`);
+            if (strip && !strip.classList.contains('is-empty')) {
+                const isSilenced = Boolean(s.muted) || (anySolo && !s.solo);
+                strip.classList.toggle('is-silenced', isSilenced);
+            }
+        });
+
+        const metroBtn = document.getElementById('wsMixerMetroBtn');
+        if (metroBtn) {
+            const running = Boolean(engState.metroRunning);
+            metroBtn.classList.toggle('active', running);
+            metroBtn.innerText = running ? 'Stop BPM Click' : 'Start BPM Click';
+        }
     },
 
     setStemVol: function(slot, val) {
-        if (window.WorshipAudioEngine) window.WorshipAudioEngine.setStemVolume(slot, parseFloat(val));
+        if (!window.WorshipAudioEngine) return;
+        const num = parseFloat(val);
+        window.WorshipAudioEngine.setStemVolume(slot, num);
+        const valEl = document.getElementById(`wsStemVolVal_${slot}`);
+        if (valEl && Number.isFinite(num)) valEl.innerText = `${Math.round(num * 100)}%`;
     },
 
     toggleStemMute: function(slot) {
         if (!window.WorshipAudioEngine) return;
         window.WorshipAudioEngine.toggleStemMute(slot);
-        const s = window.WorshipAudioEngine.getState().stemState[slot];
-        const btn = document.getElementById(`wsStemMute_${slot}`);
-        if (btn && s) btn.classList.toggle('muted', s.muted);
+        this.syncMixerUiState();
     },
 
     toggleStemSolo: function(slot) {
         if (!window.WorshipAudioEngine) return;
         window.WorshipAudioEngine.toggleStemSolo(slot);
-        const s = window.WorshipAudioEngine.getState().stemState[slot];
-        const btn = document.getElementById(`wsStemSolo_${slot}`);
-        if (btn && s) btn.classList.toggle('solo', s.solo);
+        this.syncMixerUiState();
+    },
+
+    clearStemsSolo: function() {
+        if (!window.WorshipAudioEngine || typeof window.WorshipAudioEngine.clearSolo !== 'function') return;
+        window.WorshipAudioEngine.clearSolo();
+        this.syncMixerUiState();
+    },
+
+    resetStemsMixer: function() {
+        if (!window.WorshipAudioEngine || typeof window.WorshipAudioEngine.resetMixer !== 'function') return;
+        window.WorshipAudioEngine.resetMixer();
+        this.syncMixerUiState();
+    },
+
+    testMdCueTrack: function() {
+        if (window.WorshipAudioEngine && typeof window.WorshipAudioEngine.isTrackAudible === 'function') {
+            if (!window.WorshipAudioEngine.isTrackAudible('cues')) {
+                this.showLiveCueToast('MD Cue is muted or silenced by Solo');
+                return;
+            }
+        }
+        this.speakVoiceCue('Chorus, 2, 3, 4', 'cue');
+        this.showLiveCueToast('Test MD Cue: Chorus, 2, 3, 4');
     },
 
     bindAudioCallbacks: function() {
@@ -4612,6 +4824,7 @@ window.V3Worship = {
         const on = await window.WorshipAudioEngine.toggleMetronome(this._studio.song.bpm || 72, this._studio.song.time_signature || '4/4');
         const btn = document.getElementById('wsMetroBtn');
         if (btn) btn.classList.toggle('active', on);
+        this.syncMixerUiState();
     },
 
     extractYoutubeId: function(url) {
