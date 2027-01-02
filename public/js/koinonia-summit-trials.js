@@ -16,8 +16,8 @@
      100% delegated data-kst-* listeners, strict escapeHtml(), zero WebGL leaks.
    ========================================================================== */
 
-import { KoinoniaObbyEngine, formatSpeedrunMs } from './koinonia-obby-core.js?v=257';
-import { createMainMapCameraRig, resolveActivePlayerAvatarConfig, resolveActivePlayerDisplayName } from './koinonia-main-map-rig.js?v=257';
+import { KoinoniaObbyEngine, formatSpeedrunMs } from './koinonia-obby-core.js?v=258';
+import { createMainMapCameraRig, resolveActivePlayerAvatarConfig, resolveActivePlayerDisplayName } from './koinonia-main-map-rig.js?v=258';
 
 const OVERLAY_ID = 'koinoniaSummitTrialsOverlay';
 

@@ -24,7 +24,7 @@
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <link rel="stylesheet" href="/css/styles.css?v=157">
     <link rel="stylesheet" href="/css/v2-styles.css?v=12.2">
-    <link rel="stylesheet" href="/css/v3-styles.css?v=257">
+    <link rel="stylesheet" href="/css/v3-styles.css?v=258">
     <link rel="stylesheet" href="/css/v4-styles.css?v=12.2">
     <link rel="stylesheet" href="/css/community-spotlight-admin.css?v=1">
     <link rel="stylesheet" href="/css/community-spotlight-member.css?v=2">
@@ -50,7 +50,7 @@
     <link rel="stylesheet" href="/css/fog-forms.css?v=1b4">
     <link rel="stylesheet" href="/css/embercare-roles.css?v=153">
     <link rel="stylesheet" href="/css/fog-equip.css?v=3a1">
-    <link rel="stylesheet" href="/css/silas-ai.css?v=257">
+    <link rel="stylesheet" href="/css/silas-ai.css?v=258">
     <link rel="stylesheet" href="/css/facilitator-hub.css?v=4b1">
     <link rel="stylesheet" href="/css/fog-theme-unified.css?v=160">
     <link rel="stylesheet" href="/css/fog-profile.css?v=157">
@@ -58,7 +58,7 @@
     <link rel="stylesheet" href="/css/fog-home-spotlight.css?v=148">
     <link rel="stylesheet" href="/css/fog-event-details.css?v=150">
     <link rel="stylesheet" href="/css/fog-sites.css?v=155">
-    <link rel="stylesheet" href="/css/ember-haven-3d.css?v=257">
+    <link rel="stylesheet" href="/css/ember-haven-3d.css?v=258">
     <style>
         .ai-chat-box { display: flex; flex-direction: column; gap: 15px; max-height: 450px; overflow-y: auto; padding: 15px; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px; margin-bottom: 15px; }
         .chat-msg { max-width: 85%; padding: 12px 16px; border-radius: 12px; font-size: 0.95rem; line-height: 1.4; }
@@ -4819,6 +4819,73 @@
 
                 <!-- BEGINNER GUITAR & PIANO CHORD DIAGRAM POPOVER -->
                 <div id="wsChordDiagramPopover" class="ws-chord-popover" style="display:none;" role="dialog" aria-label="Chord diagram"></div>
+
+                <!-- LINE TIMING QUICK ACTION POP-OUT (RIGHT-CLICK / LONG-PRESS) -->
+                <div id="wsLineTimingMenu" class="ws-line-timing-menu" style="display:none;" role="menu" aria-label="Line timing actions"></div>
+
+                <!-- FLOATING INLINE LINE TIMING NUDGE DOCK -->
+                <div id="wsLineTimingNudgeDock" class="ws-line-nudge-dock" style="display:none;" role="region" aria-label="Inline line timing nudge dock">
+                    <div class="ws-nudge-header">
+                        <div class="ws-nudge-meta">
+                            <span class="ws-nudge-eyebrow">Line Timing</span>
+                            <span id="wsNudgeLinePreview" class="ws-nudge-preview">Select a line</span>
+                        </div>
+                        <div class="ws-nudge-head-right">
+                            <strong id="wsNudgeTimeReadout" class="ws-nudge-time-readout">00:00.00</strong>
+                            <button type="button" class="ws-nudge-close-btn" data-action="close-inline-nudge" title="Close Timing Dock" aria-label="Close Timing Dock">
+                                <svg class="ws-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="ws-nudge-rows">
+                        <div class="ws-nudge-row ws-nudge-row-back" role="group" aria-label="Shift timing earlier">
+                            <span class="ws-nudge-row-tag">Earlier</span>
+                            <div class="ws-nudge-delta-grid">
+                                <button type="button" class="ws-nudge-delta-btn is-back" data-action="inline-nudge-delta" data-delta="-5">-5s</button>
+                                <button type="button" class="ws-nudge-delta-btn is-back" data-action="inline-nudge-delta" data-delta="-3">-3s</button>
+                                <button type="button" class="ws-nudge-delta-btn is-back" data-action="inline-nudge-delta" data-delta="-2">-2s</button>
+                                <button type="button" class="ws-nudge-delta-btn is-back" data-action="inline-nudge-delta" data-delta="-1">-1s</button>
+                                <button type="button" class="ws-nudge-delta-btn is-back" data-action="inline-nudge-delta" data-delta="-0.5">-0.5s</button>
+                                <button type="button" class="ws-nudge-delta-btn is-back" data-action="inline-nudge-delta" data-delta="-0.1">-0.1s</button>
+                            </div>
+                        </div>
+                        <div class="ws-nudge-row ws-nudge-row-fwd" role="group" aria-label="Shift timing later">
+                            <span class="ws-nudge-row-tag">Later</span>
+                            <div class="ws-nudge-delta-grid">
+                                <button type="button" class="ws-nudge-delta-btn is-fwd" data-action="inline-nudge-delta" data-delta="0.1">+0.1s</button>
+                                <button type="button" class="ws-nudge-delta-btn is-fwd" data-action="inline-nudge-delta" data-delta="0.5">+0.5s</button>
+                                <button type="button" class="ws-nudge-delta-btn is-fwd" data-action="inline-nudge-delta" data-delta="1">+1s</button>
+                                <button type="button" class="ws-nudge-delta-btn is-fwd" data-action="inline-nudge-delta" data-delta="2">+2s</button>
+                                <button type="button" class="ws-nudge-delta-btn is-fwd" data-action="inline-nudge-delta" data-delta="3">+3s</button>
+                                <button type="button" class="ws-nudge-delta-btn is-fwd" data-action="inline-nudge-delta" data-delta="5">+5s</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="ws-nudge-footer">
+                        <label class="ws-nudge-ripple-toggle" for="wsNudgeRippleToggle">
+                            <input type="checkbox" id="wsNudgeRippleToggle">
+                            <span>Shift lines below</span>
+                        </label>
+                        <div class="ws-nudge-actions">
+                            <button type="button" class="ws-nudge-action-btn ws-nudge-test-btn" data-action="inline-nudge-test" title="Audition 2 seconds before this line">
+                                <svg class="ws-svg-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                                <span>Test (-2s)</span>
+                            </button>
+                            <button type="button" class="ws-nudge-action-btn" data-action="inline-nudge-stamp-now" title="Stamp line to current playhead">
+                                <svg class="ws-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                                <span>Stamp Now</span>
+                            </button>
+                            <button type="button" class="ws-nudge-action-btn" id="wsNudgeUndoBtn" data-action="inline-nudge-undo" disabled title="Revert all nudges in this session">
+                                <svg class="ws-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+                                <span>Undo</span>
+                            </button>
+                            <button type="button" class="ws-nudge-action-btn ws-nudge-save-btn" id="wsNudgeSaveBtn" data-action="inline-nudge-save" title="Save timing adjustments">
+                                <svg class="ws-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+                                <span>Save</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <!-- PORTRAIT BACKDROP FOR SLIDE-UP SIDE PANEL -->
@@ -5663,12 +5730,12 @@
 </script>
 
 <script src="/js/offline-data.js?v=12.2"></script>
-<script src="/js/fog-offline-cache.js?v=257"></script>
-<script src="/js/fog-offline-outbox.js?v=257"></script>
+<script src="/js/fog-offline-cache.js?v=258"></script>
+<script src="/js/fog-offline-outbox.js?v=258"></script>
 <script src="/js/fog-offline-checkin.js?v=160"></script>
 <script src="/js/legal-acceptance.js?v=1"></script>
 <script src="/js/app.js?v=13.42"></script>
-<script src="/js/fog-explorer-view.js?v=257"></script>
+<script src="/js/fog-explorer-view.js?v=258"></script>
 <script src="/js/fog-event-media.js?v=158"></script>
 <script src="/js/fog-sites.js?v=155"></script>
 <script src="/js/fog-calendar.js?v=155"></script>
@@ -5681,8 +5748,8 @@
 <script src="/js/watchtower.js?v=2"></script>
 <script src="/js/prayer-covenant-monitor.js?v=4"></script>
 <script src="/js/v2-discipleship.js?v=12.5"></script>
-<script src="/js/worship-audio-engine.js?v=257"></script>
-<script src="/js/v3-worship.js?v=257"></script>
+<script src="/js/worship-audio-engine.js?v=258"></script>
+<script src="/js/v3-worship.js?v=258"></script>
 <script src="/js/v4-communications.js?v=12.3"></script>
 <script src="/js/community-spotlight-admin.js?v=4"></script>
 <script src="/js/community-spotlight-member.js?v=3"></script>
@@ -5714,30 +5781,30 @@
 <script src="/js/embercare.js?v=158"></script>
 <script src="/js/event-roles-pro.js?v=2a1"></script>
 <script src="/js/fog-equip.js?v=158"></script>
-<script src="/js/silas-ai.js?v=257"></script>
+<script src="/js/silas-ai.js?v=258"></script>
 <script src="/js/facilitator-hub.js?v=165"></script>
-<script src="/js/koinonia-avatar.js?v=257"></script>
-<script src="/js/koinonia-avatar-icons.js?v=257"></script>
-<script type="module" src="/js/koinonia-mobile-controls.js?v=257"></script>
-<script type="module" src="/js/koinonia-scenic-horizon.js?v=257"></script>
-<script type="module" src="/js/koinonia-obby-core.js?v=257"></script>
-<script type="module" src="/js/koinonia-summit-trials.js?v=257"></script>
-<script type="module" src="/js/koinonia-builders-bay.js?v=257"></script>
-    <script type="module" src="/js/koinonia-campaigns.js?v=257"></script>
-    <script type="module" src="/js/koinonia-dawnbreak-3d.js?v=257"></script>
-<script type="module" src="/js/koinonia-sports-fest.js?v=257"></script>
-<script type="module" src="/js/koinonia-basketball-3v3.js?v=257"></script>
-<script src="/js/koinonia-campfires-ui.js?v=257"></script>
-<script type="module" src="/js/koinonia-alpha-session1.js?v=257"></script>
-<script type="module" src="/js/koinonia-alpha-session2.js?v=257"></script>
-<script type="module" src="/js/koinonia-alpha-hub.js?v=257"></script>
-<script type="module" src="/js/koinonia-world-map.js?v=257"></script>
-<script type="module" src="/js/ember-haven-3d.js?v=257"></script>
-<script type="module" src="/js/koinonia-sports.js?v=257"></script>
-<script type="module" src="/js/koinonia-story-dioramas-w1b.js?v=257"></script>
-<script type="module" src="/js/koinonia-story-dioramas-w2a.js?v=257"></script>
-<script type="module" src="/js/koinonia-story-dioramas-w2b.js?v=257"></script>
-<script type="module" src="/js/koinonia-story-rescue.js?v=257"></script>
+<script src="/js/koinonia-avatar.js?v=258"></script>
+<script src="/js/koinonia-avatar-icons.js?v=258"></script>
+<script type="module" src="/js/koinonia-mobile-controls.js?v=258"></script>
+<script type="module" src="/js/koinonia-scenic-horizon.js?v=258"></script>
+<script type="module" src="/js/koinonia-obby-core.js?v=258"></script>
+<script type="module" src="/js/koinonia-summit-trials.js?v=258"></script>
+<script type="module" src="/js/koinonia-builders-bay.js?v=258"></script>
+    <script type="module" src="/js/koinonia-campaigns.js?v=258"></script>
+    <script type="module" src="/js/koinonia-dawnbreak-3d.js?v=258"></script>
+<script type="module" src="/js/koinonia-sports-fest.js?v=258"></script>
+<script type="module" src="/js/koinonia-basketball-3v3.js?v=258"></script>
+<script src="/js/koinonia-campfires-ui.js?v=258"></script>
+<script type="module" src="/js/koinonia-alpha-session1.js?v=258"></script>
+<script type="module" src="/js/koinonia-alpha-session2.js?v=258"></script>
+<script type="module" src="/js/koinonia-alpha-hub.js?v=258"></script>
+<script type="module" src="/js/koinonia-world-map.js?v=258"></script>
+<script type="module" src="/js/ember-haven-3d.js?v=258"></script>
+<script type="module" src="/js/koinonia-sports.js?v=258"></script>
+<script type="module" src="/js/koinonia-story-dioramas-w1b.js?v=258"></script>
+<script type="module" src="/js/koinonia-story-dioramas-w2a.js?v=258"></script>
+<script type="module" src="/js/koinonia-story-dioramas-w2b.js?v=258"></script>
+<script type="module" src="/js/koinonia-story-rescue.js?v=258"></script>
 
 
 

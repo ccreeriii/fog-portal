@@ -1808,6 +1808,22 @@
     border-radius: 8px;
     border-left: 3px solid transparent;
     transition: background-color 0.16s ease, border-color 0.16s ease;
+    -webkit-touch-callout: none;
+}
+.ws-chord-line.ws-line-editing {
+    background: rgba(14, 165, 233, 0.14);
+    border-left-width: 4px;
+    border-left-color: #0284C7;
+    box-shadow: inset 0 0 0 1px rgba(2, 132, 199, 0.34);
+}
+.ws-dark-stage .ws-chord-line.ws-line-editing {
+    background: rgba(56, 189, 248, 0.18);
+    border-left-width: 4px;
+    border-left-color: #38BDF8;
+    box-shadow: inset 0 0 0 1px rgba(56, 189, 248, 0.42);
+}
+.ws-chord-sheet.has-inline-nudge-dock {
+    padding-bottom: 240px;
 }
 .ws-chord-line.is-synced {
     cursor: pointer;
@@ -2809,4 +2825,387 @@
 }
 @media (min-width: 768px) {
     .worship-player-container { bottom: 0; }
+}
+
+/* ==============================================================================
+   WORSHIP HUB V2.8 — ON-SCREEN LINE TIMING POP-OUT & FLOATING NUDGE DOCK
+   ============================================================================== */
+#worshipStudioModal .ws-line-timing-menu {
+    position: fixed;
+    z-index: 2660;
+    min-width: 224px;
+    max-width: min(304px, calc(100vw - 16px));
+    background: #FFFFFF;
+    color: #1C1917;
+    border: 1px solid #E5DDD2;
+    border-radius: 14px;
+    padding: 10px;
+    box-shadow: 0 16px 38px rgba(15, 23, 42, 0.28);
+    font-family: system-ui, -apple-system, sans-serif;
+}
+#worshipStudioModal.ws-dark-stage .ws-line-timing-menu,
+.ws-dark-stage .ws-line-timing-menu {
+    background: #0F172A;
+    color: #F8FAFC;
+    border-color: #334155;
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+}
+.ws-ltm-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+    padding-bottom: 7px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.25);
+}
+.ws-ltm-snippet {
+    font-size: 0.78rem;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.ws-ltm-ts {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.72rem;
+    font-weight: 800;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: rgba(16, 185, 129, 0.14);
+    color: #059669;
+    flex-shrink: 0;
+}
+.ws-dark-stage .ws-ltm-ts {
+    background: rgba(16, 185, 129, 0.22);
+    color: #34D399;
+}
+.ws-ltm-ts.is-unsynced {
+    background: rgba(148, 163, 184, 0.18);
+    color: #64748B;
+}
+.ws-dark-stage .ws-ltm-ts.is-unsynced {
+    color: #94A3B8;
+}
+.ws-ltm-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+.ws-ltm-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: 9px;
+    border: 1px solid #E2E8F0;
+    background: #F8FAFC;
+    color: #0F172A;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+    text-align: left;
+    transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+.ws-ltm-btn:hover {
+    background: #EFF6FF;
+    border-color: #93C5FD;
+}
+.ws-dark-stage .ws-ltm-btn {
+    background: #1E293B;
+    border-color: #334155;
+    color: #F8FAFC;
+}
+.ws-dark-stage .ws-ltm-btn:hover {
+    background: #273549;
+    border-color: #475569;
+}
+.ws-ltm-btn-primary {
+    background: #0284C7;
+    border-color: #0284C7;
+    color: #FFFFFF;
+}
+.ws-ltm-btn-primary:hover {
+    background: #0369A1;
+    border-color: #0369A1;
+}
+.ws-dark-stage .ws-ltm-btn-primary {
+    background: #0284C7;
+    border-color: #38BDF8;
+    color: #FFFFFF;
+}
+.ws-ltm-btn-danger {
+    color: #DC2626;
+    border-color: rgba(220, 38, 38, 0.25);
+}
+.ws-ltm-btn-danger:hover {
+    background: rgba(220, 38, 38, 0.08);
+    border-color: rgba(220, 38, 38, 0.45);
+}
+.ws-dark-stage .ws-ltm-btn-danger {
+    color: #FCA5A5;
+    border-color: rgba(248, 113, 113, 0.35);
+}
+
+#worshipStudioModal .ws-line-nudge-dock {
+    position: absolute;
+    left: 50%;
+    bottom: 12px;
+    transform: translateX(-50%);
+    z-index: 2640;
+    width: min(96%, 640px);
+    background: rgba(255, 255, 255, 0.97);
+    backdrop-filter: blur(10px);
+    color: #1C1917;
+    border: 1px solid #DFD6CA;
+    border-radius: 16px;
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)) 12px;
+    box-shadow: 0 16px 40px rgba(15, 23, 42, 0.28);
+    font-family: system-ui, -apple-system, sans-serif;
+}
+#worshipStudioModal.ws-dark-stage .ws-line-nudge-dock,
+.ws-dark-stage .ws-line-nudge-dock {
+    background: rgba(15, 23, 42, 0.96);
+    color: #F8FAFC;
+    border-color: #334155;
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.58);
+}
+.ws-nudge-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 8px;
+}
+.ws-nudge-meta {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+.ws-nudge-eyebrow {
+    font-size: 0.65rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: rgba(2, 132, 199, 0.14);
+    color: #0369A1;
+    flex-shrink: 0;
+}
+.ws-dark-stage .ws-nudge-eyebrow {
+    background: rgba(56, 189, 248, 0.2);
+    color: #38BDF8;
+}
+.ws-nudge-preview {
+    font-size: 0.8rem;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.ws-nudge-head-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+.ws-nudge-time-readout {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.95rem;
+    font-weight: 900;
+    color: #059669;
+    background: rgba(16, 185, 129, 0.12);
+    border: 1px solid rgba(16, 185, 129, 0.35);
+    border-radius: 8px;
+    padding: 2px 8px;
+}
+.ws-dark-stage .ws-nudge-time-readout {
+    color: #34D399;
+    background: rgba(16, 185, 129, 0.18);
+    border-color: rgba(52, 211, 153, 0.4);
+}
+.ws-nudge-close-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    border: 1px solid #CBD5E1;
+    background: transparent;
+    color: #475569;
+    cursor: pointer;
+}
+.ws-dark-stage .ws-nudge-close-btn {
+    border-color: #334155;
+    color: #CBD5E1;
+}
+.ws-nudge-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 9px;
+}
+.ws-nudge-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+.ws-nudge-row-tag {
+    width: 44px;
+    font-size: 0.68rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #64748B;
+    flex-shrink: 0;
+}
+.ws-dark-stage .ws-nudge-row-tag {
+    color: #94A3B8;
+}
+.ws-nudge-delta-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 5px;
+    flex: 1 1 auto;
+}
+.ws-nudge-delta-btn {
+    height: 34px;
+    border-radius: 8px;
+    border: 1px solid #CBD5E1;
+    background: #F8FAFC;
+    color: #0F172A;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.74rem;
+    font-weight: 800;
+    cursor: pointer;
+    padding: 0 4px;
+    transition: background-color 0.12s ease, transform 0.08s ease;
+}
+.ws-nudge-delta-btn:active {
+    transform: scale(0.96);
+}
+.ws-nudge-delta-btn.is-back {
+    border-color: rgba(234, 88, 12, 0.32);
+    background: rgba(234, 88, 12, 0.08);
+    color: #C2410C;
+}
+.ws-nudge-delta-btn.is-back:hover {
+    background: rgba(234, 88, 12, 0.16);
+}
+.ws-nudge-delta-btn.is-fwd {
+    border-color: rgba(16, 185, 129, 0.35);
+    background: rgba(16, 185, 129, 0.09);
+    color: #047857;
+}
+.ws-nudge-delta-btn.is-fwd:hover {
+    background: rgba(16, 185, 129, 0.18);
+}
+.ws-dark-stage .ws-nudge-delta-btn.is-back {
+    border-color: rgba(251, 146, 60, 0.35);
+    background: rgba(234, 88, 12, 0.18);
+    color: #FDBA74;
+}
+.ws-dark-stage .ws-nudge-delta-btn.is-fwd {
+    border-color: rgba(52, 211, 153, 0.35);
+    background: rgba(16, 185, 129, 0.18);
+    color: #6EE7B7;
+}
+.ws-nudge-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.ws-nudge-ripple-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: #334155;
+    cursor: pointer;
+    user-select: none;
+}
+.ws-dark-stage .ws-nudge-ripple-toggle {
+    color: #CBD5E1;
+}
+.ws-nudge-ripple-toggle input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    accent-color: #0284C7;
+    cursor: pointer;
+}
+.ws-nudge-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.ws-nudge-action-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 34px;
+    padding: 0 10px;
+    border-radius: 9px;
+    border: 1px solid #CBD5E1;
+    background: #F1F5F9;
+    color: #0F172A;
+    font-size: 0.76rem;
+    font-weight: 800;
+    cursor: pointer;
+}
+.ws-dark-stage .ws-nudge-action-btn {
+    border-color: #475569;
+    background: #1E293B;
+    color: #F8FAFC;
+}
+.ws-nudge-action-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+.ws-nudge-test-btn {
+    border-color: rgba(2, 132, 199, 0.45);
+    background: rgba(2, 132, 199, 0.14);
+    color: #0369A1;
+}
+.ws-dark-stage .ws-nudge-test-btn {
+    border-color: rgba(56, 189, 248, 0.45);
+    background: rgba(2, 132, 199, 0.28);
+    color: #7DD3FC;
+}
+.ws-nudge-save-btn {
+    border-color: #059669;
+    background: #10B981;
+    color: #052E16;
+}
+.ws-dark-stage .ws-nudge-save-btn {
+    border-color: #34D399;
+    background: #10B981;
+    color: #052E16;
+}
+@media (max-width: 520px) {
+    .ws-nudge-row {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 4px;
+    }
+    .ws-nudge-row-tag {
+        width: auto;
+    }
+    .ws-nudge-delta-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .ws-nudge-actions {
+        width: 100%;
+        justify-content: flex-end;
+    }
 }

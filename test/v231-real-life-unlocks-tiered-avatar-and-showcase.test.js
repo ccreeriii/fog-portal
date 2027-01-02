@@ -3,7 +3,7 @@
 /**
  * FOG Portal v231 — Server-Authoritative Real-Life + Digital 5-Tier Claimable Unlocks,
  * Expanded Avatar Wardrobe ("Try On" + Claim), Tappable Avatar Showcase Cards,
- * Exact 31 Koinonia Tables & fog-portal-v257 Parity
+ * Exact 31 Koinonia Tables & fog-portal-v258 Parity
  * test/v231-real-life-unlocks-tiered-avatar-and-showcase.test.js
  */
 
@@ -793,12 +793,12 @@ test('v231 — Real-Life Unlocks, 5-Tier Value Ladder, Expanded Wardrobe & Avata
         assert.equal(/\bon(?:click|change|input|submit)=/i.test(ehJs), false, 'ember-haven-3d.js must have zero inline handlers');
 
         // SW & Asset v231 Parity
-        assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v257';"), 'public/sw.js must use fog-portal-v257');
+        assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v258';"), 'public/sw.js must use fog-portal-v258');
         assert.equal(sw.includes('?v=230'), false, 'public/sw.js must have zero stale ?v=230 refs');
         assert.equal(indexHtml.includes('?v=230'), false, 'public/index.html must have zero stale ?v=230 refs');
         assert.equal(playHtml.includes('?v=230'), false, 'public/play.html must have zero stale ?v=230 refs');
         assert.equal(playJoinHtml.includes('?v=230'), false, 'public/play-join.html must have zero stale ?v=230 refs');
-        assert.ok(indexHtml.includes('/js/koinonia-avatar.js?v=257'), 'index.html must reference koinonia-avatar.js?v=257');
+        assert.ok(indexHtml.includes('/js/koinonia-avatar.js?v=258'), 'index.html must reference koinonia-avatar.js?v=258');
 
         const jsDir = path.join(ROOT, 'public', 'js');
         for (const f of fs.readdirSync(jsDir).filter((n) => n.endsWith('.js'))) {
@@ -807,9 +807,9 @@ test('v231 — Real-Life Unlocks, 5-Tier Value Ladder, Expanded Wardrobe & Avata
         }
 
         // FAQ v231 parity + Clean Copy Rule (zero unnecessary "3D" labels in new v231 FAQ guide)
-        assert.equal(FAQ_ASSET_VERSION, '257', 'FAQ_ASSET_VERSION must be 231');
-        assert.ok(faqJs.includes('?v=257'), 'public/faq/faq.js must reference ?v=257');
-        assert.ok(faqHtml.includes('Synced · v257'), 'public/faq/index.html must show Synced · v257');
+        assert.equal(FAQ_ASSET_VERSION, '258', 'FAQ_ASSET_VERSION must be 231');
+        assert.ok(faqJs.includes('?v=258'), 'public/faq/faq.js must reference ?v=258');
+        assert.ok(faqHtml.includes('Synced · v258'), 'public/faq/index.html must show Synced · v258');
         assert.ok(faqHtml.includes('growth-koinonia-real-life-unlocks-and-showcase'), 'FAQ must include Real-Life Unlocks & Showcase guide');
         assert.equal(faqHtml, renderFaqPageHtml({ authenticated: false }), 'public/faq/index.html must match renderFaqPageHtml() byte-for-byte');
 

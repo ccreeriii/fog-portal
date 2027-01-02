@@ -30,6 +30,6 @@ test('v256 (1): Worship Hub offline-capable modals carry data-koinonia-offline-c
     );
 
     const swJs = fs.readFileSync(path.join(ROOT, 'public', 'sw.js'), 'utf8');
-    assert.ok(swJs.includes("CACHE_NAME = 'fog-portal-v257'"), 'sw.js version anchor present');
+    assert.ok(swJs.includes("CACHE_NAME = 'fog-portal-v258'"), 'sw.js version anchor present');
     assert.ok(swJs.includes('fog-worship-audio-offline-v1'), 'sw.js must preserve fog-worship-audio-offline-v1');
 });

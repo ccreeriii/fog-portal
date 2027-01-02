@@ -174,7 +174,7 @@ test('v209 - Live In-Game Presence, Play Hub Online Counters & Layered Multi-Col
         assert.ok(disposedGeos >= 5 && disposedMats >= 5, 'dispose() must clean up all GPU geometries & materials');
     });
 
-    await t.test('3. Play Hub live pills, Obby/Dawnbreak wiring, exact 30 koinonia_* tables & fog-portal-v257 parity', async () => {
+    await t.test('3. Play Hub live pills, Obby/Dawnbreak wiring, exact 30 koinonia_* tables & fog-portal-v258 parity', async () => {
         const tables = await dbAll(db, "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'koinonia_%'");
         assert.equal(tables.length, 31, 'Exact 31 koinonia_* tables preserved');
         const eh = fs.readFileSync(path.join(root, 'public/js/ember-haven-3d.js'), 'utf8');
@@ -185,6 +185,6 @@ test('v209 - Live In-Game Presence, Play Hub Online Counters & Layered Multi-Col
         assert.ok(eh.includes('refreshPlayHubLiveCounts()'));
         assert.ok(ob.includes('startLiveRoomSync()') && ob.includes('reportLayeredGoal(') && ob.includes('drawPeersOnMiniMap('));
         assert.ok(db3d.includes('createLiveRoomSync') && db3d.includes('reportGoalCompleted(') && db3d.includes('drawPeersOnMiniMap('));
-        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v257'"));
+        assert.ok(sw.includes("CACHE_NAME = 'fog-portal-v258'"));
     });
 });

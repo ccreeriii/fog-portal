@@ -1,11 +1,13 @@
 // ==============================================================================
-// FIRE OF GOD (FOG) — WORSHIP HUB V2.7 (OFFLINE AUDIO PACKS & LIVE MD MIRROR)
+// FIRE OF GOD (FOG) — WORSHIP HUB V2.8 (ON-SCREEN LINE TIMING NUDGE DOCK)
 // Features: Official FOG Branding, Crisp SVG Icons, 4-Zone FOG Stage Player,
 // 8-Track Mixer (6 Musical Stems + Pitch-Bypass Click + MD Voice Cue), Live
 // Safety Locks, Quantized Audio Regions (Arm-vs-Jump + 40ms Crossfade), Per-Line
-// Timestamp & Scroll Editor, Live Queue + Loop/Autoplay, 1-Tap Offline Setlist
-// Audio Packs + Smart Storage Manager + Past-Setlist Deduplicated Cleanup,
-// Lyrics-Only Timer, & Continuous Live MD Screen Mirror Sync.
+// Timestamp & Scroll Editor, On-Screen Right-Click / Long-Press Timing Nudge
+// Dock (Back/Forward Adjust, Test -2s Audition & Ripple Shift), Live Queue +
+// Loop/Autoplay, 1-Tap Offline Setlist Audio Packs + Smart Storage Manager +
+// Past-Setlist Deduplicated Cleanup, Lyrics-Only Timer, & Continuous Live MD
+// Screen Mirror Sync.
 // Security: 100% delegated DOM events (zero inline dynamic onclick handlers).
 // ==============================================================================
 
@@ -96,6 +98,15 @@ window.V3Worship = {
         queueFromIdx: -1
     },
 
+    _lineHold: {
+        timer: null,
+        pointerId: null,
+        startX: 0,
+        startY: 0,
+        lineIdx: -1,
+        suppressClickUntil: 0
+    },
+
     _studio: {
         song: null,
         setlistId: 0,
@@ -146,7 +157,12 @@ window.V3Worship = {
         activeSyncLineIdx: -1,
         syncRecording: false,
         syncDraftTimings: [],
-        syncNextCursor: 0
+        syncNextCursor: 0,
+        inlineMenuLineIdx: -1,
+        inlineNudgeLineIdx: -1,
+        inlineNudgeOriginalTimings: null,
+        inlineNudgeDirty: false,
+        inlineNudgeShiftBelow: false
     },
 
     _REGION_COLORS: ['#0EA5E9', '#3B82F6', '#8B5CF6', '#EA580C', '#E11D48', '#10B981', '#F59E0B', '#64748B'],
@@ -402,6 +418,19 @@ window.V3Worship = {
         ];
 
         const handleScopedClick = (e) => {
+            if (this._lineHold && this._lineHold.suppressClickUntil && Date.now() < this._lineHold.suppressClickUntil) {
+                this._lineHold.suppressClickUntil = 0;
+                e.preventDefault();
+                e.stopPropagation();
+                return;
+            }
+
+            const lineMenu = document.getElementById('wsLineTimingMenu');
+            if (lineMenu && lineMenu.style.display !== 'none' && !e.target.closest('#wsLineTimingMenu')) {
+                this.closeLineTimingMenu();
+                return;
+            }
+
             const chordTok = e.target.closest('.ws-chord-token.is-clickable');
             if (chordTok && chordTok.dataset.chord && !this._studio.syncRecording) {
                 e.stopPropagation();
@@ -485,6 +514,10 @@ window.V3Worship = {
             }
             if (id === 'wsMdVoiceCueToggle') {
                 this._live.cueVoiceEnabled = Boolean(e.target.checked);
+                return;
+            }
+            if (id === 'wsNudgeRippleToggle') {
+                this._studio.inlineNudgeShiftBelow = Boolean(e.target.checked);
                 return;
             }
             if (e.target.dataset && e.target.dataset.action === 'toggle-safety-lock') {
@@ -648,7 +681,7 @@ window.V3Worship = {
         bindSetlistSongDrag(document.getElementById('worshipSetlistsContainer'));
         bindSetlistSongDrag(document.getElementById('worshipSetlistDetailModal'));
 
-        // Manual scroll nudge detection & Live MD scroll mirror listener inside Stage Player canvas
+        // Manual scroll nudge detection, Live MD scroll mirror & Line Timing Right-Click / Long-Press triggers
         const sheet = this.getSheetScrollEl();
         if (sheet) {
             const pauseAutoScrollBriefly = () => {
@@ -658,8 +691,54 @@ window.V3Worship = {
             };
             sheet.addEventListener('touchstart', pauseAutoScrollBriefly, { passive: true });
             sheet.addEventListener('wheel', pauseAutoScrollBriefly, { passive: true });
-            sheet.addEventListener('pointerdown', pauseAutoScrollBriefly, { passive: true });
-            sheet.addEventListener('scroll', () => this.handleSheetScroll(), { passive: true });
+            sheet.addEventListener('pointerdown', (e) => {
+                pauseAutoScrollBriefly();
+                this.cancelLineHoldTimer();
+                if (!this.canOpenInlineTimingEdit()) return;
+                const isPrimary = (e.pointerType === 'touch' || e.pointerType === 'pen') || e.button === 0;
+                if (!isPrimary) return;
+                const lineEl = (e.target && typeof e.target.closest === 'function') ? e.target.closest('[data-line-idx]') : null;
+                if (!lineEl) return;
+                const lineIdx = Number(lineEl.dataset.lineIdx);
+                if (!Number.isInteger(lineIdx)) return;
+                const startX = Number(e.clientX) || 0;
+                const startY = Number(e.clientY) || 0;
+                this._lineHold.pointerId = e.pointerId != null ? e.pointerId : null;
+                this._lineHold.startX = startX;
+                this._lineHold.startY = startY;
+                this._lineHold.lineIdx = lineIdx;
+                this._lineHold.timer = setTimeout(() => {
+                    this._lineHold.timer = null;
+                    if (!this.canOpenInlineTimingEdit()) return;
+                    this._lineHold.suppressClickUntil = Date.now() + 350;
+                    this.openLineTimingMenu(lineIdx, { clientX: startX, clientY: startY, lineEl });
+                }, 450);
+            }, { passive: true });
+            sheet.addEventListener('pointermove', (e) => {
+                if (!this._lineHold.timer) return;
+                if (this._lineHold.pointerId != null && e.pointerId != null && e.pointerId !== this._lineHold.pointerId) return;
+                const dx = (Number(e.clientX) || 0) - this._lineHold.startX;
+                const dy = (Number(e.clientY) || 0) - this._lineHold.startY;
+                if (Math.hypot(dx, dy) > 10) {
+                    this.cancelLineHoldTimer();
+                }
+            }, { passive: true });
+            sheet.addEventListener('pointerup', () => this.cancelLineHoldTimer(), { passive: true });
+            sheet.addEventListener('pointercancel', () => this.cancelLineHoldTimer(), { passive: true });
+            sheet.addEventListener('contextmenu', (e) => {
+                const lineEl = (e.target && typeof e.target.closest === 'function') ? e.target.closest('[data-line-idx]') : null;
+                if (!lineEl) return;
+                if (!this.canOpenInlineTimingEdit()) return;
+                const lineIdx = Number(lineEl.dataset.lineIdx);
+                if (!Number.isInteger(lineIdx)) return;
+                e.preventDefault();
+                this.cancelLineHoldTimer();
+                this.openLineTimingMenu(lineIdx, { clientX: e.clientX, clientY: e.clientY, lineEl });
+            });
+            sheet.addEventListener('scroll', () => {
+                this.cancelLineHoldTimer();
+                this.handleSheetScroll();
+            }, { passive: true });
         }
 
         // Spacebar shortcut for Tap-to-Sync & Escape to close popovers/modals
@@ -673,8 +752,14 @@ window.V3Worship = {
                     e.preventDefault();
                     this.stampNextSyncLine();
                 } else if (e.key === 'Escape') {
+                    const lineMenu = document.getElementById('wsLineTimingMenu');
+                    const nudgeDock = document.getElementById('wsLineTimingNudgeDock');
                     const popover = document.getElementById('wsChordDiagramPopover');
-                    if (popover && popover.style.display !== 'none') {
+                    if (lineMenu && lineMenu.style.display !== 'none') {
+                        this.closeLineTimingMenu();
+                    } else if (nudgeDock && nudgeDock.style.display !== 'none') {
+                        this.closeInlineTimingNudgeDock();
+                    } else if (popover && popover.style.display !== 'none') {
                         this.closeChordDiagramPopover();
                     } else if (this._studio.sidePanelOpen && typeof window !== 'undefined' && window.innerWidth < 900) {
                         this.closeToolsDrawer();
@@ -836,6 +921,16 @@ window.V3Worship = {
             case 'ts-stamp-now': return this.stampLineNow(Number(d.lineIdx));
             case 'ts-clear-line': return this.clearSingleLineTimestamp(Number(d.lineIdx));
             case 'ts-save-all': return this.saveSongSyncSettings({ saveTimings: true, saveOffset: true, saveSpeed: true });
+            // On-Screen Line Timing Pop-Out & Floating Nudge Dock actions (V2.8)
+            case 'open-inline-timing-nudge': return this.openInlineTimingNudgeDock(Number(d.lineIdx != null ? d.lineIdx : this._studio.inlineMenuLineIdx));
+            case 'inline-menu-stamp-now': return this.stampLineFromInlineMenu(Number(d.lineIdx != null ? d.lineIdx : this._studio.inlineMenuLineIdx));
+            case 'inline-menu-clear': return this.clearLineFromInlineMenu(Number(d.lineIdx != null ? d.lineIdx : this._studio.inlineMenuLineIdx));
+            case 'close-inline-nudge': return this.closeInlineTimingNudgeDock();
+            case 'inline-nudge-delta': return this.nudgeLineTiming(this._studio.inlineNudgeLineIdx, Number(d.delta));
+            case 'inline-nudge-test': return this.testInlineTimingNudge();
+            case 'inline-nudge-stamp-now': return this.stampInlineTimingNudgeNow();
+            case 'inline-nudge-undo': return this.undoInlineTimingNudge();
+            case 'inline-nudge-save': return this.saveInlineTimingNudge();
             // Live MD Phone Sync actions
             case 'start-live-md': return this.startLiveMdSession(Number(d.setlistId));
             case 'resume-live-md': return this.resumeLiveMdSession(Number(d.setlistId));
@@ -3318,15 +3413,17 @@ window.V3Worship = {
             const hasTime = syncMap.has(lineIdx);
             const syncTime = hasTime ? syncMap.get(lineIdx) : null;
             const isActive = st.activeSyncLineIdx === lineIdx;
+            const isEditing = st.inlineNudgeLineIdx === lineIdx;
             const isNext = st.syncRecording && (st.syncableLineIndices.length - 1 === st.syncNextCursor);
             const lineCls = [
                 'ws-chord-line',
                 hasTime ? 'is-synced' : '',
                 isActive ? 'is-active-sync active-line' : '',
+                isEditing ? 'ws-line-editing' : '',
                 isNext ? 'is-next-stamp' : ''
             ].filter(Boolean).join(' ');
 
-            return `<div class="${lineCls}" data-line-idx="${lineIdx}"${hasTime ? ` data-sync-time="${syncTime}"` : ''}>${hasTime ? `<span class="ws-line-ts">${this.esc(this.fmtTime(syncTime))}</span>` : ''}${segs.map((seg) => {
+            return `<div class="${lineCls}" data-line-idx="${lineIdx}"${hasTime ? ` data-sync-time="${syncTime}"` : ''}>${hasTime ? `<span class="ws-line-ts">${this.esc(this.fmtLinePillTime(syncTime))}</span>` : ''}${segs.map((seg) => {
                 let displayChord = '';
                 let shapeChord = '';
                 let soundingChord = '';
@@ -3868,6 +3965,9 @@ window.V3Worship = {
             document.getElementById('wsMixerTapSyncBtn')
         ];
         if (st.syncRecording) {
+            this.cancelLineHoldTimer();
+            this.closeLineTimingMenu();
+            this.closeInlineTimingNudgeDock();
             st.syncDraftTimings = [];
             st.syncNextCursor = 0;
             if (typeof window !== 'undefined' && window.innerWidth < 900) this.closeToolsDrawer();
@@ -4087,9 +4187,22 @@ window.V3Worship = {
     },
 
     fmtTimePrecise: function(sec) {
-        const val = Math.max(0, Number(sec) || 0);
-        const m = Math.floor(val / 60);
-        const s = (val - m * 60).toFixed(1).padStart(4, '0');
+        const totalCenti = Math.max(0, Math.round((Number(sec) || 0) * 100));
+        const m = Math.floor(totalCenti / 6000);
+        const s = ((totalCenti % 6000) / 100).toFixed(2).padStart(5, '0');
+        return `${String(m).padStart(2, '0')}:${s}`;
+    },
+
+    fmtLinePillTime: function(sec) {
+        const val = Math.max(0, Math.round((Number(sec) || 0) * 100) / 100);
+        const hasFraction = Math.abs(val - Math.round(val)) >= 0.005;
+        if (!hasFraction) return this.fmtTime(val);
+        const totalCenti = Math.round(val * 100);
+        const m = Math.floor(totalCenti / 6000);
+        const remCenti = totalCenti % 6000;
+        const decimals = (remCenti % 10 === 0) ? 1 : 2;
+        const padLen = decimals === 1 ? 4 : 5;
+        const s = (remCenti / 100).toFixed(decimals).padStart(padLen, '0');
         return `${m}:${s}`;
     },
 
@@ -4129,6 +4242,443 @@ window.V3Worship = {
         this._studio.syncTimings = this._studio.syncTimings.filter((t) => t.lineIdx !== lineIdx);
         this.renderChordProSheet();
         this.renderTimestampEditor();
+    },
+
+    // ==========================================================================
+    // ON-SCREEN LINE TIMING POP-OUT & FLOATING NUDGE DOCK (V2.8)
+    // ==========================================================================
+    canOpenInlineTimingEdit: function() {
+        const st = this._studio;
+        if (!st || !st.song) return false;
+        if (st.syncRecording === true) return false;
+        if (this.isFollowerSynced() || this._liveMode === 'follower' || (this._live && this._live.mode === 'follower')) return false;
+        return true;
+    },
+
+    cancelLineHoldTimer: function() {
+        if (this._lineHold && this._lineHold.timer) {
+            clearTimeout(this._lineHold.timer);
+            this._lineHold.timer = null;
+        }
+        if (this._lineHold) {
+            this._lineHold.pointerId = null;
+            this._lineHold.lineIdx = -1;
+        }
+    },
+
+    getLineSnippet: function(lineIdx) {
+        const st = this._studio;
+        const meta = (st.syncableLinesMeta || []).find((m) => Number(m.lineIdx) === Number(lineIdx));
+        if (meta && meta.text) return meta.text;
+        return `Line ${Number(lineIdx) + 1}`;
+    },
+
+    openLineTimingMenu: function(lineIdx, posOpts) {
+        if (!this.canOpenInlineTimingEdit()) return false;
+        const idx = Number(lineIdx);
+        if (!Number.isInteger(idx) || idx < 0) return false;
+        const st = this._studio;
+        this.closeChordDiagramPopover();
+        st.inlineMenuLineIdx = idx;
+
+        const menu = document.getElementById('wsLineTimingMenu');
+        if (!menu) return true;
+
+        const existing = (st.syncTimings || []).find((t) => t.lineIdx === idx);
+        const hasTime = Boolean(existing && Number.isFinite(Number(existing.time)));
+        const tsLabel = hasTime ? this.fmtTimePrecise(existing.time) : 'Not synced';
+        const snippet = this.getLineSnippet(idx);
+
+        menu.innerHTML = `
+            <div class="ws-ltm-head">
+                <span class="ws-ltm-snippet" title="${this.esc(snippet)}">${this.esc(snippet)}</span>
+                <span class="ws-ltm-ts${hasTime ? '' : ' is-unsynced'}">${this.esc(tsLabel)}</span>
+            </div>
+            <div class="ws-ltm-actions">
+                <button type="button" class="ws-ltm-btn ws-ltm-btn-primary" data-action="open-inline-timing-nudge" data-line-idx="${idx}">
+                    ${this.renderIcon('sliders')}<span>Edit Timing</span>
+                </button>
+                <button type="button" class="ws-ltm-btn" data-action="inline-menu-stamp-now" data-line-idx="${idx}">
+                    ${this.renderIcon('clock')}<span>Stamp Now</span>
+                </button>
+                ${hasTime ? `<button type="button" class="ws-ltm-btn ws-ltm-btn-danger" data-action="inline-menu-clear" data-line-idx="${idx}">${this.renderIcon('trash')}<span>Clear</span></button>` : ''}
+            </div>
+        `;
+        menu.style.display = 'block';
+
+        const opts = posOpts || {};
+        const vw = (typeof window !== 'undefined' && Number(window.innerWidth)) ? Number(window.innerWidth) : 1024;
+        const vh = (typeof window !== 'undefined' && Number(window.innerHeight)) ? Number(window.innerHeight) : 768;
+        const menuW = Number(menu.offsetWidth) || 248;
+        const menuH = Number(menu.offsetHeight) || (hasTime ? 176 : 136);
+
+        let rawX = Number.isFinite(Number(opts.clientX)) ? Number(opts.clientX) : null;
+        let rawY = Number.isFinite(Number(opts.clientY)) ? Number(opts.clientY) : null;
+        if ((rawX === null || rawY === null) && opts.lineEl && typeof opts.lineEl.getBoundingClientRect === 'function') {
+            const rect = opts.lineEl.getBoundingClientRect();
+            rawX = rect.left + 20;
+            rawY = rect.bottom + 6;
+        }
+        if (rawX === null) rawX = Math.round((vw - menuW) / 2);
+        if (rawY === null) rawY = Math.round((vh - menuH) / 2);
+
+        const clampedLeft = Math.max(8, Math.min(vw - menuW - 8, Math.round(rawX + 6)));
+        const clampedTop = Math.max(8, Math.min(vh - menuH - 8, Math.round(rawY + 6)));
+        menu.style.left = `${clampedLeft}px`;
+        menu.style.top = `${clampedTop}px`;
+        return true;
+    },
+
+    closeLineTimingMenu: function() {
+        this._studio.inlineMenuLineIdx = -1;
+        const menu = document.getElementById('wsLineTimingMenu');
+        if (menu) menu.style.display = 'none';
+    },
+
+    stampLineFromInlineMenu: async function(lineIdx) {
+        const idx = Number(lineIdx);
+        if (!Number.isInteger(idx) || idx < 0) return false;
+        const st = this._studio;
+        const engState = (typeof window !== 'undefined' && window.WorshipAudioEngine && typeof window.WorshipAudioEngine.getState === 'function')
+            ? window.WorshipAudioEngine.getState()
+            : { currentTime: 0, duration: 7200 };
+        const maxDuration = (Number.isFinite(Number(engState.duration)) && Number(engState.duration) > 0) ? Number(engState.duration) : 7200;
+        const curTime = Math.max(0, Math.min(maxDuration, Math.round((Number(engState.currentTime) || 0) * 100) / 100));
+
+        const map = new Map((st.syncTimings || []).map((t) => [t.lineIdx, t.time]));
+        map.set(idx, curTime);
+        st.syncTimings = Array.from(map.entries())
+            .sort((a, b) => a[0] - b[0])
+            .map(([lIdx, time]) => ({ lineIdx: lIdx, time }));
+
+        this.closeLineTimingMenu();
+        this.refreshSheetLineTimingPills();
+        this.renderTimestampEditor();
+        this.syncActiveLineToTime(curTime);
+        if (st.inlineNudgeLineIdx >= 0) {
+            st.inlineNudgeOriginalTimings = st.syncTimings.map((t) => ({ lineIdx: t.lineIdx, time: t.time }));
+            st.inlineNudgeDirty = false;
+            this.renderInlineTimingNudgeDock();
+        }
+        return this.saveSongSyncSettings({ saveTimings: true });
+    },
+
+    clearLineFromInlineMenu: async function(lineIdx) {
+        const idx = Number(lineIdx);
+        if (!Number.isInteger(idx) || idx < 0) return false;
+        const st = this._studio;
+        st.syncTimings = (st.syncTimings || []).filter((t) => t.lineIdx !== idx);
+        this.closeLineTimingMenu();
+        this.refreshSheetLineTimingPills();
+        this.renderTimestampEditor();
+        const curTime = (typeof window !== 'undefined' && window.WorshipAudioEngine && typeof window.WorshipAudioEngine.getState === 'function')
+            ? (Number(window.WorshipAudioEngine.getState().currentTime) || 0)
+            : 0;
+        if (st.syncTimings.length === 0) {
+            st.activeSyncLineIdx = -1;
+            this.applyActiveSyncLineVisual(-1, { skipScroll: true });
+        } else {
+            this.syncActiveLineToTime(curTime);
+        }
+        if (st.inlineNudgeLineIdx >= 0) {
+            st.inlineNudgeOriginalTimings = st.syncTimings.map((t) => ({ lineIdx: t.lineIdx, time: t.time }));
+            st.inlineNudgeDirty = false;
+            this.renderInlineTimingNudgeDock();
+        }
+        return this.saveSongSyncSettings({ saveTimings: true });
+    },
+
+    openInlineTimingNudgeDock: function(lineIdx) {
+        if (!this.canOpenInlineTimingEdit()) return false;
+        const idx = Number(lineIdx);
+        if (!Number.isInteger(idx) || idx < 0) return false;
+        const st = this._studio;
+        this.closeLineTimingMenu();
+        this.closeChordDiagramPopover();
+
+        st.inlineNudgeLineIdx = idx;
+        st.inlineNudgeOriginalTimings = (st.syncTimings || []).map((t) => ({
+            lineIdx: Number(t.lineIdx),
+            time: Number(t.time)
+        }));
+        st.inlineNudgeDirty = false;
+        st.inlineNudgeShiftBelow = false;
+
+        const sheet = document.getElementById('wsStudioChordSheet');
+        if (sheet) {
+            if (sheet.classList) sheet.classList.add('has-inline-nudge-dock');
+            if (typeof sheet.querySelectorAll === 'function') {
+                sheet.querySelectorAll('.ws-chord-line.ws-line-editing').forEach((el) => el.classList.remove('ws-line-editing'));
+            }
+            if (typeof sheet.querySelector === 'function') {
+                const targetEl = sheet.querySelector(`.ws-chord-line[data-line-idx="${idx}"]`);
+                if (targetEl) {
+                    if (targetEl.classList) targetEl.classList.add('ws-line-editing');
+                    const viewH = Number(sheet.clientHeight) || 400;
+                    const curScroll = Number(sheet.scrollTop) || 0;
+                    const lineTop = Number(targetEl.offsetTop) || 0;
+                    const safeBottom = curScroll + Math.max(120, viewH - 210);
+                    if (lineTop < curScroll + 24 || lineTop > safeBottom) {
+                        const targetTop = Math.max(0, lineTop - Math.round(viewH * 0.28));
+                        if (typeof sheet.scrollTo === 'function') {
+                            sheet.scrollTo({ top: targetTop, behavior: 'smooth' });
+                        } else {
+                            sheet.scrollTop = targetTop;
+                        }
+                    }
+                }
+            }
+        }
+
+        const dock = document.getElementById('wsLineTimingNudgeDock');
+        if (dock) dock.style.display = 'block';
+        this.renderInlineTimingNudgeDock();
+        return true;
+    },
+
+    closeInlineTimingNudgeDock: function() {
+        const st = this._studio;
+        st.inlineNudgeLineIdx = -1;
+        st.inlineNudgeOriginalTimings = null;
+        st.inlineNudgeDirty = false;
+        st.inlineNudgeShiftBelow = false;
+
+        const sheet = document.getElementById('wsStudioChordSheet');
+        if (sheet) {
+            if (sheet.classList) sheet.classList.remove('has-inline-nudge-dock');
+            if (typeof sheet.querySelectorAll === 'function') {
+                sheet.querySelectorAll('.ws-chord-line.ws-line-editing').forEach((el) => el.classList.remove('ws-line-editing'));
+            }
+        }
+        const dock = document.getElementById('wsLineTimingNudgeDock');
+        if (dock) dock.style.display = 'none';
+    },
+
+    renderInlineTimingNudgeDock: function() {
+        const st = this._studio;
+        const idx = st.inlineNudgeLineIdx;
+        if (idx < 0) return;
+
+        const existing = (st.syncTimings || []).find((t) => t.lineIdx === idx);
+        const hasTime = Boolean(existing && Number.isFinite(Number(existing.time)));
+        const readoutText = hasTime ? this.fmtTimePrecise(existing.time) : 'Not synced';
+        const previewText = this.getLineSnippet(idx);
+
+        const previewEl = document.getElementById('wsNudgeLinePreview');
+        if (previewEl) {
+            previewEl.innerText = previewText;
+            previewEl.title = previewText;
+        }
+        const readoutEl = document.getElementById('wsNudgeTimeReadout');
+        if (readoutEl) readoutEl.innerText = readoutText;
+
+        const rippleEl = document.getElementById('wsNudgeRippleToggle');
+        if (rippleEl) rippleEl.checked = Boolean(st.inlineNudgeShiftBelow);
+
+        const undoBtn = document.getElementById('wsNudgeUndoBtn');
+        if (undoBtn) undoBtn.disabled = !st.inlineNudgeDirty;
+    },
+
+    refreshSheetLineTimingPills: function() {
+        const sheet = document.getElementById('wsStudioChordSheet');
+        if (!sheet) return;
+        const st = this._studio;
+        const syncMap = new Map((st.syncTimings || []).map((t) => [t.lineIdx, t.time]));
+        const nodes = (typeof sheet.querySelectorAll === 'function')
+            ? Array.from(sheet.querySelectorAll('.ws-chord-line[data-line-idx]'))
+            : [];
+
+        if (nodes.length === 0) {
+            const prevScroll = Number(sheet.scrollTop) || 0;
+            this.renderChordProSheet();
+            sheet.scrollTop = prevScroll;
+            return;
+        }
+
+        let updatedInPlace = false;
+        for (const el of nodes) {
+            const idx = (el.dataset && el.dataset.lineIdx != null) ? Number(el.dataset.lineIdx) : Number(el.lineIdx);
+            if (!Number.isInteger(idx)) continue;
+            updatedInPlace = true;
+            const hasTime = syncMap.has(idx);
+            const timeVal = hasTime ? syncMap.get(idx) : null;
+            if (el.classList) {
+                el.classList.toggle('is-synced', hasTime);
+                el.classList.toggle('ws-line-editing', st.inlineNudgeLineIdx === idx);
+            }
+            if (el.dataset) {
+                if (hasTime) el.dataset.syncTime = String(timeVal);
+                else delete el.dataset.syncTime;
+            }
+            if (typeof el.querySelector === 'function') {
+                let pill = el.querySelector('.ws-line-ts');
+                if (hasTime) {
+                    const label = this.fmtLinePillTime(timeVal);
+                    if (pill) {
+                        pill.textContent = label;
+                    } else if (typeof document !== 'undefined' && typeof document.createElement === 'function' && typeof el.insertBefore === 'function') {
+                        pill = document.createElement('span');
+                        pill.className = 'ws-line-ts';
+                        pill.textContent = label;
+                        el.insertBefore(pill, el.firstChild || null);
+                    }
+                } else if (pill && typeof pill.remove === 'function') {
+                    pill.remove();
+                }
+            }
+        }
+        if (!updatedInPlace) {
+            const prevScroll = Number(sheet.scrollTop) || 0;
+            this.renderChordProSheet();
+            sheet.scrollTop = prevScroll;
+        }
+    },
+
+    nudgeLineTiming: function(lineIdx, deltaSec, opts) {
+        const idx = Number(lineIdx);
+        const delta = Number(deltaSec);
+        if (!Number.isInteger(idx) || idx < 0 || !Number.isFinite(delta)) return null;
+
+        const st = this._studio;
+        const o = opts || {};
+        const shiftBelow = (typeof o.shiftBelow === 'boolean') ? o.shiftBelow : Boolean(st.inlineNudgeShiftBelow);
+        const engState = (typeof window !== 'undefined' && window.WorshipAudioEngine && typeof window.WorshipAudioEngine.getState === 'function')
+            ? window.WorshipAudioEngine.getState()
+            : { currentTime: 0, duration: 7200 };
+        const maxDuration = (Number.isFinite(Number(engState.duration)) && Number(engState.duration) > 0)
+            ? Number(engState.duration)
+            : 7200;
+        const clampTime = (val) => Math.max(0, Math.min(maxDuration, Math.round(val * 100) / 100));
+
+        const existingList = Array.isArray(st.syncTimings) ? st.syncTimings : [];
+        const map = new Map(existingList.map((t) => [Number(t.lineIdx), Number(t.time)]));
+        const baseTime = map.has(idx)
+            ? map.get(idx)
+            : (Number.isFinite(Number(engState.currentTime)) ? Number(engState.currentTime) : 0);
+        const newTargetTime = clampTime(baseTime + delta);
+
+        const nextMap = new Map();
+        for (const [entryIdx, entryTime] of map.entries()) {
+            if (entryIdx === idx) continue;
+            if (shiftBelow && entryIdx > idx) {
+                nextMap.set(entryIdx, clampTime(entryTime + delta));
+            } else {
+                nextMap.set(entryIdx, entryTime);
+            }
+        }
+        nextMap.set(idx, newTargetTime);
+
+        st.syncTimings = Array.from(nextMap.entries())
+            .sort((a, b) => a[0] - b[0])
+            .map(([lIdx, time]) => ({ lineIdx: lIdx, time }));
+
+        if (st.inlineNudgeLineIdx >= 0) {
+            st.inlineNudgeDirty = true;
+        }
+
+        this.refreshSheetLineTimingPills();
+        this.renderTimestampEditor();
+        this.renderInlineTimingNudgeDock();
+        this.syncActiveLineToTime(Number(engState.currentTime) || 0);
+
+        return {
+            lineIdx: idx,
+            time: newTargetTime,
+            shiftBelow,
+            syncTimings: st.syncTimings
+        };
+    },
+
+    stampInlineTimingNudgeNow: function() {
+        const st = this._studio;
+        const idx = st.inlineNudgeLineIdx;
+        if (!Number.isInteger(idx) || idx < 0) return false;
+        const engState = (typeof window !== 'undefined' && window.WorshipAudioEngine && typeof window.WorshipAudioEngine.getState === 'function')
+            ? window.WorshipAudioEngine.getState()
+            : { currentTime: 0, duration: 7200 };
+        const maxDuration = (Number.isFinite(Number(engState.duration)) && Number(engState.duration) > 0)
+            ? Number(engState.duration)
+            : 7200;
+        const curTime = Math.max(0, Math.min(maxDuration, Math.round((Number(engState.currentTime) || 0) * 100) / 100));
+
+        const map = new Map((st.syncTimings || []).map((t) => [t.lineIdx, t.time]));
+        map.set(idx, curTime);
+        st.syncTimings = Array.from(map.entries())
+            .sort((a, b) => a[0] - b[0])
+            .map(([lIdx, time]) => ({ lineIdx: lIdx, time }));
+        st.inlineNudgeDirty = true;
+
+        this.refreshSheetLineTimingPills();
+        this.renderTimestampEditor();
+        this.renderInlineTimingNudgeDock();
+        this.syncActiveLineToTime(curTime);
+        return true;
+    },
+
+    undoInlineTimingNudge: function() {
+        const st = this._studio;
+        if (!Array.isArray(st.inlineNudgeOriginalTimings)) return false;
+        st.syncTimings = st.inlineNudgeOriginalTimings.map((t) => ({
+            lineIdx: Number(t.lineIdx),
+            time: Number(t.time)
+        }));
+        st.inlineNudgeDirty = false;
+
+        this.refreshSheetLineTimingPills();
+        this.renderTimestampEditor();
+        this.renderInlineTimingNudgeDock();
+        const curTime = (typeof window !== 'undefined' && window.WorshipAudioEngine && typeof window.WorshipAudioEngine.getState === 'function')
+            ? (Number(window.WorshipAudioEngine.getState().currentTime) || 0)
+            : 0;
+        if (st.syncTimings.length === 0) {
+            st.activeSyncLineIdx = -1;
+            this.applyActiveSyncLineVisual(-1, { skipScroll: true });
+        } else {
+            this.syncActiveLineToTime(curTime);
+        }
+        return true;
+    },
+
+    testInlineTimingNudge: function(lineIdxOverride) {
+        const st = this._studio;
+        const idx = Number.isInteger(lineIdxOverride) ? lineIdxOverride : st.inlineNudgeLineIdx;
+        if (!Number.isInteger(idx) || idx < 0) return 0;
+        const existing = (st.syncTimings || []).find((t) => t.lineIdx === idx);
+        const targetTime = existing ? Number(existing.time) : 0;
+        const auditionSec = Math.max(0, Math.round((targetTime - 2.0) * 100) / 100);
+        if (typeof window !== 'undefined' && window.WorshipAudioEngine) {
+            if (typeof window.WorshipAudioEngine.seek === 'function') {
+                window.WorshipAudioEngine.seek(auditionSec);
+            }
+            const engState = typeof window.WorshipAudioEngine.getState === 'function'
+                ? window.WorshipAudioEngine.getState()
+                : { isPlaying: false };
+            if (!engState.isPlaying && typeof window.WorshipAudioEngine.play === 'function') {
+                window.WorshipAudioEngine.play();
+            }
+        }
+        this.syncActiveLineToTime(auditionSec);
+        return auditionSec;
+    },
+
+    saveInlineTimingNudge: async function() {
+        const st = this._studio;
+        if (!st.song) return false;
+        const ok = await this.saveSongSyncSettings({ saveTimings: true });
+        if (!ok) return false;
+        st.inlineNudgeOriginalTimings = (st.syncTimings || []).map((t) => ({
+            lineIdx: Number(t.lineIdx),
+            time: Number(t.time)
+        }));
+        st.inlineNudgeDirty = false;
+        this.refreshSheetLineTimingPills();
+        this.renderTimestampEditor();
+        const curTime = (typeof window !== 'undefined' && window.WorshipAudioEngine && typeof window.WorshipAudioEngine.getState === 'function')
+            ? (Number(window.WorshipAudioEngine.getState().currentTime) || 0)
+            : 0;
+        this.syncActiveLineToTime(curTime);
+        this.closeInlineTimingNudgeDock();
+        return true;
     },
 
     stepSyncOffset: function(delta) {
@@ -4718,6 +5268,9 @@ window.V3Worship = {
         }
 
         this.disconnectLiveStream();
+        this.cancelLineHoldTimer();
+        this.closeLineTimingMenu();
+        this.closeInlineTimingNudgeDock();
         this._live.mode = 'follower';
         this._liveMode = 'follower';
         this._live.followerSynced = true;
@@ -5469,6 +6022,9 @@ window.V3Worship = {
 
         this.stopAutoScroll();
         this.closeChordDiagramPopover();
+        this.cancelLineHoldTimer();
+        this.closeLineTimingMenu();
+        this.closeInlineTimingNudgeDock();
         this.resetStopConfirm();
         if (window.WorshipAudioEngine) {
             window.WorshipAudioEngine.stop();
@@ -6463,6 +7019,9 @@ window.V3Worship = {
     closeStudio: async function() {
         this.stopAutoScroll();
         this.closeChordDiagramPopover();
+        this.cancelLineHoldTimer();
+        this.closeLineTimingMenu();
+        this.closeInlineTimingNudgeDock();
         this.resetStopConfirm();
         this.releaseWakeLock();
         const menu = document.getElementById('wsSafetyLockMenu');
