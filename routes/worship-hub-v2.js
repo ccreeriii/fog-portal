@@ -373,6 +373,8 @@ function mountWorshipHubV2Routes(app, deps) {
             isPlaying: false,
             playheadSec: 0,
             scrollRatio: 0,
+            autoScrollActive: false,
+            scrollSpeed: 1.0,
             cueText: '',
             cueVoice: false,
             cueSeq: 0,
@@ -428,6 +430,8 @@ function mountWorshipHubV2Routes(app, deps) {
             isPlaying: Boolean(room.isPlaying),
             playheadSec: Number.isFinite(Number(room.playheadSec)) ? Number(room.playheadSec) : 0,
             scrollRatio: Number.isFinite(Number(room.scrollRatio)) ? Number(room.scrollRatio) : 0,
+            autoScrollActive: Boolean(room.autoScrollActive),
+            scrollSpeed: normalizeScrollSpeed(room.scrollSpeed),
             cueText: room.cueText || '',
             cueVoice: Boolean(room.cueVoice),
             cueSeq: Number(room.cueSeq) || 0,
@@ -512,6 +516,7 @@ function mountWorshipHubV2Routes(app, deps) {
         }
         existing.active = false;
         existing.isPlaying = false;
+        existing.autoScrollActive = false;
         existing.armedRegionIdx = -1;
         existing.armedRegionName = '';
         existing.activeLineIdx = -1;
@@ -1490,7 +1495,7 @@ function mountWorshipHubV2Routes(app, deps) {
     });
 
     // ------------------------------------------------------------------
-    // LIVE MD PHONE SYNC (STAGE TRAXX HOST-CLIENT NETWORK SESSION VIA SSE)
+    // LIVE MD PHONE SYNC (FOG HOST-CLIENT NETWORK SESSION VIA SSE)
     // ------------------------------------------------------------------
     app.get('/api/worship/v2/live/active', requireAuth, requireWorshipAccess, (req, res) => {
         const sessions = getActiveSessionsForViewer(req.auth);
@@ -1638,12 +1643,21 @@ function mountWorshipHubV2Routes(app, deps) {
             if (b.transpose !== undefined) room.transpose = Math.max(-11, Math.min(11, parseInt(b.transpose, 10) || 0));
             if (b.sectionIdx !== undefined) room.sectionIdx = Number.isInteger(Number(b.sectionIdx)) ? Number(b.sectionIdx) : -1;
             if (b.sectionName !== undefined) room.sectionName = String(b.sectionName || '').trim().slice(0, 80);
-            if (b.activeLineIdx !== undefined) room.activeLineIdx = Number.isInteger(Number(b.activeLineIdx)) ? Number(b.activeLineIdx) : -1;
+            if (b.activeLineIdx !== undefined) {
+                const rawLine = Number(b.activeLineIdx);
+                room.activeLineIdx = Number.isInteger(rawLine) ? Math.max(-1, Math.min(5000, rawLine)) : -1;
+            }
 
             if (b.queue !== undefined) room.queue = sanitizeLiveQueue(b.queue);
-            if (b.armedRegionIdx !== undefined) room.armedRegionIdx = Number.isInteger(Number(b.armedRegionIdx)) ? Number(b.armedRegionIdx) : -1;
+            if (b.armedRegionIdx !== undefined) {
+                const rawArmed = Number(b.armedRegionIdx);
+                room.armedRegionIdx = Number.isInteger(rawArmed) ? Math.max(-1, Math.min(64, rawArmed)) : -1;
+            }
             if (b.armedRegionName !== undefined) room.armedRegionName = String(b.armedRegionName || '').trim().slice(0, 80);
-            if (b.activeRegionIdx !== undefined) room.activeRegionIdx = Number.isInteger(Number(b.activeRegionIdx)) ? Number(b.activeRegionIdx) : -1;
+            if (b.activeRegionIdx !== undefined) {
+                const rawActReg = Number(b.activeRegionIdx);
+                room.activeRegionIdx = Number.isInteger(rawActReg) ? Math.max(-1, Math.min(64, rawActReg)) : -1;
+            }
             if (b.activeRegionName !== undefined) room.activeRegionName = String(b.activeRegionName || '').trim().slice(0, 80);
             if (b.regionModes !== undefined) room.regionModes = sanitizeRegionModes(b.regionModes);
             if (b.isPlaying !== undefined) room.isPlaying = Boolean(b.isPlaying);
@@ -1655,6 +1669,8 @@ function mountWorshipHubV2Routes(app, deps) {
                 const sr = Number(b.scrollRatio);
                 room.scrollRatio = Number.isFinite(sr) ? Math.round(Math.max(0, Math.min(1, sr)) * 1000) / 1000 : 0;
             }
+            if (b.autoScrollActive !== undefined) room.autoScrollActive = Boolean(b.autoScrollActive);
+            if (b.scrollSpeed !== undefined) room.scrollSpeed = normalizeScrollSpeed(b.scrollSpeed);
 
             if (b.cueText !== undefined) {
                 const cue = String(b.cueText || '').trim().slice(0, 120);

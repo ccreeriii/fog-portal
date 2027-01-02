@@ -679,7 +679,7 @@ test('v145 (3): Calendar Frontend Birthdays Layer, Rose-Pink Dot (#EC4899), Filt
     assert.ok(fakeContainer.innerHTML.includes('fog-cal-item-card--birthday'), 'Toggling Birthdays layer back on must restore birthday cards');
 });
 
-test('v145 (4): fog-portal-v253 Cache-Busting Contract across public/sw.js and public/index.html', async t => {
+test('v145 (4): fog-portal-v254 Cache-Busting Contract across public/sw.js and public/index.html', async t => {
     const appCtx = await createIsolatedApplication();
     t.after(() => appCtx.close());
 
@@ -689,7 +689,7 @@ test('v145 (4): fog-portal-v253 Cache-Busting Contract across public/sw.js and p
     assert.equal(swRes.status, 200);
     assert.equal(htmlRes.status, 200);
 
-    assert.ok(swRes.text.includes("CACHE_NAME = 'fog-portal-v253'"), 'sw.js must bump CACHE_NAME to fog-portal-v253');
+    assert.ok(swRes.text.includes("CACHE_NAME = 'fog-portal-v254'"), 'sw.js must bump CACHE_NAME to fog-portal-v254');
     assert.ok(swRes.text.includes('/js/app.js?v=13.42'), 'sw.js must precache /js/app.js?v=13.42');
     assert.ok(swRes.text.includes('/css/fog-theme-unified.css?v=160'), 'sw.js must precache /css/fog-theme-unified.css?v=160');
     assert.ok(swRes.text.includes('/js/fog-calendar.js?v=155'), 'sw.js must precache /js/fog-calendar.js?v=155');

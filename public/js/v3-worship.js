@@ -1,10 +1,10 @@
 // ==============================================================================
-// FIRE OF GOD (FOG) — WORSHIP HUB V2.4 (8-TRACK STAGE TRAXX MIXER EDITION)
-// Features: Official FOG Branding, Crisp SVG Icons, 4-Zone Stage Traxx 4 Layout,
+// FIRE OF GOD (FOG) — WORSHIP HUB V2.6 (LIVE MD MIRROR & REAL-TIME 8-TRACK MIXER)
+// Features: Official FOG Branding, Crisp SVG Icons, 4-Zone FOG Stage Player,
 // 8-Track Mixer (6 Musical Stems + Pitch-Bypass Click + MD Voice Cue), Live
 // Safety Locks, Quantized Audio Regions (Arm-vs-Jump + 40ms Crossfade), Per-Line
 // Timestamp & Scroll Editor, Live Queue + Loop/Autoplay, Bulletproof Offline
-// Mode + Lyrics-Only Timer, & Full MD Sync.
+// Mode + Lyrics-Only Timer, & Continuous Live MD Screen Mirror Sync.
 // Security: 100% delegated DOM events (zero inline dynamic onclick handlers).
 // ==============================================================================
 
@@ -52,6 +52,9 @@ window.V3Worship = {
     },
 
     _liveMode: 'off', // 'off' | 'md' | 'follower'
+    _followerSynced: true,
+    _applyingRemoteScroll: false,
+    _remoteScrollClearTimer: null,
     _live: {
         activeSessions: [],
         pollTimer: null,
@@ -64,7 +67,12 @@ window.V3Worship = {
         followerSynced: true,
         lastRemoteState: null,
         cueVoiceEnabled: true,
-        lastPlayheadBroadcast: 0
+        lastPlayheadBroadcast: 0,
+        lastLiveBroadcast: null,
+        lastBroadcastAt: 0,
+        lastManualScrollRatio: -1,
+        manualScrollSettleTimer: null,
+        lastAppliedScrollRatio: -1
     },
 
     _drag: {
@@ -111,6 +119,8 @@ window.V3Worship = {
         loopEnabled: false,
         hasPlayableAudio: false,
         isSilentTimerMode: false,
+        audioLoadError: '',
+        audioLoadPartialMsg: '',
         beatSnapEnabled: false,
         sections: [],
         regions: [],
@@ -620,8 +630,8 @@ window.V3Worship = {
         bindSetlistSongDrag(document.getElementById('worshipSetlistsContainer'));
         bindSetlistSongDrag(document.getElementById('worshipSetlistDetailModal'));
 
-        // Manual scroll nudge detection inside Stage Player canvas (so auto-scroll never fights user finger)
-        const sheet = document.getElementById('wsStudioChordSheet');
+        // Manual scroll nudge detection & Live MD scroll mirror listener inside Stage Player canvas
+        const sheet = this.getSheetScrollEl();
         if (sheet) {
             const pauseAutoScrollBriefly = () => {
                 if (this._studio.autoScrollRunning) {
@@ -631,6 +641,7 @@ window.V3Worship = {
             sheet.addEventListener('touchstart', pauseAutoScrollBriefly, { passive: true });
             sheet.addEventListener('wheel', pauseAutoScrollBriefly, { passive: true });
             sheet.addEventListener('pointerdown', pauseAutoScrollBriefly, { passive: true });
+            sheet.addEventListener('scroll', () => this.handleSheetScroll(), { passive: true });
         }
 
         // Spacebar shortcut for Tap-to-Sync & Escape to close popovers/modals
@@ -714,7 +725,7 @@ window.V3Worship = {
             case 'auto-convert-edit': return this.autoConvertEditBox();
             case 'insert-sample-chordpro': return this.insertSampleChordPro();
             case 'delete-media-slot': return this.deleteMediaSlot(Number(d.songId), d.slot);
-            // Stage Traxx 4 Focus Player actions
+            // FOG Stage Player actions
             case 'studio-view': return this.setStudioView(d.view);
             case 'toggle-view-expand': return this.toggleViewSwitcherExpand();
             case 'focus-md-cues': return this.openToolsDrawer('md');
@@ -754,6 +765,7 @@ window.V3Worship = {
             case 'stem-solo': return this.toggleStemSolo(d.slot);
             case 'mixer-reset': return this.resetStemsMixer();
             case 'mixer-clear-solo': return this.clearStemsSolo();
+            case 'retry-audio-load': return this.retryAudioLoad();
             case 'test-md-cue': return this.testMdCueTrack();
             // Queue actions
             case 'queue-select': return this.playQueueIndex(Number(d.queueIdx));
@@ -838,6 +850,7 @@ window.V3Worship = {
             (sl.songs || []).forEach((s) => { if (Number(s.song_id || s.id) === sid) applyPatch(s); });
         });
         if (this._studio.song && Number(this._studio.song.id) === sid) applyPatch(this._studio.song);
+        if (this.currentSong && Number(this.currentSong.id) === sid) applyPatch(this.currentSong);
         if (this._data && Array.isArray(this._data.setlists)) {
             this.saveOfflineSnapshot(this._data);
         }
@@ -3279,7 +3292,13 @@ window.V3Worship = {
             st.syncOffset = resp.data.sync_offset;
             st.song.sync_offset = st.syncOffset;
         }
+        // Re-bind metadata directly in memory (NEVER reload or re-decode active AudioBuffers!)
         this.updateCachedSongSyncLocal(st.song.id, st.song);
+        if (opts.saveTimings && !opts.saveRegions && !st.song.audio_regions && Array.isArray(st.sections) && st.sections.length > 0) {
+            const engDur = window.WorshipAudioEngine ? (window.WorshipAudioEngine.getState().duration || 240) : 240;
+            st.regions = this.deriveDefaultRegions(st.sections, st.syncTimings, engDur);
+            this.syncRegionsToEngine();
+        }
         if (!opts.silent) this.showLiveCueToast('Saved sync settings!');
         return true;
     },
@@ -3298,8 +3317,12 @@ window.V3Worship = {
             document.getElementById('wsMixerTapSyncBtn')
         ].forEach((b) => { if (b) b.classList.remove('active'); });
         if (bar) bar.style.display = 'none';
+        st.activeSyncLineIdx = -1;
         this.renderChordProSheet();
         this.renderTimestampEditor();
+        // Immediately bind active highlight to current playhead without reloading audio
+        const curTime = window.WorshipAudioEngine ? (window.WorshipAudioEngine.getState().currentTime || 0) : 0;
+        this.syncActiveLineToTime(curTime);
     },
 
     clearSyncTimings: async function() {
@@ -3391,6 +3414,13 @@ window.V3Worship = {
         this.updateScrollSpeedUi();
         this.renderTimestampEditor();
         this.scheduleAutoSaveScrollOrOffset();
+        if (this.isLiveMdHost()) {
+            this.maybeBroadcastLiveMirror({
+                autoScrollActive: Boolean(this._studio.autoScrollRunning),
+                scrollSpeed: next,
+                scrollRatio: this.getSheetScrollRatio()
+            }, { immediate: true });
+        }
     },
 
     updateScrollSpeedUi: function() {
@@ -3576,8 +3606,9 @@ window.V3Worship = {
         `;
     },
 
-    applyActiveSyncLineVisual: function(matchedIdx) {
-        const sheet = document.getElementById('wsStudioChordSheet');
+    applyActiveSyncLineVisual: function(matchedIdx, opts) {
+        const o = opts || {};
+        const sheet = this.getSheetScrollEl();
         if (!sheet) return;
         if (typeof sheet.querySelectorAll === 'function') {
             sheet.querySelectorAll('.ws-chord-line.is-active-sync, .ws-chord-line.active-line').forEach((el) => {
@@ -3590,12 +3621,15 @@ window.V3Worship = {
             if (activeEl) {
                 activeEl.classList.add('is-active-sync');
                 activeEl.classList.add('active-line');
-                const viewH = Number(sheet.clientHeight) || 400;
-                const targetTop = Math.max(0, (Number(activeEl.offsetTop) || 0) - Math.round(viewH * 0.32));
-                if (typeof sheet.scrollTo === 'function') {
-                    sheet.scrollTo({ top: targetTop, behavior: 'smooth' });
-                } else {
-                    sheet.scrollTop = targetTop;
+                if (!o.skipScroll) {
+                    const viewH = Number(sheet.clientHeight) || 400;
+                    const targetTop = Math.max(0, (Number(activeEl.offsetTop) || 0) - Math.round(viewH * 0.32));
+                    if (o.fromRemote) this.markApplyingRemoteScroll();
+                    if (typeof sheet.scrollTo === 'function') {
+                        sheet.scrollTo({ top: targetTop, behavior: 'smooth' });
+                    } else {
+                        sheet.scrollTop = targetTop;
+                    }
                 }
             }
         }
@@ -3617,8 +3651,19 @@ window.V3Worship = {
         if (matchedIdx === st.activeSyncLineIdx) return matchedIdx;
         st.activeSyncLineIdx = matchedIdx;
         this.applyActiveSyncLineVisual(matchedIdx);
-        if (this._live.mode === 'host' && matchedIdx >= 0) {
-            this.broadcastLiveState({ activeLineIdx: matchedIdx });
+        if (this.isLiveMdHost() && matchedIdx >= 0) {
+            const engState = window.WorshipAudioEngine ? window.WorshipAudioEngine.getState() : { isPlaying: false, currentTime: currentTime || 0 };
+            const activeReg = (st.activeRegionIdx >= 0 && st.regions[st.activeRegionIdx]) ? st.regions[st.activeRegionIdx] : null;
+            this.maybeBroadcastLiveMirror({
+                activeLineIdx: matchedIdx,
+                activeRegionIdx: st.activeRegionIdx,
+                activeRegionName: activeReg ? activeReg.name : '',
+                playheadSec: Math.round((Number(currentTime) || 0) * 100) / 100,
+                isPlaying: Boolean(engState.isPlaying),
+                scrollRatio: this.getSheetScrollRatio(),
+                autoScrollActive: Boolean(st.autoScrollRunning),
+                scrollSpeed: st.scrollSpeed
+            }, { immediate: true });
         }
         return matchedIdx;
     },
@@ -3628,8 +3673,143 @@ window.V3Worship = {
     },
 
     // ==========================================================================
-    // LIVE MD PHONE SYNC (HOST-CLIENT SSE SESSION + OWNERSHIP / STOP RBAC)
+    // LIVE MD PHONE SYNC (HOST-CLIENT SSE SESSION + CONTINUOUS SCREEN MIRROR)
     // ==========================================================================
+    isLiveMdHost: function() {
+        return this._liveMode === 'md' || this._live.mode === 'host';
+    },
+
+    isFollowerSynced: function() {
+        const isFollower = this._liveMode === 'follower' || this._live.mode === 'follower';
+        return isFollower && this._live.followerSynced !== false && this._followerSynced !== false;
+    },
+
+    getSheetScrollEl: function() {
+        return document.getElementById('wsStudioChordSheet')
+            || document.getElementById('wsSheetBody')
+            || (typeof document.querySelector === 'function' ? document.querySelector('.ws-stage-sheet-wrap') : null)
+            || null;
+    },
+
+    getSheetScrollRatio: function() {
+        const sheet = this.getSheetScrollEl();
+        if (!sheet) return 0;
+        const maxScroll = Math.max(0, (Number(sheet.scrollHeight) || 0) - (Number(sheet.clientHeight) || 0));
+        if (maxScroll <= 0) return 0;
+        const ratio = (Number(sheet.scrollTop) || 0) / maxScroll;
+        return Math.round(Math.max(0, Math.min(1, ratio)) * 1000) / 1000;
+    },
+
+    markApplyingRemoteScroll: function() {
+        this._applyingRemoteScroll = true;
+        if (this._remoteScrollClearTimer) clearTimeout(this._remoteScrollClearTimer);
+        this._remoteScrollClearTimer = setTimeout(() => {
+            this._applyingRemoteScroll = false;
+            this._remoteScrollClearTimer = null;
+        }, 260);
+        if (this._remoteScrollClearTimer && typeof this._remoteScrollClearTimer.unref === 'function') {
+            this._remoteScrollClearTimer.unref();
+        }
+    },
+
+    applyRemoteScrollRatio: function(rawRatio) {
+        const sheet = this.getSheetScrollEl();
+        if (!sheet) return false;
+        const clamped = Math.max(0, Math.min(1, Number(rawRatio) || 0));
+        const maxScroll = Math.max(0, (Number(sheet.scrollHeight) || 0) - (Number(sheet.clientHeight) || 0));
+        const targetTop = Math.round(clamped * maxScroll);
+        this.markApplyingRemoteScroll();
+        this._live.lastAppliedScrollRatio = Math.round(clamped * 1000) / 1000;
+        if (typeof sheet.scrollTo === 'function') {
+            sheet.scrollTo({ top: targetTop, behavior: 'smooth' });
+        } else {
+            sheet.scrollTop = targetTop;
+        }
+        return true;
+    },
+
+    maybeBroadcastLiveMirror: function(patch, opts) {
+        if (!this.isLiveMdHost() || !this._live.setlistId) return false;
+        const o = opts || {};
+        const nowMs = Date.now();
+        const throttleMs = Number(o.throttleMs) || 350;
+        const st = this._studio;
+        const engState = window.WorshipAudioEngine
+            ? window.WorshipAudioEngine.getState()
+            : { isPlaying: false, currentTime: 0 };
+        const activeReg = (st.activeRegionIdx >= 0 && st.regions[st.activeRegionIdx]) ? st.regions[st.activeRegionIdx] : null;
+
+        const payload = {
+            activeLineIdx: st.activeSyncLineIdx,
+            activeRegionIdx: st.activeRegionIdx,
+            activeRegionName: activeReg ? activeReg.name : '',
+            playheadSec: Math.round((Number(engState.currentTime) || 0) * 100) / 100,
+            isPlaying: Boolean(engState.isPlaying),
+            scrollRatio: this.getSheetScrollRatio(),
+            autoScrollActive: Boolean(st.autoScrollRunning),
+            scrollSpeed: Number(st.scrollSpeed) || 1.0,
+            ...(patch || {})
+        };
+
+        const prev = this._live.lastLiveBroadcast;
+        if (!o.immediate) {
+            if (nowMs - (this._live.lastBroadcastAt || 0) < throttleMs) return false;
+            if (prev) {
+                const sameLine = prev.activeLineIdx === payload.activeLineIdx;
+                const sameReg = prev.activeRegionIdx === payload.activeRegionIdx;
+                const samePlaying = prev.isPlaying === payload.isPlaying;
+                const sameAuto = prev.autoScrollActive === payload.autoScrollActive;
+                const sameSpeed = Math.abs((prev.scrollSpeed || 1) - (payload.scrollSpeed || 1)) < 0.01;
+                const sameScroll = Math.abs((prev.scrollRatio || 0) - (payload.scrollRatio || 0)) < 0.008;
+                const samePlayhead = Math.abs((prev.playheadSec || 0) - (payload.playheadSec || 0)) < 0.35;
+                if (sameLine && sameReg && samePlaying && sameAuto && sameSpeed && sameScroll && samePlayhead) {
+                    return false;
+                }
+            }
+        }
+
+        this._live.lastLiveBroadcast = { ...payload };
+        this._live.lastBroadcastAt = nowMs;
+        this.broadcastLiveState(payload);
+        return true;
+    },
+
+    handleSheetScroll: function() {
+        if (this._applyingRemoteScroll) return;
+        if (!this.isLiveMdHost() || !this._live.setlistId) return;
+        const ratio = this.getSheetScrollRatio();
+        const prevManual = this._live.lastManualScrollRatio;
+        const delta = prevManual < 0 ? 1 : Math.abs(ratio - prevManual);
+
+        if (delta >= 0.008) {
+            this._live.lastManualScrollRatio = ratio;
+            this.maybeBroadcastLiveMirror({
+                scrollRatio: ratio,
+                autoScrollActive: Boolean(this._studio.autoScrollRunning),
+                scrollSpeed: this._studio.scrollSpeed
+            }, { throttleMs: 280 });
+        }
+
+        if (this._live.manualScrollSettleTimer) clearTimeout(this._live.manualScrollSettleTimer);
+        this._live.manualScrollSettleTimer = setTimeout(() => {
+            this._live.manualScrollSettleTimer = null;
+            if (!this.isLiveMdHost() || this._applyingRemoteScroll) return;
+            const settled = this.getSheetScrollRatio();
+            const lastSent = this._live.lastLiveBroadcast ? this._live.lastLiveBroadcast.scrollRatio : -1;
+            if (lastSent < 0 || Math.abs(settled - lastSent) >= 0.008) {
+                this._live.lastManualScrollRatio = settled;
+                this.maybeBroadcastLiveMirror({
+                    scrollRatio: settled,
+                    autoScrollActive: Boolean(this._studio.autoScrollRunning),
+                    scrollSpeed: this._studio.scrollSpeed
+                }, { immediate: true });
+            }
+        }, 320);
+        if (this._live.manualScrollSettleTimer && typeof this._live.manualScrollSettleTimer.unref === 'function') {
+            this._live.manualScrollSettleTimer.unref();
+        }
+    },
+
     startLiveActivePolling: function() {
         this.stopLiveActivePolling();
         if (this._isOffline) return;
@@ -3739,6 +3919,9 @@ window.V3Worship = {
                 activeLineIdx: st.activeSyncLineIdx,
                 isPlaying: Boolean(engState.isPlaying),
                 playheadSec: engState.currentTime || 0,
+                scrollRatio: this.getSheetScrollRatio(),
+                autoScrollActive: Boolean(st.autoScrollRunning),
+                scrollSpeed: st.scrollSpeed || 1.0,
                 sectionIdx: st.activeSectionIdx,
                 sectionName: ''
             })
@@ -3803,6 +3986,8 @@ window.V3Worship = {
         this._live.mode = 'follower';
         this._liveMode = 'follower';
         this._live.followerSynced = true;
+        this._followerSynced = true;
+        this._live.lastAppliedScrollRatio = -1;
         this._live.setlistId = setlistId;
         this._live.lastCueSeq = 0;
         this._live.lastRemoteState = initState;
@@ -3814,20 +3999,26 @@ window.V3Worship = {
         await this.playLineupPlaylist(setlistId, startIdx);
         this.connectLiveStream(setlistId);
         if (initState && initState.active) {
-            await this.applyFollowerLiveState(initState);
+            await this.applyFollowerLiveState(initState, { forceSnap: true });
         }
         this.renderStageLiveUi();
         this.showLiveCueToast('Joined Live MD \u2014 Synced with Musical Director');
     },
 
     toggleFollowerSync: async function() {
-        if (this._live.mode !== 'follower') return;
-        this._live.followerSynced = !this._live.followerSynced;
+        if (this._live.mode !== 'follower' && this._liveMode !== 'follower') return;
+        const nextSynced = !(this._live.followerSynced && this._followerSynced);
+        this._live.followerSynced = nextSynced;
+        this._followerSynced = nextSynced;
         this.renderStageLiveUi();
-        if (this._live.followerSynced && this._live.lastRemoteState) {
-            await this.applyFollowerLiveState(this._live.lastRemoteState);
+        if (nextSynced) {
+            if (this._live.lastRemoteState) {
+                await this.applyFollowerLiveState(this._live.lastRemoteState, { forceSnap: true });
+            }
             this.showLiveCueToast('Re-Synced to Musical Director');
         } else {
+            this.stopAutoScroll();
+            this._applyingRemoteScroll = false;
             this.showLiveCueToast('Free Browse \u2014 Tap "Free" to Re-Sync to MD');
         }
     },
@@ -3878,14 +4069,15 @@ window.V3Worship = {
         }
     },
 
-    applyFollowerLiveState: async function(state) {
+    applyFollowerLiveState: async function(state, opts) {
         if (!state) return;
+        const o = opts || {};
         if (!state.active) {
             this.showLiveCueToast('Live MD session ended.');
             this.leaveLiveMdSession();
             return;
         }
-        if (!this._live.followerSynced) return;
+        if (!this.isFollowerSynced()) return;
 
         const st = this._studio;
         // Preserve musician's own view (Chords/1-4-5/Lyrics), personal Capo, fontSize, Dark/Light theme & local Cue mute!
@@ -3937,18 +4129,81 @@ window.V3Worship = {
         if (Number.isInteger(state.armedRegionIdx)) {
             st.armedRegionIdx = state.armedRegionIdx;
         }
+
         const hasLineSync = Number.isInteger(state.activeLineIdx) && state.activeLineIdx >= 0;
-        if (hasLineSync && state.activeLineIdx !== st.activeSyncLineIdx) {
-            st.activeSyncLineIdx = state.activeLineIdx;
-            this.applyActiveSyncLineVisual(state.activeLineIdx);
-        }
-        if (Number.isInteger(state.activeRegionIdx) && state.activeRegionIdx >= 0 && state.activeRegionIdx !== st.activeRegionIdx) {
+        const lineChanged = hasLineSync && (o.forceSnap || state.activeLineIdx !== st.activeSyncLineIdx);
+        const hasScrollRatio = typeof state.scrollRatio === 'number' && Number.isFinite(state.scrollRatio);
+        const scrollRatioChanged = hasScrollRatio && (
+            o.forceSnap
+            || this._live.lastAppliedScrollRatio < 0
+            || Math.abs(state.scrollRatio - this._live.lastAppliedScrollRatio) >= 0.008
+        );
+        const regionChanged = Number.isInteger(state.activeRegionIdx) && state.activeRegionIdx >= 0 && (o.forceSnap || state.activeRegionIdx !== st.activeRegionIdx);
+
+        if (regionChanged) {
             st.activeRegionIdx = state.activeRegionIdx;
-            if (!hasLineSync) this.scrollToSectionByNameOrIdx(state.activeRegionIdx, state.activeRegionName);
-        } else if (!hasLineSync && Number.isInteger(state.sectionIdx) && state.sectionIdx >= 0 && state.sectionIdx !== st.activeSectionIdx) {
+        }
+
+        // Apply exact .active-line highlight and smooth scroll mirror without feedback loops
+        const preferScrollRatio = hasScrollRatio && (
+            Boolean(state.autoScrollActive)
+            || Boolean(o.forceSnap && state.scrollRatio > 0)
+            || (!lineChanged && scrollRatioChanged)
+        );
+
+        if (lineChanged) {
+            st.activeSyncLineIdx = state.activeLineIdx;
+            this.applyActiveSyncLineVisual(state.activeLineIdx, {
+                fromRemote: true,
+                skipScroll: preferScrollRatio
+            });
+        }
+
+        if (preferScrollRatio) {
+            this.applyRemoteScrollRatio(state.scrollRatio);
+        } else if (!hasLineSync && regionChanged) {
+            this.markApplyingRemoteScroll();
+            this.scrollToSectionByNameOrIdx(state.activeRegionIdx, state.activeRegionName);
+        } else if (!hasLineSync && !hasScrollRatio && Number.isInteger(state.sectionIdx) && state.sectionIdx >= 0 && state.sectionIdx !== st.activeSectionIdx) {
+            this.markApplyingRemoteScroll();
             this.jumpToSection(state.sectionIdx, false);
         }
+
         this.renderSectionRibbon();
+
+        // Mirror MD playhead readout & Playing / Auto-Scrolling live indicator on follower
+        const localEng = window.WorshipAudioEngine ? window.WorshipAudioEngine.getState() : { isPlaying: false, duration: 240 };
+        if (!localEng.isPlaying && typeof state.playheadSec === 'number' && Number.isFinite(state.playheadSec)) {
+            const curEl = document.getElementById('wsDeckTimeCur');
+            const seekEl = document.getElementById('wsDeckSeek');
+            const remEl = document.getElementById('wsDeckTimeRem');
+            const dur = Number(localEng.duration) > 0 ? Number(localEng.duration) : 240;
+            if (curEl) curEl.innerText = this.fmtTime(state.playheadSec);
+            if (seekEl) {
+                if (dur > 0) seekEl.max = dur;
+                seekEl.value = Math.max(0, Math.min(dur, state.playheadSec));
+            }
+            if (remEl && dur > 0) {
+                remEl.innerText = '-' + this.fmtTime(Math.max(0, dur - state.playheadSec));
+            }
+        }
+        const modePill = document.getElementById('wsPlaybarModeBadge');
+        if (modePill) {
+            if (state.autoScrollActive) {
+                modePill.style.display = 'inline-block';
+                modePill.innerText = `MD Auto-Scrolling (${(Number(state.scrollSpeed) || 1.0).toFixed(1)}x)`;
+            } else if (state.isPlaying) {
+                modePill.style.display = 'inline-block';
+                modePill.innerText = 'MD Playing';
+            }
+        }
+        const livePill = document.getElementById('wsStageLivePill');
+        if (livePill && (this._live.mode === 'follower' || this._liveMode === 'follower')) {
+            livePill.style.display = 'inline-flex';
+            if (state.autoScrollActive) livePill.innerText = 'LIVE MD · Auto-Scrolling';
+            else if (state.isPlaying) livePill.innerText = 'LIVE MD · Playing';
+            else livePill.innerText = 'LIVE MD';
+        }
 
         if (state.cueSeq && state.cueSeq > this._live.lastCueSeq && state.cueText) {
             this._live.lastCueSeq = state.cueSeq;
@@ -3961,7 +4216,7 @@ window.V3Worship = {
     },
 
     broadcastLiveState: async function(patch) {
-        if (this._live.mode !== 'host' || !this._live.setlistId) return;
+        if (!this.isLiveMdHost() || !this._live.setlistId) return;
         await this.api(`/api/worship/v2/live/${this._live.setlistId}/state`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -4030,9 +4285,11 @@ window.V3Worship = {
         this._live.mode = 'off';
         this._liveMode = 'off';
         this._live.followerSynced = true;
+        this._followerSynced = true;
         this._live.setlistId = 0;
         this._live.viewerCount = 0;
         this._live.lastRemoteState = null;
+        this._live.lastAppliedScrollRatio = -1;
         this.renderStageLiveUi();
     },
 
@@ -4172,7 +4429,7 @@ window.V3Worship = {
     },
 
     // ==========================================================================
-    // STAGE TRAXX 95% FULLSCREEN FOCUS PLAYER + WAKE LOCK + AUDIO DECK
+    // FOG STAGE PLAYER (95% FULLSCREEN FOCUS + WAKE LOCK + AUDIO DECK)
     // ==========================================================================
     requestWakeLock: async function() {
         try {
@@ -4292,7 +4549,7 @@ window.V3Worship = {
     },
 
     // ==========================================================================
-    // STAGE TRAXX 4 LIVE QUEUE, LOOP SONG & AUTOPLAY
+    // FOG STAGE PLAYER LIVE QUEUE, LOOP SONG & AUTOPLAY
     // ==========================================================================
     renderQueuePanel: function() {
         const box = document.getElementById('wsStageQueuePanel');
@@ -4485,6 +4742,9 @@ window.V3Worship = {
 
         const st = this._studio;
         st.song = song;
+        this.currentSong = song;
+        st.audioLoadError = '';
+        st.audioLoadPartialMsg = '';
         if (Array.isArray(playlist) && playlist.length > 0) {
             st.queue = playlist.map((p, i) => ({
                 uid: p.uid || `q_${i}_${p.songId}`,
@@ -4650,7 +4910,8 @@ window.V3Worship = {
         }
     },
 
-    setupStudioMedia: async function(song) {
+    setupStudioMedia: async function(song, opts) {
+        const o = opts || {};
         const ytBox = document.getElementById('wsStudioYtContainer');
         const toggleYtBtn = document.getElementById('wsToggleYtBtn');
         const loadMsg = document.getElementById('wsDeckLoadStatus');
@@ -4658,6 +4919,9 @@ window.V3Worship = {
         const modeBadge = document.getElementById('wsDeckModeBadge');
 
         if (ytBox) { ytBox.innerHTML = ''; ytBox.style.display = 'none'; }
+
+        this._studio.audioLoadError = '';
+        this._studio.audioLoadPartialMsg = '';
 
         const trackMap = {};
         if (song.stem_vocals_path) trackMap.vocals = `/api/worship/v2/media/${song.stem_vocals_path}`;
@@ -4679,9 +4943,24 @@ window.V3Worship = {
         this._studio.isSilentTimerMode = !hasAudio;
         if (toggleYtBtn) toggleYtBtn.style.display = hasYt ? 'inline-flex' : 'none';
 
-        const activateSilentFallback = (note) => {
+        const renderLoadStatusWithRetry = (text, showRetry) => {
+            if (!loadMsg) return;
+            if (!text) {
+                loadMsg.style.display = 'none';
+                loadMsg.innerHTML = '';
+                return;
+            }
+            loadMsg.style.display = 'flex';
+            loadMsg.innerHTML = `
+                <span>${this.esc(text)}</span>
+                ${showRetry ? `<button type="button" class="ws-mixer-btn ws-retry-audio-btn" data-action="retry-audio-load">Retry Audio Load</button>` : ''}
+            `;
+        };
+
+        const activateSilentFallback = (note, showRetry) => {
             this._studio.hasPlayableAudio = false;
             this._studio.isSilentTimerMode = true;
+            this._studio.audioLoadError = showRetry ? (note || 'Audio could not be loaded.') : '';
             const maxSync = (this._studio.syncTimings || []).reduce((acc, t) => Math.max(acc, Number(t.time) || 0), 0);
             const estDur = Math.max(180, Math.ceil(maxSync + 20));
             if (window.WorshipAudioEngine && typeof window.WorshipAudioEngine.configureSilentTimer === 'function') {
@@ -4689,26 +4968,41 @@ window.V3Worship = {
             }
             if (modePill) { modePill.style.display = 'inline-block'; modePill.innerText = 'Lyrics Timer'; }
             if (modeBadge) modeBadge.innerText = 'Lyrics Timer + Click & MD Cue Mixer';
-            if (loadMsg) {
-                loadMsg.style.display = note ? 'block' : 'none';
-                loadMsg.innerText = note || '';
-            }
+            renderLoadStatusWithRetry(note || '', Boolean(showRetry));
             this.renderStemsMixer([]);
         };
+
+        // Always keep the 8-Track Mixer strips visible even while loading
+        this.renderStemsMixer([]);
 
         if (hasAudio && window.WorshipAudioEngine) {
             if (modePill) modePill.style.display = 'none';
             if (loadMsg) {
                 loadMsg.style.display = 'block';
-                loadMsg.innerText = 'Decoding 8-track audio buffers for real-time Stage Traxx mixer...';
+                loadMsg.innerText = 'Loading 8-track audio for Real-Time Mixer...';
             }
             try {
-                const res = await window.WorshipAudioEngine.loadTracks(trackMap);
-                if (!res.ok) throw new Error(res.error || 'Could not decode audio.');
-                if (loadMsg) loadMsg.style.display = 'none';
+                const res = await window.WorshipAudioEngine.loadTracks(trackMap, {
+                    songId: song.id,
+                    forceReload: Boolean(o.forceReload)
+                });
+                // Ignore superseded load from a previous song switch (prevents false "Load failed")
+                if (res && res.stale) return;
+                if (!res || !res.ok) throw new Error((res && res.error) || 'Could not decode audio.');
+
                 const musicalCount = Array.isArray(res.musicalStems) ? res.musicalStems.length : 0;
+                if (res.partial && Array.isArray(res.failedTracks) && res.failedTracks.length > 0) {
+                    const skipped = res.failedTracks.map((t) => t.slot).join(', ');
+                    this._studio.audioLoadPartialMsg = `Skipped track(s): ${skipped}. Loaded tracks remain playable.`;
+                    renderLoadStatusWithRetry(this._studio.audioLoadPartialMsg, true);
+                } else {
+                    renderLoadStatusWithRetry('', false);
+                }
+
                 if (modeBadge) {
-                    if (musicalCount > 0) {
+                    if (res.html5Fallback) {
+                        modeBadge.innerText = 'Real-Time Mixer (Mobile Stream Mode)';
+                    } else if (musicalCount > 0) {
                         modeBadge.innerText = `8-Track Stage Mixer (${musicalCount} Stem${musicalCount === 1 ? '' : 's'} + Click/Cue)`;
                     } else if (res.hasMain) {
                         modeBadge.innerText = '8-Track Mixer (Full Track + Click/Cue)';
@@ -4721,11 +5015,23 @@ window.V3Worship = {
                 this.updateDeckPitchLabel();
                 this.renderStemsMixer(res.stems || []);
             } catch (err) {
-                activateSilentFallback(`Offline/Audio fallback (${err.message}). Lyrics-Only Timer active.`);
+                activateSilentFallback(`Audio fallback (${(err && err.message) || 'Load failed'}). Lyrics-Only Timer active.`, true);
             }
         } else {
-            activateSilentFallback('');
+            activateSilentFallback('', false);
         }
+    },
+
+    retryAudioLoad: async function() {
+        if (!this._studio.song) return;
+        if (window.WorshipAudioEngine && typeof window.WorshipAudioEngine.clearTrackCache === 'function') {
+            window.WorshipAudioEngine.clearTrackCache();
+        }
+        await this.setupStudioMedia(this._studio.song, { forceReload: true });
+    },
+
+    renderMixerStrips: function(availableStems) {
+        return this.renderStemsMixer(availableStems);
     },
 
     renderStemsMixer: function(availableStems) {
@@ -4844,6 +5150,12 @@ window.V3Worship = {
         }));
 
         box.style.display = 'grid';
+        const retryBarHtml = (this._studio.audioLoadError || this._studio.audioLoadPartialMsg) ? `
+            <div class="ws-mixer-status-bar">
+                <span>${this.esc(this._studio.audioLoadError || this._studio.audioLoadPartialMsg)}</span>
+                <button type="button" class="ws-mixer-btn ws-retry-audio-btn" data-action="retry-audio-load">Retry Audio Load</button>
+            </div>
+        ` : '';
         box.innerHTML = `
             <div class="ws-mixer-header">
                 <span class="ws-mixer-title">${this.renderIcon('sliders')}<span>8-Track Mixer</span></span>
@@ -4852,6 +5164,7 @@ window.V3Worship = {
                     <button type="button" class="ws-mixer-btn" data-action="mixer-reset">Reset Mix</button>
                 </div>
             </div>
+            ${retryBarHtml}
             ${stripsHtml.join('')}
         `;
     },
@@ -4941,6 +5254,15 @@ window.V3Worship = {
     bindAudioCallbacks: function() {
         if (!window.WorshipAudioEngine) return;
         window.WorshipAudioEngine.setCallbacks({
+            onLoadProgress: (done, total) => {
+                const loadMsg = document.getElementById('wsDeckLoadStatus');
+                if (!loadMsg || !total) return;
+                loadMsg.style.display = 'block';
+                const currentNum = Math.min(total, (Number(done) || 0) + 1);
+                loadMsg.innerText = done >= total
+                    ? `Loaded ${total}/${total} audio tracks for Real-Time Mixer.`
+                    : `Loading audio track ${currentNum}/${total}...`;
+            },
             onTimeUpdate: (cur, dur) => {
                 const seek = document.getElementById('wsDeckSeek');
                 const curEl = document.getElementById('wsDeckTimeCur');
@@ -4962,6 +5284,15 @@ window.V3Worship = {
                     this.updateTapSyncClock(cur);
                 }
                 this.syncActiveLineToTime(cur);
+                if (this.isLiveMdHost()) {
+                    const isPlayingNow = window.WorshipAudioEngine ? Boolean(window.WorshipAudioEngine.getState().isPlaying) : false;
+                    if (isPlayingNow || this._studio.autoScrollRunning) {
+                        this.maybeBroadcastLiveMirror({
+                            playheadSec: Math.round((Number(cur) || 0) * 100) / 100,
+                            isPlaying: isPlayingNow
+                        }, { throttleMs: 500 });
+                    }
+                }
             },
             onStateChange: (state) => {
                 const dockPlay = document.getElementById('wsDockPlayBtn');
@@ -4979,19 +5310,18 @@ window.V3Worship = {
                     remEl.classList.toggle('is-ending-soon', Boolean(state.isPlaying && rem <= 30 && rem > 0));
                 }
                 this.applySafetyLocksUi();
-                if (this._live.mode === 'host') {
-                    const nowMs = Date.now();
-                    if (nowMs - this._live.lastPlayheadBroadcast > 400) {
-                        this._live.lastPlayheadBroadcast = nowMs;
-                        this.broadcastLiveState({
-                            isPlaying: Boolean(state.isPlaying),
-                            playheadSec: Math.round((state.currentTime || 0) * 100) / 100
-                        });
-                    }
+                if (this.isLiveMdHost()) {
+                    const prevPlaying = this._live.lastLiveBroadcast ? this._live.lastLiveBroadcast.isPlaying : null;
+                    const playToggled = prevPlaying !== null && prevPlaying !== Boolean(state.isPlaying);
+                    this.maybeBroadcastLiveMirror({
+                        isPlaying: Boolean(state.isPlaying),
+                        playheadSec: Math.round((state.currentTime || 0) * 100) / 100
+                    }, { immediate: playToggled, throttleMs: 400 });
                 }
             },
             onRegionChange: (info) => {
                 if (!info) return;
+                const prevRegionIdx = this._studio.activeRegionIdx;
                 this._studio.activeRegionIdx = Number.isInteger(info.activeRegionIdx) ? info.activeRegionIdx : -1;
                 this._studio.armedRegionIdx = Number.isInteger(info.armedRegionIdx) ? info.armedRegionIdx : -1;
                 this.renderSectionRibbon();
@@ -5001,6 +5331,13 @@ window.V3Worship = {
                 }
                 if (info.reason === 'pause') {
                     this.showLiveCueToast('Paused at section end');
+                }
+                // Immediately mirror natural region transitions during playback to synced followers
+                if (this.isLiveMdHost() && this._studio.activeRegionIdx >= 0 && this._studio.activeRegionIdx !== prevRegionIdx) {
+                    this.maybeBroadcastLiveMirror({
+                        activeRegionIdx: this._studio.activeRegionIdx,
+                        activeRegionName: (info.activeRegion && info.activeRegion.name) || ''
+                    }, { immediate: true });
                 }
             },
             onRegionTransition: (meta) => {
@@ -5231,12 +5568,20 @@ window.V3Worship = {
             this.stopAutoScroll();
             return;
         }
-        const sheet = document.getElementById('wsStudioChordSheet');
+        const sheet = this.getSheetScrollEl();
         if (!sheet) return;
         this._studio.autoScrollRunning = true;
         this._studio.autoScrollLastTs = 0;
         this._studio.autoScrollAccum = 0;
         if (btn) btn.classList.add('active');
+
+        if (this.isLiveMdHost()) {
+            this.maybeBroadcastLiveMirror({
+                autoScrollActive: true,
+                scrollSpeed: this._studio.scrollSpeed,
+                scrollRatio: this.getSheetScrollRatio()
+            }, { immediate: true });
+        }
 
         const stepScroll = (ts) => {
             if (!this._studio.autoScrollRunning) return;
@@ -5253,6 +5598,13 @@ window.V3Worship = {
                     this._studio.autoScrollAccum -= whole;
                     sheet.scrollTop += whole;
                 }
+                if (this.isLiveMdHost()) {
+                    this.maybeBroadcastLiveMirror({
+                        autoScrollActive: true,
+                        scrollSpeed: this._studio.scrollSpeed,
+                        scrollRatio: this.getSheetScrollRatio()
+                    }, { throttleMs: 350 });
+                }
                 if (sheet.scrollTop + sheet.clientHeight >= sheet.scrollHeight - 2) {
                     this.stopAutoScroll();
                     return;
@@ -5260,10 +5612,13 @@ window.V3Worship = {
             }
             this._studio.autoScrollRaf = requestAnimationFrame(stepScroll);
         };
-        this._studio.autoScrollRaf = requestAnimationFrame(stepScroll);
+        if (typeof requestAnimationFrame === 'function') {
+            this._studio.autoScrollRaf = requestAnimationFrame(stepScroll);
+        }
     },
 
     stopAutoScroll: function() {
+        const wasRunning = Boolean(this._studio.autoScrollRunning);
         this._studio.autoScrollRunning = false;
         if (this._studio.autoScrollRaf) {
             if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this._studio.autoScrollRaf);
@@ -5271,6 +5626,13 @@ window.V3Worship = {
         }
         const btn = document.getElementById('wsAutoScrollBtn');
         if (btn) btn.classList.remove('active');
+        if (wasRunning && this.isLiveMdHost()) {
+            this.maybeBroadcastLiveMirror({
+                autoScrollActive: false,
+                scrollSpeed: this._studio.scrollSpeed,
+                scrollRatio: this.getSheetScrollRatio()
+            }, { immediate: true });
+        }
     },
 
     toggleStudioMetronome: async function() {

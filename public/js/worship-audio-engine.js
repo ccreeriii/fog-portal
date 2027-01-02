@@ -1,10 +1,11 @@
 // ==============================================================================
-// FOG WORSHIP HUB V2.4 — STAGE TRAXX 8-TRACK AUDIO, REGIONS & SILENT ENGINE
+// FOG WORSHIP HUB V2.6 — 8-TRACK REAL-TIME AUDIO, REGIONS & SILENT ENGINE
 // Supports Single MP3 + 8-Track Stage Mixer (6 Musical Stems + Click + MD Cue),
 // Separate Pitch Bus vs. Pitch-Bypass Utility Bus, Unified 8-Track Mute & Solo,
 // Pitch Shift (-6..+6), Tempo (0.75x..1.15x), A-B Loop, Quantized Audio Regions
-// (Arm-vs-Jump + 40ms anti-click micro-crossfade), Offline Cue Tones, Metronome,
-// & Lyrics-Only Silent Timer.
+// (Arm-vs-Jump + 40ms anti-click micro-crossfade), Sequential iOS-Safe Decoding,
+// In-Memory Track Cache, Race-Safe Load Token, Single-Track HTML5 Audio Fallback,
+// Offline Cue Tones, Metronome, & Lyrics-Only Silent Timer.
 // ==============================================================================
 
 window.WorshipAudioEngine = (function() {
@@ -30,7 +31,17 @@ window.WorshipAudioEngine = (function() {
     let buffers = {};
     let activeSources = {};
     let stemGains = {};
-    let mode = 'none'; // 'single' | 'stems' | 'silent' | 'none'
+    let mode = 'none'; // 'single' | 'stems' | 'html5' | 'silent' | 'none'
+
+    // Race-safe load token, AbortController, decoded track cache & HTML5 streaming fallback
+    let _loadToken = 0;
+    let _abortController = null;
+    let _loadedSignature = '';
+    let _loadedSongId = null;
+    let _htmlAudio = null;
+    let _htmlAudioUrl = '';
+    let _lastFailedTracks = [];
+    let _lastLoadError = '';
 
     const stemState = {
         vocals: { volume: 1.0, muted: false, solo: false },
@@ -73,7 +84,7 @@ window.WorshipAudioEngine = (function() {
     let loopEnd = 0;
     let rafId = null;
 
-    // Quantized Audio Regions state (Stage Traxx 4 Arm-vs-Jump)
+    // Quantized Audio Regions state (Arm-vs-Jump)
     let regions = [];
     let activeRegionIdx = -1;
     let armedRegionIdx = -1;
@@ -152,7 +163,7 @@ window.WorshipAudioEngine = (function() {
 
             if (ctx.audioWorklet && typeof AudioWorkletNode !== 'undefined') {
                 try {
-                    await ctx.audioWorklet.addModule('/js/worship-pitch-worklet.js?v=253');
+                    await ctx.audioWorklet.addModule('/js/worship-pitch-worklet.js?v=254');
                     workletLoaded = true;
                     pitchNode = new AudioWorkletNode(ctx, 'worship-pitch-shifter', {
                         numberOfInputs: 1,
@@ -279,6 +290,13 @@ window.WorshipAudioEngine = (function() {
                 g.gain.value = gainVal;
             }
         });
+        if (mode === 'html5' && _htmlAudio) {
+            const mainGain = getTrackEffectiveGain('main');
+            try {
+                _htmlAudio.muted = mainGain <= 0.0001;
+                _htmlAudio.volume = Math.max(0, Math.min(1, mainGain));
+            } catch (_) {}
+        }
     }
 
     function getClickGain() {
@@ -338,6 +356,20 @@ window.WorshipAudioEngine = (function() {
         }
     }
 
+    function teardownHtmlAudio() {
+        if (!_htmlAudio) return;
+        try {
+            _htmlAudio.onended = null;
+            _htmlAudio.onerror = null;
+            _htmlAudio.pause();
+            _htmlAudio.removeAttribute && _htmlAudio.removeAttribute('src');
+            _htmlAudio.src = '';
+            if (typeof _htmlAudio.load === 'function') _htmlAudio.load();
+        } catch (_) {}
+        _htmlAudio = null;
+        _htmlAudioUrl = '';
+    }
+
     function teardownSources() {
         Object.keys(activeSources).forEach((k) => {
             try {
@@ -367,6 +399,11 @@ window.WorshipAudioEngine = (function() {
     }
 
     function getCurrentTime() {
+        if (mode === 'html5' && _htmlAudio) {
+            const t = Number(_htmlAudio.currentTime);
+            const safeT = Number.isFinite(t) ? t : offsetSec;
+            return duration > 0 ? Math.min(safeT, duration) : safeT;
+        }
         if (!isPlaying) return Math.min(offsetSec, duration);
         if (mode === 'silent') {
             const elapsed = ((nowPerfMs() - silentStartPerf) / 1000) * tempo;
@@ -413,6 +450,19 @@ window.WorshipAudioEngine = (function() {
         if (mode === 'silent') {
             offsetSec = clamped;
             silentStartPerf = nowPerfMs();
+            const newIdx = findRegionAtTime(clamped);
+            if (newIdx !== activeRegionIdx) {
+                activeRegionIdx = newIdx;
+                notifyRegionChange(transitionMeta);
+            }
+            if (callbacks.onTimeUpdate) callbacks.onTimeUpdate(clamped, duration);
+            if (transitionMeta && callbacks.onRegionTransition) callbacks.onRegionTransition(transitionMeta);
+            return;
+        }
+
+        if (mode === 'html5' && _htmlAudio) {
+            offsetSec = clamped;
+            try { _htmlAudio.currentTime = clamped; } catch (_) {}
             const newIdx = findRegionAtTime(clamped);
             if (newIdx !== activeRegionIdx) {
                 activeRegionIdx = newIdx;
@@ -593,10 +643,13 @@ window.WorshipAudioEngine = (function() {
                 loopStart,
                 loopEnd,
                 availableStems: TRACK_ORDER.filter((k) => Boolean(buffers[k])),
-                loadedTracks: Object.keys(buffers),
-                hasMainTrack: Boolean(buffers.main),
+                loadedTracks: mode === 'html5' ? ['main'] : Object.keys(buffers),
+                hasMainTrack: Boolean(buffers.main) || mode === 'html5',
                 hasClickAudio: Boolean(buffers.click),
                 hasCueAudio: Boolean(buffers.cues),
+                html5Fallback: mode === 'html5',
+                failedTracks: _lastFailedTracks.slice(),
+                lastLoadError: _lastLoadError,
                 anySolo: hasAnySolo(),
                 trackOrder: TRACK_ORDER.slice(),
                 stemState: JSON.parse(JSON.stringify(stemState)),
@@ -608,26 +661,108 @@ window.WorshipAudioEngine = (function() {
         }
     }
 
-    async function fetchAndDecode(url) {
-        const res = await fetch(url, { credentials: 'same-origin' });
+    function waitMs(ms) {
+        return new Promise((resolve) => {
+            const t = setTimeout(resolve, ms);
+            if (t && typeof t.unref === 'function') t.unref();
+        });
+    }
+
+    async function fetchAndDecodeOnce(url, signal) {
+        const fetchOpts = { credentials: 'same-origin', cache: 'no-store' };
+        if (signal) fetchOpts.signal = signal;
+        const res = await fetch(url, fetchOpts);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const arr = await res.arrayBuffer();
         return await ctx.decodeAudioData(arr);
     }
 
-    async function loadTracks(trackMap) {
-        stop();
-        await ensureContext();
-        buffers = {};
-        duration = 0;
-        offsetSec = 0;
-        loopEnabled = false;
-        loopStart = 0;
-        loopEnd = 0;
-        activeRegionIdx = -1;
-        armedRegionIdx = -1;
-        repeatOnceConsumed.clear();
+    async function fetchAndDecode(url, signal, myToken) {
+        try {
+            return await fetchAndDecodeOnce(url, signal);
+        } catch (firstErr) {
+            if ((firstErr && firstErr.name === 'AbortError') || (myToken !== undefined && myToken !== _loadToken)) {
+                throw firstErr;
+            }
+            // Retry once after 350ms to recover from transient mobile/iOS Safari network hiccups
+            await waitMs(350);
+            if (myToken !== undefined && myToken !== _loadToken) {
+                const abortErr = new Error('Stale load cancelled');
+                abortErr.name = 'AbortError';
+                throw abortErr;
+            }
+            return await fetchAndDecodeOnce(url, signal);
+        }
+    }
 
+    function tryLoadHtml5Fallback(url, myToken) {
+        return new Promise((resolve) => {
+            let el = null;
+            try {
+                if (typeof document !== 'undefined' && typeof document.createElement === 'function') {
+                    el = document.createElement('audio');
+                } else if (typeof Audio !== 'undefined') {
+                    el = new Audio();
+                }
+            } catch (_) {
+                el = null;
+            }
+            if (!el) return resolve({ ok: false, error: 'HTML5 Audio unavailable' });
+
+            let settled = false;
+            const finish = (result) => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timeoutId);
+                try {
+                    el.onloadedmetadata = null;
+                    el.oncanplay = null;
+                    el.onerror = null;
+                } catch (_) {}
+                resolve(result);
+            };
+
+            const timeoutId = setTimeout(() => {
+                if (myToken !== _loadToken) return finish({ ok: false, stale: true });
+                const dur = Number(el.duration);
+                if (Number.isFinite(dur) && dur > 0) {
+                    return finish({ ok: true, el, duration: dur });
+                }
+                finish({ ok: false, error: 'Audio stream load timed out' });
+            }, 6000);
+            if (timeoutId && typeof timeoutId.unref === 'function') timeoutId.unref();
+
+            el.controls = false;
+            el.preload = 'auto';
+            try { el.crossOrigin = 'use-credentials'; } catch (_) {}
+
+            const onReady = () => {
+                if (myToken !== _loadToken) return finish({ ok: false, stale: true });
+                const dur = Number(el.duration);
+                finish({ ok: true, el, duration: (Number.isFinite(dur) && dur > 0) ? dur : 240 });
+            };
+            el.onloadedmetadata = onReady;
+            el.oncanplay = onReady;
+            el.onerror = () => {
+                if (myToken !== _loadToken) return finish({ ok: false, stale: true });
+                finish({ ok: false, error: 'HTML5 audio playback failed' });
+            };
+
+            el.src = url;
+            try { if (typeof el.load === 'function') el.load(); } catch (_) {}
+        });
+    }
+
+    function buildTrackSignature(normalizedMap, songId) {
+        const sortedEntries = Object.keys(normalizedMap).sort().map((k) => [k, normalizedMap[k]]);
+        return JSON.stringify({
+            songId: (songId !== undefined && songId !== null) ? Number(songId) || String(songId) : null,
+            tracks: sortedEntries
+        });
+    }
+
+    async function loadTracks(trackMap, opts) {
+        const loadOpts = opts || {};
         // Normalize keys (map 'cue' -> 'cues') and filter non-empty URLs
         const normalizedMap = {};
         Object.entries(trackMap || {}).forEach(([rawKey, url]) => {
@@ -638,6 +773,78 @@ window.WorshipAudioEngine = (function() {
             }
         });
 
+        const songId = loadOpts.songId !== undefined ? loadOpts.songId : null;
+        const signature = buildTrackSignature(normalizedMap, songId);
+
+        // Reuse already-decoded buffers when loading the exact same song tracks (zero re-fetch / re-decode)
+        if (!loadOpts.forceReload && signature && signature === _loadedSignature) {
+            if ((mode === 'stems' || mode === 'single') && Object.keys(buffers).length > 0) {
+                if (!loadOpts.keepPlayback) stop();
+                notifyState();
+                return {
+                    ok: true,
+                    cached: true,
+                    mode,
+                    duration,
+                    stems: Object.keys(buffers),
+                    musicalStems: MUSICAL_STEM_ORDER.filter((k) => Boolean(buffers[k])),
+                    utilityTracks: UTILITY_TRACK_ORDER.filter((k) => Boolean(buffers[k])),
+                    hasMain: Boolean(buffers.main),
+                    failedTracks: _lastFailedTracks.slice(),
+                    partial: _lastFailedTracks.length > 0
+                };
+            }
+            if (mode === 'html5' && _htmlAudio) {
+                if (!loadOpts.keepPlayback) stop();
+                notifyState();
+                return {
+                    ok: true,
+                    cached: true,
+                    mode: 'html5',
+                    duration,
+                    stems: ['main'],
+                    musicalStems: [],
+                    utilityTracks: [],
+                    hasMain: true,
+                    html5Fallback: true,
+                    failedTracks: [],
+                    partial: false
+                };
+            }
+        }
+
+        // Advance race-safe load token & abort any superseded fetch
+        const myToken = ++_loadToken;
+        if (_abortController) {
+            try { _abortController.abort(); } catch (_) {}
+            _abortController = null;
+        }
+        const controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+        _abortController = controller;
+        const signal = controller ? controller.signal : undefined;
+
+        // Cleanly release previous song's decoded AudioBuffers & HTML5 element so mobile RAM never leaks
+        stop();
+        teardownHtmlAudio();
+        buffers = {};
+        _loadedSignature = '';
+        _loadedSongId = songId;
+        _lastFailedTracks = [];
+        _lastLoadError = '';
+        duration = 0;
+        offsetSec = 0;
+        loopEnabled = false;
+        loopStart = 0;
+        loopEnd = 0;
+        activeRegionIdx = -1;
+        armedRegionIdx = -1;
+        repeatOnceConsumed.clear();
+
+        await ensureContext();
+        if (myToken !== _loadToken) {
+            return { ok: false, stale: true, aborted: true };
+        }
+
         const musicalEntries = MUSICAL_STEM_ORDER
             .filter((k) => Boolean(normalizedMap[k]))
             .map((k) => [k, normalizedMap[k]]);
@@ -647,16 +854,17 @@ window.WorshipAudioEngine = (function() {
         const mainEntry = normalizedMap.main ? ['main', normalizedMap.main] : null;
 
         let toLoad = [];
+        let targetMode = 'none';
         if (musicalEntries.length > 0) {
             toLoad = [...musicalEntries, ...utilityEntries];
-            mode = 'stems';
+            targetMode = 'stems';
             if (stemState.main) stemState.main.solo = false;
         } else if (mainEntry) {
             toLoad = [mainEntry, ...utilityEntries];
-            mode = 'single';
+            targetMode = 'single';
         } else if (utilityEntries.length > 0) {
             toLoad = [...utilityEntries];
-            mode = 'stems';
+            targetMode = 'stems';
             if (stemState.main) stemState.main.solo = false;
         } else {
             mode = 'none';
@@ -664,33 +872,122 @@ window.WorshipAudioEngine = (function() {
             return { ok: false, error: 'No audio tracks provided.' };
         }
 
+        // Sequential track loading (1 track at a time) to prevent iOS Safari RAM spikes & "Load failed"
         let loadedCount = 0;
-        if (callbacks.onLoadProgress) callbacks.onLoadProgress(0, toLoad.length);
+        const failedTracks = [];
+        if (callbacks.onLoadProgress) callbacks.onLoadProgress(0, toLoad.length, toLoad[0] ? toLoad[0][0] : '');
 
-        await Promise.all(toLoad.map(async ([slot, url]) => {
-            const decoded = await fetchAndDecode(url);
-            buffers[slot] = decoded;
-            if (decoded.duration > duration) duration = decoded.duration;
-            loadedCount++;
-            if (callbacks.onLoadProgress) callbacks.onLoadProgress(loadedCount, toLoad.length);
-        }));
+        for (let i = 0; i < toLoad.length; i++) {
+            if (myToken !== _loadToken) {
+                return { ok: false, stale: true, aborted: true };
+            }
+            const [slot, url] = toLoad[i];
+            if (callbacks.onLoadProgress) callbacks.onLoadProgress(i, toLoad.length, slot);
+            try {
+                const decoded = await fetchAndDecode(url, signal, myToken);
+                if (myToken !== _loadToken) {
+                    return { ok: false, stale: true, aborted: true };
+                }
+                buffers[slot] = decoded;
+                if (decoded && decoded.duration > duration) duration = decoded.duration;
+                loadedCount++;
+                if (callbacks.onLoadProgress) callbacks.onLoadProgress(loadedCount, toLoad.length, slot);
+            } catch (err) {
+                if (myToken !== _loadToken || (err && err.name === 'AbortError')) {
+                    return { ok: false, stale: true, aborted: true };
+                }
+                failedTracks.push({ slot, url, error: (err && err.message) || 'Load failed' });
+            }
+        }
 
-        loopEnd = duration;
+        if (myToken !== _loadToken) {
+            return { ok: false, stale: true, aborted: true };
+        }
+
+        // Partial-success tolerance: keep any successfully decoded tracks playable
+        if (Object.keys(buffers).length > 0) {
+            const loadedMusical = MUSICAL_STEM_ORDER.filter((k) => Boolean(buffers[k]));
+            const loadedUtility = UTILITY_TRACK_ORDER.filter((k) => Boolean(buffers[k]));
+            mode = (loadedMusical.length > 0 || (!buffers.main && loadedUtility.length > 0)) ? 'stems' : targetMode;
+            _loadedSignature = signature;
+            _lastFailedTracks = failedTracks;
+            _lastLoadError = failedTracks.length > 0 ? failedTracks[0].error : '';
+            loopEnd = duration;
+            notifyState();
+            return {
+                ok: true,
+                cached: false,
+                mode,
+                duration,
+                stems: Object.keys(buffers),
+                musicalStems: loadedMusical,
+                utilityTracks: loadedUtility,
+                hasMain: Boolean(buffers.main),
+                failedTracks,
+                partial: failedTracks.length > 0
+            };
+        }
+
+        // Graceful Single-Track HTML5 <audio> Fallback when decodeAudioData fails on constrained mobile devices
+        if (normalizedMap.main && musicalEntries.length === 0) {
+            const fb = await tryLoadHtml5Fallback(normalizedMap.main, myToken);
+            if (fb && fb.stale) {
+                return { ok: false, stale: true, aborted: true };
+            }
+            if (fb && fb.ok && fb.el) {
+                _htmlAudio = fb.el;
+                _htmlAudioUrl = normalizedMap.main;
+                mode = 'html5';
+                duration = fb.duration || 240;
+                loopEnd = duration;
+                _loadedSignature = signature;
+                _lastFailedTracks = [];
+                _lastLoadError = '';
+                _htmlAudio.onended = () => {
+                    if (mode !== 'html5') return;
+                    isPlaying = false;
+                    offsetSec = 0;
+                    armedRegionIdx = -1;
+                    repeatOnceConsumed.clear();
+                    if (rafId) {
+                        if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
+                        else clearTimeout(rafId);
+                        rafId = null;
+                    }
+                    notifyState();
+                    notifyRegionChange();
+                    if (callbacks.onEnded) callbacks.onEnded();
+                };
+                updateStemGains();
+                notifyState();
+                return {
+                    ok: true,
+                    cached: false,
+                    mode: 'html5',
+                    duration,
+                    stems: ['main'],
+                    musicalStems: [],
+                    utilityTracks: [],
+                    hasMain: true,
+                    html5Fallback: true,
+                    failedTracks: [],
+                    partial: false
+                };
+            }
+        }
+
+        mode = 'none';
+        _lastFailedTracks = failedTracks;
+        _lastLoadError = (failedTracks[0] && failedTracks[0].error) || 'Load failed';
         notifyState();
-        return {
-            ok: true,
-            mode,
-            duration,
-            stems: Object.keys(buffers),
-            musicalStems: MUSICAL_STEM_ORDER.filter((k) => Boolean(buffers[k])),
-            utilityTracks: UTILITY_TRACK_ORDER.filter((k) => Boolean(buffers[k])),
-            hasMain: Boolean(buffers.main)
-        };
+        return { ok: false, error: _lastLoadError, failedTracks };
     }
 
     function configureSilentTimer(durationSec) {
         stop();
+        teardownHtmlAudio();
         buffers = {};
+        _loadedSignature = '';
         mode = 'silent';
         duration = Math.max(30, Math.min(7200, Number(durationSec) || 240));
         offsetSec = 0;
@@ -750,9 +1047,25 @@ window.WorshipAudioEngine = (function() {
             startSilentTimer();
             return;
         }
+        if (mode === 'html5' && _htmlAudio) {
+            if (isPlaying) return;
+            try {
+                _htmlAudio.currentTime = Math.max(0, Math.min(offsetSec, Math.max(0, duration - 0.1)));
+                _htmlAudio.playbackRate = tempo;
+                updateStemGains();
+                await _htmlAudio.play();
+                isPlaying = true;
+                notifyState();
+                scheduleTick();
+            } catch (_) {}
+            return;
+        }
         if (mode === 'none' || duration <= 0) return;
         await ensureContext();
         if (!ctx || isPlaying) return;
+        if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+            try { await ctx.resume(); } catch (_) {}
+        }
 
         teardownSources();
         const startAt = ctx.currentTime + 0.04;
@@ -794,6 +1107,19 @@ window.WorshipAudioEngine = (function() {
             pauseSilentTimer();
             return;
         }
+        if (mode === 'html5' && _htmlAudio) {
+            if (!isPlaying) return;
+            offsetSec = getCurrentTime();
+            isPlaying = false;
+            try { _htmlAudio.pause(); } catch (_) {}
+            if (rafId) {
+                if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
+                else clearTimeout(rafId);
+                rafId = null;
+            }
+            notifyState();
+            return;
+        }
         if (!isPlaying) return;
         offsetSec = getCurrentTime();
         isPlaying = false;
@@ -804,6 +1130,25 @@ window.WorshipAudioEngine = (function() {
     function stop() {
         if (mode === 'silent') {
             stopSilentTimer();
+            return;
+        }
+        if (mode === 'html5' && _htmlAudio) {
+            isPlaying = false;
+            offsetSec = 0;
+            armedRegionIdx = -1;
+            repeatOnceConsumed.clear();
+            try {
+                _htmlAudio.pause();
+                _htmlAudio.currentTime = 0;
+            } catch (_) {}
+            if (rafId) {
+                if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
+                else clearTimeout(rafId);
+                rafId = null;
+            }
+            if (callbacks.onTimeUpdate) callbacks.onTimeUpdate(0, duration);
+            notifyState();
+            notifyRegionChange();
             return;
         }
         isPlaying = false;
@@ -821,6 +1166,15 @@ window.WorshipAudioEngine = (function() {
         if (mode === 'silent') {
             offsetSec = target;
             if (isPlaying) silentStartPerf = nowPerfMs();
+            activeRegionIdx = findRegionAtTime(target);
+            if (callbacks.onTimeUpdate) callbacks.onTimeUpdate(target, duration);
+            notifyState();
+            notifyRegionChange();
+            return;
+        }
+        if (mode === 'html5' && _htmlAudio) {
+            offsetSec = target;
+            try { _htmlAudio.currentTime = target; } catch (_) {}
             activeRegionIdx = findRegionAtTime(target);
             if (callbacks.onTimeUpdate) callbacks.onTimeUpdate(target, duration);
             notifyState();
@@ -904,7 +1258,9 @@ window.WorshipAudioEngine = (function() {
 
     function setTempo(val) {
         const newTempo = Math.max(0.7, Math.min(1.2, Number(val) || 1.0));
-        if (isPlaying) {
+        if (mode === 'html5' && _htmlAudio) {
+            try { _htmlAudio.playbackRate = newTempo; } catch (_) {}
+        } else if (isPlaying) {
             if (mode === 'silent') {
                 offsetSec = getCurrentTime();
                 silentStartPerf = nowPerfMs();
@@ -1032,10 +1388,16 @@ window.WorshipAudioEngine = (function() {
             isPlaying, mode, duration, currentTime: getCurrentTime(),
             semitones, tempo, loopEnabled, loopStart, loopEnd,
             availableStems: TRACK_ORDER.filter((k) => Boolean(buffers[k])),
-            loadedTracks: Object.keys(buffers),
-            hasMainTrack: Boolean(buffers.main),
+            loadedTracks: mode === 'html5' ? ['main'] : Object.keys(buffers),
+            hasMainTrack: Boolean(buffers.main) || mode === 'html5',
             hasClickAudio: Boolean(buffers.click),
             hasCueAudio: Boolean(buffers.cues),
+            html5Fallback: mode === 'html5',
+            loadedSignature: _loadedSignature,
+            loadedSongId: _loadedSongId,
+            loadToken: _loadToken,
+            failedTracks: _lastFailedTracks.slice(),
+            lastLoadError: _lastLoadError,
             anySolo: hasAnySolo(),
             trackOrder: TRACK_ORDER.slice(),
             stemState: JSON.parse(JSON.stringify(stemState)),
@@ -1046,8 +1408,18 @@ window.WorshipAudioEngine = (function() {
         };
     }
 
+    function clearTrackCache() {
+        _loadedSignature = '';
+    }
+
+    function getLoadedSignature() {
+        return _loadedSignature;
+    }
+
     return {
         loadTracks,
+        clearTrackCache,
+        getLoadedSignature,
         configureSilentTimer,
         startSilentTimer,
         pauseSilentTimer,

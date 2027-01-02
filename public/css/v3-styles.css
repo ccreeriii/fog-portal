@@ -1,5 +1,5 @@
 /* ==============================================================================
-   FIRE OF GOD (FOG) — WORSHIP HUB V2.3 (STAGE TRAXX 4 EDITION)
+   FIRE OF GOD (FOG) — WORSHIP HUB V2.6 (FOG STAGE PLAYER & REAL-TIME MIXER)
    Strictly scoped to #worshipTab, #worshipStudioModal, and .ws-* selectors.
    Native to FOG Portal warm minimalist palette (#FAF8F5 / #FFFFFF / #EA580C).
    ============================================================================== */
@@ -907,7 +907,7 @@
 }
 
 /* ==============================================================================
-   STAGE TRAXX 4 RESPONSIVE 4-ZONE STAGE PLAYER (#worshipStudioModal)
+   FOG STAGE PLAYER RESPONSIVE 4-ZONE LAYOUT (#worshipStudioModal)
    ============================================================================== */
 @keyframes wsPulseAmber {
     0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.7); border-color: #F59E0B; }
@@ -2053,6 +2053,33 @@
     color: #0F172A;
     border-color: #FBBF24;
 }
+.ws-mixer-status-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    background: rgba(245, 158, 11, 0.14);
+    border: 1px solid rgba(251, 191, 36, 0.4);
+    border-radius: 8px;
+    padding: 6px 8px;
+    font-size: 0.7rem;
+    color: #FDE68A;
+}
+.ws-retry-audio-btn {
+    background: #EA580C;
+    border-color: #F97316;
+    color: #FFFFFF;
+}
+.ws-retry-audio-btn:hover {
+    background: #C2410C;
+}
+.ws-deck-load-status {
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
 .ws-mixer-stems-hint {
     display: flex;
     align-items: center;
@@ -2295,7 +2322,7 @@
     font-family: monospace;
 }
 
-/* Zone 4: Always-Visible Bottom Playbar (Stage Traxx 4 Ergonomics + Mobile Center/Safe-Area Lift) */
+/* Zone 4: Always-Visible Bottom Playbar (FOG Stage Ergonomics + Mobile Center/Safe-Area Lift) */
 .ws-stage-playbar {
     min-height: 62px;
     padding: 8px 14px calc(10px + env(safe-area-inset-bottom, 0px)) 14px;
