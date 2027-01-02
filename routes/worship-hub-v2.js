@@ -275,6 +275,19 @@ function mountWorshipHubV2Routes(app, deps) {
         return false;
     }
 
+    function canOverrideLiveMd(auth) {
+        if (!auth) return false;
+        if (typeof isStrongAdmin === 'function' && isStrongAdmin(auth)) return true;
+        if (canDeleteWorship(auth)) return true;
+        if (typeof authorizationHasPermission === 'function') {
+            if (authorizationHasPermission(auth, 'access_permissions')) return true;
+            if (authorizationHasPermission(auth, 'access_shepherd_lead')) return true;
+            if (authorizationHasPermission(auth, 'manage_ministries')) return true;
+            if (authorizationHasPermission(auth, 'manage_events')) return true;
+        }
+        return false;
+    }
+
     function requireWorshipAccess(req, res, next) {
         if (!hasWorshipAccess(req.auth)) {
             return res.status(403).json({ error: 'Worship Hub access permission required.' });
@@ -287,6 +300,237 @@ function mountWorshipHubV2Routes(app, deps) {
         if (typeof getCanonicalAuditActor === 'function') return getCanonicalAuditActor(auth) || 'Worship Member';
         return (auth && (auth.username || (auth.member && auth.member.name))) || 'Worship Member';
     }
+
+    function getAuthIdentity(auth) {
+        const youthId = Number(auth && auth.youthId) || 0;
+        const userId = (auth && auth.userId !== undefined && auth.userId !== null && auth.userId !== '')
+            ? (Number(auth.userId) || 0)
+            : 0;
+        const username = String((auth && auth.username) || '').trim().toLowerCase();
+        const actor = String(getActor(auth) || '').trim();
+        return {
+            youthId,
+            userId,
+            username,
+            actor,
+            actorLower: actor.toLowerCase()
+        };
+    }
+
+    function isLiveMdCreator(roomState, auth) {
+        if (!roomState || !roomState.active || !auth) return false;
+        const me = getAuthIdentity(auth);
+        const roomYouthId = Number(roomState.mdYouthId || roomState.hostYouthId) || 0;
+        const roomUserId = Number(roomState.mdUserId) || 0;
+        const roomUsername = String(roomState.mdUsername || '').trim().toLowerCase();
+        const roomActor = String(roomState.mdActor || roomState.mdName || roomState.hostName || '').trim().toLowerCase();
+
+        if (roomYouthId > 0 && me.youthId > 0) return roomYouthId === me.youthId;
+        if (roomUserId > 0 && me.userId > 0) return roomUserId === me.userId;
+        if (roomUsername && me.username) return roomUsername === me.username;
+        if (roomActor && me.actorLower) return roomActor === me.actorLower;
+        return false;
+    }
+
+    function canStopLiveMd(roomState, auth) {
+        if (!roomState || !auth) return false;
+        return isLiveMdCreator(roomState, auth) || canOverrideLiveMd(auth);
+    }
+
+    const liveRooms = new Map();
+
+    function createDefaultLiveRoom(setlistId, setlistName, active, identity) {
+        const id = identity || { youthId: 0, userId: 0, username: '', actor: '' };
+        const actorName = id.actor || '';
+        return {
+            setlistId,
+            setlistName: setlistName || '',
+            active: Boolean(active),
+            hostYouthId: id.youthId || 0,
+            hostName: actorName,
+            mdYouthId: id.youthId || 0,
+            mdUserId: id.userId || 0,
+            mdUsername: id.username || '',
+            mdActor: actorName,
+            mdName: actorName,
+            startedAt: active ? Date.now() : null,
+            stoppedBy: '',
+            stoppedAt: null,
+            songIndex: 0,
+            songId: null,
+            songTitle: '',
+            overrideKey: '',
+            transpose: 0,
+            sectionIdx: -1,
+            sectionName: '',
+            activeLineIdx: -1,
+            queue: [],
+            armedRegionIdx: -1,
+            armedRegionName: '',
+            activeRegionIdx: -1,
+            activeRegionName: '',
+            regionModes: {},
+            isPlaying: false,
+            playheadSec: 0,
+            scrollRatio: 0,
+            cueText: '',
+            cueVoice: false,
+            cueSeq: 0,
+            cueAt: null,
+            updatedAt: Date.now(),
+            clients: new Set()
+        };
+    }
+
+    function serializeLiveRoom(room, viewerAuth) {
+        if (!room || !room.active) {
+            return {
+                active: false,
+                setlistId: room ? room.setlistId : 0,
+                viewerCount: room ? room.clients.size : 0,
+                stoppedBy: (room && room.stoppedBy) || '',
+                stoppedAt: (room && room.stoppedAt) || null,
+                isCreator: false,
+                canStop: false,
+                canTakeover: Boolean(viewerAuth && canOverrideLiveMd(viewerAuth))
+            };
+        }
+        const mdDisplay = room.mdName || room.hostName || room.mdActor || 'MD';
+        return {
+            active: true,
+            setlistId: room.setlistId,
+            setlistName: room.setlistName || '',
+            hostYouthId: room.hostYouthId || 0,
+            hostName: mdDisplay,
+            mdName: mdDisplay,
+            mdYouthId: room.mdYouthId || 0,
+            mdUserId: room.mdUserId || 0,
+            startedAt: room.startedAt || room.updatedAt,
+            stoppedBy: '',
+            stoppedAt: null,
+            isCreator: viewerAuth ? isLiveMdCreator(room, viewerAuth) : false,
+            canStop: viewerAuth ? canStopLiveMd(room, viewerAuth) : false,
+            canTakeover: viewerAuth ? canOverrideLiveMd(viewerAuth) : false,
+            songIndex: Number(room.songIndex) || 0,
+            songId: room.songId ? Number(room.songId) : null,
+            songTitle: room.songTitle || '',
+            overrideKey: room.overrideKey || '',
+            transpose: Number(room.transpose) || 0,
+            sectionIdx: Number.isInteger(room.sectionIdx) ? room.sectionIdx : -1,
+            sectionName: room.sectionName || '',
+            activeLineIdx: Number.isInteger(room.activeLineIdx) ? room.activeLineIdx : -1,
+            queue: Array.isArray(room.queue) ? room.queue : [],
+            armedRegionIdx: Number.isInteger(room.armedRegionIdx) ? room.armedRegionIdx : -1,
+            armedRegionName: room.armedRegionName || '',
+            activeRegionIdx: Number.isInteger(room.activeRegionIdx) ? room.activeRegionIdx : -1,
+            activeRegionName: room.activeRegionName || '',
+            regionModes: (room.regionModes && typeof room.regionModes === 'object') ? room.regionModes : {},
+            isPlaying: Boolean(room.isPlaying),
+            playheadSec: Number.isFinite(Number(room.playheadSec)) ? Number(room.playheadSec) : 0,
+            scrollRatio: Number.isFinite(Number(room.scrollRatio)) ? Number(room.scrollRatio) : 0,
+            cueText: room.cueText || '',
+            cueVoice: Boolean(room.cueVoice),
+            cueSeq: Number(room.cueSeq) || 0,
+            cueAt: room.cueAt || null,
+            viewerCount: room.clients.size,
+            updatedAt: room.updatedAt
+        };
+    }
+
+    function sendSseEvent(res, eventName, payload) {
+        try {
+            res.write(`event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`);
+            if (typeof res.flush === 'function') res.flush();
+        } catch (_) {}
+    }
+
+    function broadcastLiveRoom(room) {
+        if (!room) return;
+        for (const client of Array.from(room.clients)) {
+            if (client.res.writableEnded || client.res.destroyed) {
+                room.clients.delete(client);
+                continue;
+            }
+            sendSseEvent(client.res, 'state', serializeLiveRoom(room, client.auth || null));
+        }
+    }
+
+    function pruneIdleLiveRooms() {
+        const now = Date.now();
+        for (const [key, room] of liveRooms.entries()) {
+            if (now - (room.updatedAt || 0) > LIVE_ROOM_IDLE_TTL_MS) {
+                room.active = false;
+                room.stoppedBy = 'System (Idle Timeout)';
+                room.stoppedAt = now;
+                broadcastLiveRoom(room);
+                for (const client of Array.from(room.clients)) {
+                    try { client.res.end(); } catch (_) {}
+                }
+                room.clients.clear();
+                liveRooms.delete(key);
+            }
+        }
+    }
+
+    function getActiveSessionsForViewer(viewerAuth) {
+        pruneIdleLiveRooms();
+        const sessions = [];
+        for (const room of liveRooms.values()) {
+            if (room.active) sessions.push(serializeLiveRoom(room, viewerAuth));
+        }
+        sessions.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+        return sessions;
+    }
+
+    function stopLiveRoomInternal(setlistId, auth) {
+        const key = String(setlistId);
+        const existing = liveRooms.get(key);
+        const actor = getActor(auth);
+        if (!existing || !existing.active) {
+            return {
+                ok: true,
+                alreadyInactive: true,
+                stoppedBy: actor,
+                state: {
+                    active: false,
+                    setlistId,
+                    viewerCount: existing ? existing.clients.size : 0,
+                    stoppedBy: (existing && existing.stoppedBy) || '',
+                    stoppedAt: (existing && existing.stoppedAt) || null,
+                    isCreator: false,
+                    canStop: false,
+                    canTakeover: canOverrideLiveMd(auth)
+                }
+            };
+        }
+        if (!canStopLiveMd(existing, auth)) {
+            return {
+                ok: false,
+                status: 403,
+                error: 'Only the Live MD creator or an authorized leader/admin can stop this Live MD session.'
+            };
+        }
+        existing.active = false;
+        existing.isPlaying = false;
+        existing.armedRegionIdx = -1;
+        existing.armedRegionName = '';
+        existing.activeLineIdx = -1;
+        existing.stoppedBy = actor;
+        existing.stoppedAt = Date.now();
+        existing.updatedAt = existing.stoppedAt;
+        broadcastLiveRoom(existing);
+        const serialized = serializeLiveRoom(existing, auth);
+        if (existing.clients.size === 0) liveRooms.delete(key);
+        return {
+            ok: true,
+            alreadyInactive: false,
+            stoppedBy: actor,
+            state: serialized
+        };
+    }
+
+    const livePruneInterval = setInterval(pruneIdleLiveRooms, 15 * 60 * 1000);
+    if (typeof livePruneInterval.unref === 'function') livePruneInterval.unref();
 
     function safeDeleteFile(filename) {
         if (!filename || typeof filename !== 'string') return;
@@ -467,14 +711,23 @@ function mountWorshipHubV2Routes(app, deps) {
                 }
             }
 
+            const activeLiveSessions = getActiveSessionsForViewer(req.auth);
+            const liveBySetlistId = new Map(activeLiveSessions.map((s) => [Number(s.setlistId), s]));
+            const setlistsWithLive = setlists.map((sl) => ({
+                ...sl,
+                liveSession: liveBySetlistId.get(Number(sl.id)) || null
+            }));
+
             res.json({
                 songs,
-                setlists,
+                setlists: setlistsWithLive,
                 teamDirectory,
                 blockouts: allBlockouts,
                 myBlockouts: allBlockouts.filter((b) => youthId && Number(b.youth_id) === youthId),
                 myInvites,
+                activeLiveSessions,
                 canDelete: canDeleteWorship(req.auth),
+                canOverrideLiveMd: canOverrideLiveMd(req.auth),
                 currentYouthId: youthId,
                 manilaNow: getManilaTime()
             });
@@ -1239,123 +1492,8 @@ function mountWorshipHubV2Routes(app, deps) {
     // ------------------------------------------------------------------
     // LIVE MD PHONE SYNC (STAGE TRAXX HOST-CLIENT NETWORK SESSION VIA SSE)
     // ------------------------------------------------------------------
-    const liveRooms = new Map();
-
-    function createDefaultLiveRoom(setlistId, setlistName, active, hostYouthId, hostName) {
-        return {
-            setlistId,
-            setlistName: setlistName || '',
-            active: Boolean(active),
-            hostYouthId: hostYouthId || 0,
-            hostName: hostName || '',
-            songIndex: 0,
-            songId: null,
-            songTitle: '',
-            overrideKey: '',
-            transpose: 0,
-            sectionIdx: -1,
-            sectionName: '',
-            queue: [],
-            armedRegionIdx: -1,
-            armedRegionName: '',
-            activeRegionIdx: -1,
-            activeRegionName: '',
-            regionModes: {},
-            isPlaying: false,
-            playheadSec: 0,
-            scrollRatio: 0,
-            cueText: '',
-            cueVoice: false,
-            cueSeq: 0,
-            cueAt: null,
-            updatedAt: Date.now(),
-            clients: new Set()
-        };
-    }
-
-    function serializeLiveRoom(room) {
-        if (!room || !room.active) {
-            return {
-                active: false,
-                setlistId: room ? room.setlistId : 0,
-                viewerCount: room ? room.clients.size : 0
-            };
-        }
-        return {
-            active: true,
-            setlistId: room.setlistId,
-            setlistName: room.setlistName || '',
-            hostYouthId: room.hostYouthId || 0,
-            hostName: room.hostName || 'MD',
-            songIndex: Number(room.songIndex) || 0,
-            songId: room.songId ? Number(room.songId) : null,
-            songTitle: room.songTitle || '',
-            overrideKey: room.overrideKey || '',
-            transpose: Number(room.transpose) || 0,
-            sectionIdx: Number.isInteger(room.sectionIdx) ? room.sectionIdx : -1,
-            sectionName: room.sectionName || '',
-            queue: Array.isArray(room.queue) ? room.queue : [],
-            armedRegionIdx: Number.isInteger(room.armedRegionIdx) ? room.armedRegionIdx : -1,
-            armedRegionName: room.armedRegionName || '',
-            activeRegionIdx: Number.isInteger(room.activeRegionIdx) ? room.activeRegionIdx : -1,
-            activeRegionName: room.activeRegionName || '',
-            regionModes: (room.regionModes && typeof room.regionModes === 'object') ? room.regionModes : {},
-            isPlaying: Boolean(room.isPlaying),
-            playheadSec: Number.isFinite(Number(room.playheadSec)) ? Number(room.playheadSec) : 0,
-            scrollRatio: Number.isFinite(Number(room.scrollRatio)) ? Number(room.scrollRatio) : 0,
-            cueText: room.cueText || '',
-            cueVoice: Boolean(room.cueVoice),
-            cueSeq: Number(room.cueSeq) || 0,
-            cueAt: room.cueAt || null,
-            viewerCount: room.clients.size,
-            updatedAt: room.updatedAt
-        };
-    }
-
-    function sendSseEvent(res, eventName, payload) {
-        try {
-            res.write(`event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`);
-            if (typeof res.flush === 'function') res.flush();
-        } catch (_) {}
-    }
-
-    function broadcastLiveRoom(room) {
-        if (!room) return;
-        const payload = serializeLiveRoom(room);
-        for (const client of Array.from(room.clients)) {
-            if (client.res.writableEnded || client.res.destroyed) {
-                room.clients.delete(client);
-                continue;
-            }
-            sendSseEvent(client.res, 'state', payload);
-        }
-    }
-
-    function pruneIdleLiveRooms() {
-        const now = Date.now();
-        for (const [key, room] of liveRooms.entries()) {
-            if (now - (room.updatedAt || 0) > LIVE_ROOM_IDLE_TTL_MS) {
-                room.active = false;
-                broadcastLiveRoom(room);
-                for (const client of Array.from(room.clients)) {
-                    try { client.res.end(); } catch (_) {}
-                }
-                room.clients.clear();
-                liveRooms.delete(key);
-            }
-        }
-    }
-
-    const livePruneInterval = setInterval(pruneIdleLiveRooms, 15 * 60 * 1000);
-    if (typeof livePruneInterval.unref === 'function') livePruneInterval.unref();
-
-    app.get('/api/worship/v2/live/active', requireAuth, requireWorshipAccess, (_req, res) => {
-        pruneIdleLiveRooms();
-        const sessions = [];
-        for (const room of liveRooms.values()) {
-            if (room.active) sessions.push(serializeLiveRoom(room));
-        }
-        sessions.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    app.get('/api/worship/v2/live/active', requireAuth, requireWorshipAccess, (req, res) => {
+        const sessions = getActiveSessionsForViewer(req.auth);
         res.json({ sessions });
     });
 
@@ -1367,9 +1505,9 @@ function mountWorshipHubV2Routes(app, deps) {
         }
         const room = liveRooms.get(String(setlistId));
         if (!room || !room.active) {
-            return res.json({ active: false, setlistId, viewerCount: room ? room.clients.size : 0 });
+            return res.json(serializeLiveRoom(room || { setlistId, active: false, clients: new Set() }, req.auth));
         }
-        res.json(serializeLiveRoom(room));
+        res.json(serializeLiveRoom(room, req.auth));
     });
 
     app.get('/api/worship/v2/live/:setlistId/stream', requireAuth, requireWorshipAccess, (req, res) => {
@@ -1388,18 +1526,19 @@ function mountWorshipHubV2Routes(app, deps) {
         const key = String(setlistId);
         let room = liveRooms.get(key);
         if (!room) {
-            room = createDefaultLiveRoom(setlistId, '', false, 0, '');
+            room = createDefaultLiveRoom(setlistId, '', false, null);
             liveRooms.set(key, room);
         }
 
         const client = {
             res,
+            auth: req.auth,
             youthId: Number(req.auth && req.auth.youthId) || 0,
             name: getActor(req.auth)
         };
         room.clients.add(client);
 
-        sendSseEvent(res, 'state', serializeLiveRoom(room));
+        sendSseEvent(res, 'state', serializeLiveRoom(room, req.auth));
         if (room.active) broadcastLiveRoom(room);
 
         const keepalive = setInterval(() => {
@@ -1419,6 +1558,24 @@ function mountWorshipHubV2Routes(app, deps) {
         });
     });
 
+    app.post('/api/worship/v2/live/:setlistId/stop', requireAuth, requireWorshipAccess, (req, res) => {
+        pruneIdleLiveRooms();
+        const setlistId = Number(req.params.setlistId);
+        if (!Number.isInteger(setlistId) || setlistId <= 0) {
+            return res.status(400).json({ error: 'Invalid setlist ID.' });
+        }
+        const result = stopLiveRoomInternal(setlistId, req.auth);
+        if (!result.ok) {
+            return res.status(result.status || 403).json({ error: result.error });
+        }
+        res.json({
+            success: true,
+            alreadyInactive: Boolean(result.alreadyInactive),
+            stoppedBy: result.stoppedBy,
+            state: result.state
+        });
+    });
+
     app.post('/api/worship/v2/live/:setlistId/state', requireAuth, requireWorshipAccess, async (req, res) => {
         try {
             pruneIdleLiveRooms();
@@ -1432,32 +1589,48 @@ function mountWorshipHubV2Routes(app, deps) {
 
             const b = req.body || {};
             const key = String(setlistId);
-            const actor = getActor(req.auth);
-            const actorYouthId = Number(req.auth && req.auth.youthId) || 0;
+            const identity = getAuthIdentity(req.auth);
 
             if (b.active === false) {
-                const existing = liveRooms.get(key);
-                if (existing) {
-                    existing.active = false;
-                    existing.updatedAt = Date.now();
-                    broadcastLiveRoom(existing);
-                    if (existing.clients.size === 0) liveRooms.delete(key);
+                const result = stopLiveRoomInternal(setlistId, req.auth);
+                if (!result.ok) {
+                    return res.status(result.status || 403).json({ error: result.error });
                 }
-                return res.json({ success: true, state: { active: false, setlistId, viewerCount: existing ? existing.clients.size : 0 } });
+                return res.json({
+                    success: true,
+                    stoppedBy: result.stoppedBy,
+                    state: result.state
+                });
             }
 
             let room = liveRooms.get(key);
-            if (!room) {
-                room = createDefaultLiveRoom(setlistId, setlist.name || '', true, actorYouthId, actor);
+            if (room && room.active) {
+                const isCreator = isLiveMdCreator(room, req.auth);
+                const allowTakeover = canOverrideLiveMd(req.auth) && Boolean(b.takeover);
+                if (!isCreator && !allowTakeover) {
+                    return res.status(403).json({ error: 'Another MD is currently hosting this Live MD session.' });
+                }
+                if (allowTakeover && !isCreator) {
+                    room.mdYouthId = identity.youthId;
+                    room.mdUserId = identity.userId;
+                    room.mdUsername = identity.username;
+                    room.mdActor = identity.actor;
+                    room.mdName = identity.actor;
+                    room.hostYouthId = identity.youthId;
+                    room.hostName = identity.actor;
+                    room.startedAt = Date.now();
+                }
+            } else {
+                const existingClients = room ? room.clients : new Set();
+                room = createDefaultLiveRoom(setlistId, setlist.name || '', true, identity);
+                room.clients = existingClients;
                 liveRooms.set(key, room);
             }
 
             room.active = true;
+            room.stoppedBy = '';
+            room.stoppedAt = null;
             room.setlistName = setlist.name || room.setlistName || '';
-            if (!room.hostName || b.claimHost) {
-                room.hostName = actor;
-                room.hostYouthId = actorYouthId;
-            }
             if (b.songIndex !== undefined) room.songIndex = Math.max(0, parseInt(b.songIndex, 10) || 0);
             if (b.songId !== undefined) room.songId = b.songId ? Number(b.songId) : null;
             if (b.songTitle !== undefined) room.songTitle = String(b.songTitle || '').trim().slice(0, 140);
@@ -1465,6 +1638,7 @@ function mountWorshipHubV2Routes(app, deps) {
             if (b.transpose !== undefined) room.transpose = Math.max(-11, Math.min(11, parseInt(b.transpose, 10) || 0));
             if (b.sectionIdx !== undefined) room.sectionIdx = Number.isInteger(Number(b.sectionIdx)) ? Number(b.sectionIdx) : -1;
             if (b.sectionName !== undefined) room.sectionName = String(b.sectionName || '').trim().slice(0, 80);
+            if (b.activeLineIdx !== undefined) room.activeLineIdx = Number.isInteger(Number(b.activeLineIdx)) ? Number(b.activeLineIdx) : -1;
 
             if (b.queue !== undefined) room.queue = sanitizeLiveQueue(b.queue);
             if (b.armedRegionIdx !== undefined) room.armedRegionIdx = Number.isInteger(Number(b.armedRegionIdx)) ? Number(b.armedRegionIdx) : -1;
@@ -1496,7 +1670,7 @@ function mountWorshipHubV2Routes(app, deps) {
 
             room.updatedAt = Date.now();
             broadcastLiveRoom(room);
-            res.json({ success: true, state: serializeLiveRoom(room) });
+            res.json({ success: true, state: serializeLiveRoom(room, req.auth) });
         } catch (err) {
             console.error('[Worship V2] live state error:', err);
             res.status(500).json({ error: 'Failed to broadcast Live MD state.' });

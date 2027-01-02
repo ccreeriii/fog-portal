@@ -28,12 +28,17 @@ window.V3Worship = {
         blockouts: [],
         myBlockouts: [],
         myInvites: [],
+        activeLiveSessions: [],
         canDelete: false,
+        canOverrideLiveMd: false,
         currentYouthId: 0,
         manilaNow: ''
     },
 
     _lineupFilter: 'upcoming',
+    _lineupPage: 1,
+    _lineupPageSize: 5,
+    _openDetailSetlistId: 0,
     _songFilter: 'all',
     _calYear: new Date().getFullYear(),
     _calMonth: new Date().getMonth(),
@@ -46,6 +51,7 @@ window.V3Worship = {
         stopConfirmTimer: null
     },
 
+    _liveMode: 'off', // 'off' | 'md' | 'follower'
     _live: {
         activeSessions: [],
         pollTimer: null,
@@ -76,6 +82,7 @@ window.V3Worship = {
         transpose: 0,
         capo: 0,
         view: 'chords',
+        viewExpanded: false,
         fontSize: 16,
         darkStage: true,
         sidePanelOpen: true,
@@ -356,6 +363,7 @@ window.V3Worship = {
 
         const scopeIds = [
             'worshipTab',
+            'worshipSetlistDetailModal',
             'worshipSetlistModal',
             'worshipAssignModal',
             'worshipAddSongToLineupModal',
@@ -367,7 +375,7 @@ window.V3Worship = {
 
         const handleScopedClick = (e) => {
             const chordTok = e.target.closest('.ws-chord-token.is-clickable');
-            if (chordTok && chordTok.dataset.chord) {
+            if (chordTok && chordTok.dataset.chord && !this._studio.syncRecording) {
                 e.stopPropagation();
                 this.openChordDiagramPopover(chordTok.dataset.chord, chordTok.dataset.sounding || chordTok.dataset.chord);
                 return;
@@ -383,6 +391,15 @@ window.V3Worship = {
             const safetyMenu = document.getElementById('wsSafetyLockMenu');
             if (safetyMenu && safetyMenu.style.display !== 'none' && !e.target.closest('.ws-safety-lock-wrap')) {
                 safetyMenu.style.display = 'none';
+            }
+
+            const clickedLine = e.target.closest('.ws-chord-line[data-line-idx]');
+            if (clickedLine && this._studio.syncRecording && !e.target.closest('[data-action]')) {
+                const lIdx = Number(clickedLine.dataset.lineIdx);
+                if (Number.isInteger(lIdx)) {
+                    this.stampSpecificSyncLine(lIdx);
+                    return;
+                }
             }
 
             const syncedLine = e.target.closest('.ws-chord-line.is-synced');
@@ -410,7 +427,10 @@ window.V3Worship = {
 
         const handleScopedInput = (e) => {
             const id = e.target.id;
-            if (id === 'wsLineupSearch') return this.renderLineups();
+            if (id === 'wsLineupSearch') {
+                this._lineupPage = 1;
+                return this.renderLineups();
+            }
             if (id === 'wsSongSearch') return this.renderSongs();
             if (id === 'wsAssignMemberSearch') return this.renderAssignMemberOptions();
             if (id === 'wsPickerSearchInput') return this.renderSongPickerResults();
@@ -427,6 +447,8 @@ window.V3Worship = {
 
         const handleScopedChange = (e) => {
             const id = e.target.id;
+            if (id === 'wsLineupFilterSelect') return this.setLineupFilter(e.target.value);
+            if (id === 'wsLineupPageSizeSelect') return this.setLineupPageSize(e.target.value);
             if (id === 'wsStudioCapo') return this.setStudioCapo(e.target.value);
             if (id === 'wsSyncAudioPitch') return this.onSyncPitchToggle();
             if (id === 'wsBeatSnapToggle') {
@@ -514,10 +536,10 @@ window.V3Worship = {
             });
         }
 
-        // Desktop & Touch Drag-and-Drop Reordering on Setlist Songs
-        const setlistsBox = document.getElementById('worshipSetlistsContainer');
-        if (setlistsBox) {
-            setlistsBox.addEventListener('dragstart', (e) => {
+        // Desktop & Touch Drag-and-Drop Reordering on Setlist Songs (List & Details Modal)
+        const bindSetlistSongDrag = (rootBox) => {
+            if (!rootBox) return;
+            rootBox.addEventListener('dragstart', (e) => {
                 const row = e.target.closest('.ws-setlist-song-row[data-mapping-id]');
                 if (!row) return;
                 this._drag.setlistId = Number(row.dataset.setlistId);
@@ -529,37 +551,37 @@ window.V3Worship = {
                 }
             });
 
-            setlistsBox.addEventListener('dragover', (e) => {
+            rootBox.addEventListener('dragover', (e) => {
                 const row = e.target.closest('.ws-setlist-song-row[data-mapping-id]');
                 if (!row || Number(row.dataset.setlistId) !== this._drag.setlistId) return;
                 e.preventDefault();
-                setlistsBox.querySelectorAll('.ws-setlist-song-row.is-drag-over').forEach((r) => r.classList.remove('is-drag-over'));
+                rootBox.querySelectorAll('.ws-setlist-song-row.is-drag-over').forEach((r) => r.classList.remove('is-drag-over'));
                 if (Number(row.dataset.mappingId) !== this._drag.mappingId) {
                     row.classList.add('is-drag-over');
                 }
             });
 
-            setlistsBox.addEventListener('drop', (e) => {
+            rootBox.addEventListener('drop', (e) => {
                 const targetRow = e.target.closest('.ws-setlist-song-row[data-mapping-id]');
                 if (!targetRow || Number(targetRow.dataset.setlistId) !== this._drag.setlistId) return;
                 e.preventDefault();
                 const targetMappingId = Number(targetRow.dataset.mappingId);
                 const srcMappingId = this._drag.mappingId;
                 const setlistId = this._drag.setlistId;
-                setlistsBox.querySelectorAll('.ws-setlist-song-row').forEach((r) => r.classList.remove('is-dragging', 'is-drag-over'));
+                rootBox.querySelectorAll('.ws-setlist-song-row').forEach((r) => r.classList.remove('is-dragging', 'is-drag-over'));
                 if (srcMappingId && targetMappingId && srcMappingId !== targetMappingId) {
                     this.reorderSetlistSongByDrop(setlistId, srcMappingId, targetMappingId);
                 }
             });
 
-            setlistsBox.addEventListener('dragend', () => {
-                setlistsBox.querySelectorAll('.ws-setlist-song-row').forEach((r) => r.classList.remove('is-dragging', 'is-drag-over'));
+            rootBox.addEventListener('dragend', () => {
+                rootBox.querySelectorAll('.ws-setlist-song-row').forEach((r) => r.classList.remove('is-dragging', 'is-drag-over'));
                 this._drag.setlistId = 0;
                 this._drag.mappingId = 0;
             });
 
             // Mobile Touch Drag Reordering via ⋮⋮ handle
-            setlistsBox.addEventListener('touchstart', (e) => {
+            rootBox.addEventListener('touchstart', (e) => {
                 const handle = e.target.closest('.ws-drag-handle');
                 if (!handle) return;
                 const row = handle.closest('.ws-setlist-song-row[data-mapping-id]');
@@ -569,32 +591,34 @@ window.V3Worship = {
                 row.classList.add('is-dragging');
             }, { passive: true });
 
-            setlistsBox.addEventListener('touchmove', (e) => {
+            rootBox.addEventListener('touchmove', (e) => {
                 if (!this._drag.touchRow || !e.touches || !e.touches[0]) return;
                 e.preventDefault();
                 const t = e.touches[0];
                 const under = document.elementFromPoint(t.clientX, t.clientY);
                 const targetRow = under ? under.closest('.ws-setlist-song-row[data-mapping-id]') : null;
-                setlistsBox.querySelectorAll('.ws-setlist-song-row.is-drag-over').forEach((r) => r.classList.remove('is-drag-over'));
+                rootBox.querySelectorAll('.ws-setlist-song-row.is-drag-over').forEach((r) => r.classList.remove('is-drag-over'));
                 if (targetRow && targetRow !== this._drag.touchRow && Number(targetRow.dataset.setlistId) === this._drag.touchSetlistId) {
                     targetRow.classList.add('is-drag-over');
                 }
             }, { passive: false });
 
-            setlistsBox.addEventListener('touchend', () => {
+            rootBox.addEventListener('touchend', () => {
                 if (!this._drag.touchRow) return;
                 const srcRow = this._drag.touchRow;
                 const setlistId = this._drag.touchSetlistId;
-                const targetRow = setlistsBox.querySelector('.ws-setlist-song-row.is-drag-over');
+                const targetRow = rootBox.querySelector('.ws-setlist-song-row.is-drag-over');
                 srcRow.classList.remove('is-dragging');
-                setlistsBox.querySelectorAll('.ws-setlist-song-row.is-drag-over').forEach((r) => r.classList.remove('is-drag-over'));
+                rootBox.querySelectorAll('.ws-setlist-song-row.is-drag-over').forEach((r) => r.classList.remove('is-drag-over'));
                 this._drag.touchRow = null;
                 this._drag.touchSetlistId = 0;
                 if (targetRow && targetRow !== srcRow) {
                     this.reorderSetlistSongByDrop(setlistId, Number(srcRow.dataset.mappingId), Number(targetRow.dataset.mappingId));
                 }
             });
-        }
+        };
+        bindSetlistSongDrag(document.getElementById('worshipSetlistsContainer'));
+        bindSetlistSongDrag(document.getElementById('worshipSetlistDetailModal'));
 
         // Manual scroll nudge detection inside Stage Player canvas (so auto-scroll never fights user finger)
         const sheet = document.getElementById('wsStudioChordSheet');
@@ -609,23 +633,28 @@ window.V3Worship = {
             sheet.addEventListener('pointerdown', pauseAutoScrollBriefly, { passive: true });
         }
 
-        // Spacebar shortcut for Tap-to-Sync & Escape to close Stage Player
+        // Spacebar shortcut for Tap-to-Sync & Escape to close popovers/modals
         document.addEventListener('keydown', (e) => {
-            const modal = document.getElementById('worshipStudioModal');
-            if (!modal || !modal.classList.contains('active')) return;
             const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
             if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
-            if (e.code === 'Space' && this._studio.syncRecording) {
-                e.preventDefault();
-                this.stampNextSyncLine();
-            } else if (e.key === 'Escape') {
-                const popover = document.getElementById('wsChordDiagramPopover');
-                if (popover && popover.style.display !== 'none') {
-                    this.closeChordDiagramPopover();
-                } else if (this._studio.toolsOpen) {
-                    this.closeToolsDrawer();
+            const modal = document.getElementById('worshipStudioModal');
+            if (modal && modal.classList.contains('active')) {
+                if (e.code === 'Space' && this._studio.syncRecording) {
+                    e.preventDefault();
+                    this.stampNextSyncLine();
+                } else if (e.key === 'Escape') {
+                    const popover = document.getElementById('wsChordDiagramPopover');
+                    if (popover && popover.style.display !== 'none') {
+                        this.closeChordDiagramPopover();
+                    } else if (this._studio.sidePanelOpen && typeof window !== 'undefined' && window.innerWidth < 900) {
+                        this.closeToolsDrawer();
+                    }
                 }
+                return;
+            }
+            if (e.key === 'Escape' && this._openDetailSetlistId > 0) {
+                this.closeSetlistDetailModal();
             }
         });
     },
@@ -642,6 +671,9 @@ window.V3Worship = {
             case 'close-import-modal': return this.closeImportModal();
             case 'switch-subtab': return this.switchWorshipSubTab(d.tab);
             case 'filter-lineups': return this.setLineupFilter(d.lineupFilter, el);
+            case 'lineup-page': return this.shiftLineupPage(Number(d.delta));
+            case 'open-setlist-detail': return this.openSetlistDetailModal(Number(d.setlistId));
+            case 'close-setlist-detail': return this.closeSetlistDetailModal();
             case 'filter-songs': return this.setSongFilter(d.songFilter, el);
             case 'cal-shift': return this.shiftCalendarMonth(Number(d.delta));
             case 'cal-select-day': return this.selectCalendarDay(d.date);
@@ -684,6 +716,8 @@ window.V3Worship = {
             case 'delete-media-slot': return this.deleteMediaSlot(Number(d.songId), d.slot);
             // Stage Traxx 4 Focus Player actions
             case 'studio-view': return this.setStudioView(d.view);
+            case 'toggle-view-expand': return this.toggleViewSwitcherExpand();
+            case 'focus-md-cues': return this.openToolsDrawer('md');
             case 'toggle-stage-dark': return this.toggleDarkStageMode();
             case 'toggle-safety-menu': return this.toggleSafetyMenu();
             case 'toggle-follower-sync': return this.toggleFollowerSync();
@@ -740,6 +774,8 @@ window.V3Worship = {
             // Tap-to-Sync & Per-Line Timestamp Editor actions
             case 'sync-toggle': return this.toggleSyncRecorder();
             case 'sync-stamp-next': return this.stampNextSyncLine();
+            case 'sync-undo': return this.undoLastSyncLine();
+            case 'sync-restart': return this.restartSyncRecording();
             case 'sync-save': return this.saveSyncTimings();
             case 'sync-clear': return this.clearSyncTimings();
             case 'ts-nudge': return this.nudgeLineTimestamp(Number(d.lineIdx), Number(d.delta));
@@ -748,7 +784,9 @@ window.V3Worship = {
             case 'ts-save-all': return this.saveSongSyncSettings({ saveTimings: true, saveOffset: true, saveSpeed: true });
             // Live MD Phone Sync actions
             case 'start-live-md': return this.startLiveMdSession(Number(d.setlistId));
+            case 'resume-live-md': return this.resumeLiveMdSession(Number(d.setlistId));
             case 'join-live-md': return this.joinLiveMdSession(Number(d.setlistId));
+            case 'stop-live-md': return this.stopLiveMdSession(Number(d.setlistId), d.override === '1');
             case 'end-live-md': return this.endLiveMdSession();
             case 'leave-live-md': return this.leaveLiveMdSession();
             case 'send-live-cue': return this.broadcastLiveCue(d.cue || '');
@@ -910,6 +948,9 @@ window.V3Worship = {
 
             this._isOffline = false;
             this._data = resp.data;
+            if (Array.isArray(resp.data.activeLiveSessions)) {
+                this._live.activeSessions = resp.data.activeLiveSessions;
+            }
             this._loaded = true;
             this.saveOfflineSnapshot(resp.data);
             this.afterDataLoaded();
@@ -938,6 +979,14 @@ window.V3Worship = {
         this.renderLineups();
         this.renderSongs();
         this.renderCalendar();
+        if (this._openDetailSetlistId > 0) {
+            const stillExists = (this._data.setlists || []).some((s) => Number(s.id) === Number(this._openDetailSetlistId));
+            if (stillExists) {
+                this.renderSetlistDetailModal(this._openDetailSetlistId);
+            } else {
+                this.closeSetlistDetailModal();
+            }
+        }
     },
 
     // ==========================================================================
@@ -997,12 +1046,31 @@ window.V3Worship = {
     },
 
     // ==========================================================================
-    // SETLISTS, CATEGORIES, DUPLICATE, COPY FOR GC, ROLES & DRAG-AND-DROP ORDER
+    // SETLISTS: COMPACT CARDS, PAGINATION (5/10/20) & DETAILS POP-UP MODAL
     // ==========================================================================
     setLineupFilter: function(filter, btn) {
-        this._lineupFilter = filter;
+        this._lineupFilter = filter || 'upcoming';
+        this._lineupPage = 1;
+        const sel = document.getElementById('wsLineupFilterSelect');
+        if (sel && sel.value !== this._lineupFilter) sel.value = this._lineupFilter;
         document.querySelectorAll('[data-lineup-filter]').forEach((b) => b.classList.remove('active'));
         if (btn) btn.classList.add('active');
+        this.renderLineups();
+    },
+
+    setLineupPageSize: function(rawSize) {
+        const num = parseInt(rawSize, 10);
+        const allowed = [5, 10, 20];
+        this._lineupPageSize = allowed.includes(num) ? num : Math.min(20, Math.max(5, Number.isFinite(num) ? num : 5));
+        this._lineupPage = 1;
+        const sel = document.getElementById('wsLineupPageSizeSelect');
+        if (sel) sel.value = String(this._lineupPageSize);
+        this.renderLineups();
+    },
+
+    shiftLineupPage: function(delta) {
+        const next = (Number(this._lineupPage) || 1) + (Number(delta) || 0);
+        this._lineupPage = Math.max(1, next);
         this.renderLineups();
     },
 
@@ -1012,13 +1080,21 @@ window.V3Worship = {
         return 'cat';
     },
 
-    renderLineups: function() {
-        const container = document.getElementById('worshipSetlistsContainer');
-        if (!container) return;
+    getLiveSessionForSetlist: function(setlistId) {
+        const sid = Number(setlistId);
+        if (!sid) return null;
+        const fromLive = (this._live.activeSessions || []).find((s) => Number(s.setlistId) === sid && s.active !== false);
+        if (fromLive) return fromLive;
+        const sl = (this._data.setlists || []).find((x) => Number(x.id) === sid);
+        if (sl && sl.liveSession && sl.liveSession.active !== false) return sl.liveSession;
+        return null;
+    },
 
+    getFilteredLineups: function() {
         const today = this.todayYMD();
         const myId = Number(this._data.currentYouthId) || 0;
-        const q = (document.getElementById('wsLineupSearch') ? document.getElementById('wsLineupSearch').value : '').trim().toLowerCase();
+        const searchEl = document.getElementById('wsLineupSearch');
+        const q = (searchEl ? searchEl.value : '').trim().toLowerCase();
 
         let lists = [...(this._data.setlists || [])];
         if (this._lineupFilter === 'upcoming') {
@@ -1040,26 +1116,126 @@ window.V3Worship = {
                 return hay.includes(q);
             });
         }
+        return lists;
+    },
 
-        if (lists.length === 0) {
+    renderLineups: function() {
+        const container = document.getElementById('worshipSetlistsContainer');
+        const pagBar = document.getElementById('wsLineupPaginationBar');
+        if (!container) return;
+
+        const myId = Number(this._data.currentYouthId) || 0;
+        const lists = this.getFilteredLineups();
+        const total = lists.length;
+
+        if (total === 0) {
             container.innerHTML = `
                 <div class="card" style="text-align:center; padding:26px;">
                     <p style="color:var(--text-muted); margin-bottom:12px;">No setlists match this filter yet.</p>
                     <button type="button" class="btn btn-primary btn-sm" data-action="open-lineup-modal">+ Create Setlist</button>
                 </div>
             `;
+            if (pagBar) pagBar.style.display = 'none';
             return;
         }
 
-        container.innerHTML = lists.map((l) => this.buildLineupCardHtml(l, myId)).join('');
+        const pageSize = Math.min(20, Math.max(5, Number(this._lineupPageSize) || 5));
+        const totalPages = Math.max(1, Math.ceil(total / pageSize));
+        this._lineupPage = Math.max(1, Math.min(totalPages, Number(this._lineupPage) || 1));
+        const startIdx = (this._lineupPage - 1) * pageSize;
+        const endIdx = Math.min(total, startIdx + pageSize);
+        const pageItems = lists.slice(startIdx, endIdx);
+
+        container.innerHTML = pageItems.map((l) => this.buildCompactLineupCardHtml(l, myId)).join('');
+
+        if (pagBar) {
+            pagBar.style.display = 'flex';
+            const sumEl = document.getElementById('wsLineupPaginationSummary');
+            const pageEl = document.getElementById('wsLineupPageIndicator');
+            const prevBtn = document.getElementById('wsLineupPrevPageBtn');
+            const nextBtn = document.getElementById('wsLineupNextPageBtn');
+            const sizeSel = document.getElementById('wsLineupPageSizeSelect');
+            if (sumEl) sumEl.innerText = `Showing ${startIdx + 1}\u2013${endIdx} of ${total}`;
+            if (pageEl) pageEl.innerText = `Page ${this._lineupPage} of ${totalPages}`;
+            if (prevBtn) prevBtn.disabled = this._lineupPage <= 1;
+            if (nextBtn) nextBtn.disabled = this._lineupPage >= totalPages;
+            if (sizeSel) sizeSel.value = String(pageSize);
+        }
     },
 
-    buildLineupCardHtml: function(l, myId) {
+    buildCompactLineupCardHtml: function(l, myId) {
+        const assignments = l.assignments || [];
+        const songs = l.songs || [];
+        const cat = l.category || 'Worship / GIG';
+        const liveSession = this.getLiveSessionForSetlist(l.id);
+        const hasMyPending = myId > 0 && assignments.some((a) => Number(a.youth_id) === myId && a.status === 'Pending');
+        const mdHost = liveSession ? (liveSession.mdName || liveSession.hostName || 'MD') : '';
+
+        return `
+            <div class="ws-compact-card ${liveSession ? 'is-live' : ''}" data-action="open-setlist-detail" data-setlist-id="${Number(l.id)}">
+                <div class="ws-compact-top">
+                    <div class="ws-compact-title-group">
+                        <h3 class="ws-compact-title">${this.esc(l.name)}</h3>
+                        <span class="ws-chip ${this.getCategoryBadgeClass(cat)}">${this.esc(cat)}</span>
+                        ${l.status === 'Draft' ? `<span class="ws-chip status-pending">Draft</span>` : ''}
+                        ${liveSession ? `<span class="ws-chip live">${this.renderIcon('radio')} LIVE MD &middot; ${this.esc(mdHost)}</span>` : ''}
+                    </div>
+                </div>
+                <div class="ws-compact-footer">
+                    <div class="ws-compact-meta">
+                        <span class="ws-chip date">${this.renderIcon('calendar')} ${this.esc(l.scheduled_date || 'Date TBA')}${l.service_time ? ' &middot; ' + this.esc(l.service_time) : ''}</span>
+                        ${l.venue ? `<span class="ws-chip">${this.esc(l.venue)}</span>` : ''}
+                        <span class="ws-chip">${songs.length} Song${songs.length === 1 ? '' : 's'}</span>
+                        <span class="ws-chip">${assignments.length} Team</span>
+                        ${hasMyPending ? `<span class="ws-pending-dot">Pending</span>` : ''}
+                    </div>
+                    <div class="ws-compact-actions">
+                        ${songs.length > 0 ? `<button type="button" class="ws-mini-btn play" data-action="play-playlist" data-setlist-id="${Number(l.id)}" data-index="0">${this.renderIcon('play')}<span>Stage</span></button>` : ''}
+                        <button type="button" class="ws-mini-btn studio" data-action="open-setlist-detail" data-setlist-id="${Number(l.id)}"><span>Details</span></button>
+                        ${liveSession && liveSession.isCreator ? `<button type="button" class="ws-mini-btn play" data-action="resume-live-md" data-setlist-id="${Number(l.id)}">${this.renderIcon('radio')}<span>Resume MD</span></button>` : ''}
+                        ${liveSession && !liveSession.isCreator ? `<button type="button" class="ws-mini-btn play" data-action="join-live-md" data-setlist-id="${Number(l.id)}">${this.renderIcon('radio')}<span>Join Live</span></button>` : ''}
+                        ${liveSession && liveSession.canStop ? `<button type="button" class="ws-mini-btn ws-btn-stop-md" data-action="stop-live-md" data-setlist-id="${Number(l.id)}" data-override="${liveSession.isCreator ? '0' : '1'}">${this.renderIcon('stop')}<span>Stop Live</span></button>` : ''}
+                    </div>
+                </div>
+            </div>
+        `;
+    },
+
+    openSetlistDetailModal: function(setlistId) {
+        const sid = Number(setlistId);
+        if (!sid) return;
+        this._openDetailSetlistId = sid;
+        this.renderSetlistDetailModal(sid);
+        const modal = document.getElementById('worshipSetlistDetailModal');
+        if (modal) modal.classList.add('active');
+    },
+
+    closeSetlistDetailModal: function() {
+        this._openDetailSetlistId = 0;
+        const modal = document.getElementById('worshipSetlistDetailModal');
+        if (modal) modal.classList.remove('active');
+    },
+
+    renderSetlistDetailModal: function(setlistId) {
+        const body = document.getElementById('wsSetlistDetailBody');
+        if (!body) return;
+        const sl = (this._data.setlists || []).find((x) => Number(x.id) === Number(setlistId));
+        if (!sl) {
+            this.closeSetlistDetailModal();
+            return;
+        }
+        const myId = Number(this._data.currentYouthId) || 0;
+        body.innerHTML = this.buildLineupCardHtml(sl, myId, { inDetailModal: true });
+    },
+
+    buildLineupCardHtml: function(l, myId, opts) {
+        const inModal = Boolean(opts && opts.inDetailModal);
         const assignments = l.assignments || [];
         const songs = l.songs || [];
         const comments = l.comments || [];
         const cat = l.category || 'Worship / GIG';
-        const liveSession = (this._live.activeSessions || []).find((s) => Number(s.setlistId) === Number(l.id));
+        const liveSession = this.getLiveSessionForSetlist(l.id);
+        const mdHost = liveSession ? (liveSession.mdName || liveSession.hostName || 'MD') : '';
 
         const grouped = {};
         assignments.forEach((a) => {
@@ -1139,10 +1315,19 @@ window.V3Worship = {
                 `;
             }).join('')}</div>`;
 
+        const liveActionsHtml = songs.length > 0 ? (liveSession
+            ? `${liveSession.isCreator
+                ? `<button type="button" class="ws-mini-btn play" data-action="resume-live-md" data-setlist-id="${Number(l.id)}">${this.renderIcon('radio')}<span>Resume as MD</span></button>`
+                : `<button type="button" class="ws-mini-btn play" data-action="join-live-md" data-setlist-id="${Number(l.id)}">${this.renderIcon('radio')}<span>Join Live</span></button>`}
+               ${liveSession.canStop
+                ? `<button type="button" class="ws-mini-btn ws-btn-stop-md" data-action="stop-live-md" data-setlist-id="${Number(l.id)}" data-override="${liveSession.isCreator ? '0' : '1'}">${this.renderIcon('stop')}<span>Stop Live MD</span></button>`
+                : ''}`
+            : `<button type="button" class="ws-mini-btn studio" data-action="start-live-md" data-setlist-id="${Number(l.id)}">${this.renderIcon('radio')}<span>Start Live MD</span></button>`) : '';
+
         return `
-            <div class="ws-lineup-card ${liveSession ? 'is-live' : ''}">
-                <div class="ws-lineup-header">
-                    <div>
+            <div class="${inModal ? 'ws-detail-wrap' : 'ws-lineup-card'}${liveSession ? ' is-live' : ''}">
+                <div class="${inModal ? 'ws-detail-head' : 'ws-lineup-header'}">
+                    <div style="min-width:0; flex:1;">
                         <h3 class="ws-lineup-title">${this.esc(l.name)}</h3>
                         <div class="ws-meta-chips">
                             <span class="ws-chip ${this.getCategoryBadgeClass(cat)}">${this.esc(cat)}</span>
@@ -1151,21 +1336,21 @@ window.V3Worship = {
                             ${l.venue ? `<span class="ws-chip">${this.esc(l.venue)}</span>` : ''}
                             ${l.theme ? `<span class="ws-chip">${this.esc(l.theme)}</span>` : ''}
                             ${l.status === 'Draft' ? `<span class="ws-chip status-pending">Draft</span>` : ''}
-                            ${liveSession ? `<span class="ws-chip live">${this.renderIcon('radio')} LIVE MD (${Number(liveSession.viewerCount) || 0})</span>` : ''}
+                            ${liveSession ? `<span class="ws-chip live">${this.renderIcon('radio')} LIVE MD &middot; Host: ${this.esc(mdHost)} (${Number(liveSession.viewerCount) || 0})</span>` : ''}
                         </div>
                         ${l.notes ? `<p style="font-size:0.81rem; color:#57534E; margin:7px 0 0 0;">${this.esc(l.notes)}</p>` : ''}
                     </div>
-                    <div class="ws-lineup-actions">
-                        ${songs.length > 0 ? `<button type="button" class="btn btn-sm ws-btn-emerald ws-btn-icon" data-action="play-playlist" data-setlist-id="${Number(l.id)}" data-index="0">${this.renderIcon('play')}<span>Stage Player</span></button>` : ''}
-                        ${songs.length > 0 ? (liveSession
-                            ? `<button type="button" class="ws-mini-btn play" data-action="join-live-md" data-setlist-id="${Number(l.id)}">${this.renderIcon('radio')}<span>Join Live</span></button>`
-                            : `<button type="button" class="ws-mini-btn studio" data-action="start-live-md" data-setlist-id="${Number(l.id)}">${this.renderIcon('radio')}<span>Start Live MD</span></button>`) : ''}
-                        <button type="button" class="ws-mini-btn" data-action="copy-setlist-gc" data-setlist-id="${Number(l.id)}" title="Copy formatted lineup for Messenger / GC">${this.renderIcon('copy')}<span>Copy GC</span></button>
-                        <button type="button" class="ws-mini-btn" data-action="duplicate-setlist" data-setlist-id="${Number(l.id)}" title="Duplicate as Draft">${this.renderIcon('plus')}<span>Duplicate</span></button>
-                        <button type="button" class="ws-mini-btn" data-action="notify-team" data-setlist-id="${Number(l.id)}">${this.renderIcon('bell')}<span>Remind</span></button>
-                        <button type="button" class="ws-mini-btn" data-action="open-lineup-modal" data-setlist-id="${Number(l.id)}">${this.renderIcon('edit')}<span>Edit</span></button>
-                        ${this._data.canDelete ? `<button type="button" class="ws-mini-btn danger" data-action="delete-lineup" data-setlist-id="${Number(l.id)}" title="Delete Setlist">${this.renderIcon('trash')}</button>` : ''}
-                    </div>
+                    ${inModal ? `<button type="button" class="close-modal" data-action="close-setlist-detail" style="font-size:28px; cursor:pointer; background:none; border:none; line-height:1;" aria-label="Close setlist details">&times;</button>` : ''}
+                </div>
+
+                <div class="${inModal ? 'ws-detail-toolbar' : 'ws-lineup-actions'}" style="margin-bottom:12px;">
+                    ${songs.length > 0 ? `<button type="button" class="btn btn-sm ws-btn-emerald ws-btn-icon" data-action="play-playlist" data-setlist-id="${Number(l.id)}" data-index="0">${this.renderIcon('play')}<span>Stage Player</span></button>` : ''}
+                    ${liveActionsHtml}
+                    <button type="button" class="ws-mini-btn" data-action="copy-setlist-gc" data-setlist-id="${Number(l.id)}" title="Copy formatted lineup for Messenger / GC">${this.renderIcon('copy')}<span>Copy GC</span></button>
+                    <button type="button" class="ws-mini-btn" data-action="duplicate-setlist" data-setlist-id="${Number(l.id)}" title="Duplicate as Draft">${this.renderIcon('plus')}<span>Duplicate</span></button>
+                    <button type="button" class="ws-mini-btn" data-action="notify-team" data-setlist-id="${Number(l.id)}">${this.renderIcon('bell')}<span>Remind Team</span></button>
+                    <button type="button" class="ws-mini-btn" data-action="open-lineup-modal" data-setlist-id="${Number(l.id)}">${this.renderIcon('edit')}<span>Edit</span></button>
+                    ${this._data.canDelete ? `<button type="button" class="ws-mini-btn danger" data-action="delete-lineup" data-setlist-id="${Number(l.id)}" title="Delete Setlist">${this.renderIcon('trash')}<span>Delete</span></button>` : ''}
                 </div>
 
                 <div class="ws-lineup-grid">
@@ -1178,9 +1363,9 @@ window.V3Worship = {
                     </div>
                     <div class="ws-section-box">
                         <div class="ws-section-head">
-                            <h4>Song Order (${songs.length})</h4>
+                            <h4>Song Setlist (${songs.length})</h4>
                             <div style="display:flex; gap:4px;">
-                                <button type="button" class="ws-mini-btn play" data-action="open-import-modal" data-setlist-id="${Number(l.id)}">+ Import</button>
+                                <button type="button" class="ws-mini-btn play" data-action="open-import-modal" data-setlist-id="${Number(l.id)}">+ Import URL</button>
                                 <button type="button" class="ws-mini-btn studio" data-action="open-picker-modal" data-setlist-id="${Number(l.id)}">+ Add Song</button>
                             </div>
                         </div>
@@ -1701,7 +1886,7 @@ window.V3Worship = {
                             <strong style="margin-left:6px;">${this.esc(sl.name)}</strong>
                             <span style="font-size:0.78rem; color:#6B655F;"> &middot; ${(sl.songs || []).length} songs &middot; ${(sl.assignments || []).length} assigned</span>
                         </div>
-                        <button type="button" class="ws-mini-btn studio" data-action="switch-subtab" data-tab="setlists">View Setlist</button>
+                        <button type="button" class="ws-mini-btn studio" data-action="open-setlist-detail" data-setlist-id="${Number(sl.id)}">View Setlist</button>
                     </div>
                 `;
             }).join('')}
@@ -2389,7 +2574,7 @@ window.V3Worship = {
             const lineCls = [
                 'ws-chord-line',
                 hasTime ? 'is-synced' : '',
-                isActive ? 'is-active-sync' : '',
+                isActive ? 'is-active-sync active-line' : '',
                 isNext ? 'is-next-stamp' : ''
             ].filter(Boolean).join(' ');
 
@@ -2925,42 +3110,64 @@ window.V3Worship = {
     toggleSyncRecorder: function() {
         const st = this._studio;
         st.syncRecording = !st.syncRecording;
-        const bar = document.getElementById('wsSyncRecorderBar');
-        const btn = document.getElementById('wsSyncToggleBtn');
+        const safetyMenu = document.getElementById('wsSafetyLockMenu');
+        if (safetyMenu) safetyMenu.style.display = 'none';
+
+        const bar = document.getElementById('wsTapSyncBar') || document.getElementById('wsSyncRecorderBar');
+        const toggleBtns = [
+            document.getElementById('wsSyncToggleBtn'),
+            document.getElementById('wsTopbarTapSyncBtn'),
+            document.getElementById('wsMixerTapSyncBtn')
+        ];
         if (st.syncRecording) {
             st.syncDraftTimings = [];
             st.syncNextCursor = 0;
             if (typeof window !== 'undefined' && window.innerWidth < 900) this.closeToolsDrawer();
-            if (bar) bar.style.display = 'flex';
-            if (btn) btn.classList.add('active');
+            if (bar) bar.style.display = 'block';
+            toggleBtns.forEach((b) => { if (b) b.classList.add('active'); });
             this.updateSyncRecorderStatus();
         } else {
             if (bar) bar.style.display = 'none';
-            if (btn) btn.classList.remove('active');
+            toggleBtns.forEach((b) => { if (b) b.classList.remove('active'); });
         }
         this.renderChordProSheet();
     },
 
+    updateTapSyncClock: function(curTime) {
+        const clockEl = document.getElementById('wsTapSyncClock');
+        if (clockEl) clockEl.innerText = this.fmtTimePrecise(curTime);
+    },
+
     updateSyncRecorderStatus: function() {
         const el = document.getElementById('wsSyncRecorderStatus');
+        const curTime = window.WorshipAudioEngine ? (window.WorshipAudioEngine.getState().currentTime || 0) : 0;
+        this.updateTapSyncClock(curTime);
         if (!el) return;
         const st = this._studio;
         const total = st.syncableLineIndices.length;
         const stamped = st.syncDraftTimings.length;
         if (st.syncNextCursor >= total && total > 0) {
-            el.innerText = `All ${total} lines stamped! Tap "Save Sync" to store.`;
+            el.innerText = `Line ${total} / ${total} stamped! Tap "Save Sync" to save.`;
         } else {
-            el.innerText = `Stamped ${stamped}/${total} lines — Press Space or tap Stamp as the green line starts`;
+            const nextMeta = st.syncableLinesMeta && st.syncableLinesMeta[st.syncNextCursor];
+            const snippet = nextMeta && nextMeta.text ? ` \u00B7 Next: "${nextMeta.text.slice(0, 34)}"` : '';
+            el.innerText = `Line ${Math.min(st.syncNextCursor + 1, total)} / ${total} (${stamped} stamped)${snippet}`;
         }
     },
 
     stampNextSyncLine: function() {
         const st = this._studio;
-        if (!st.syncRecording || !window.WorshipAudioEngine) return;
+        if (!st.syncRecording) return;
         if (st.syncNextCursor >= st.syncableLineIndices.length) return;
         const lineIdx = st.syncableLineIndices[st.syncNextCursor];
-        const curTime = Math.round((window.WorshipAudioEngine.getState().currentTime || 0) * 100) / 100;
-        st.syncDraftTimings.push({ lineIdx, time: curTime });
+        const curTime = window.WorshipAudioEngine
+            ? Math.round((window.WorshipAudioEngine.getState().currentTime || 0) * 100) / 100
+            : 0;
+        const existingIdx = st.syncDraftTimings.findIndex((t) => t.lineIdx === lineIdx);
+        if (existingIdx >= 0) st.syncDraftTimings[existingIdx].time = curTime;
+        else st.syncDraftTimings.push({ lineIdx, time: curTime });
+        st.syncDraftTimings.sort((a, b) => a.lineIdx - b.lineIdx);
+        st.activeSyncLineIdx = lineIdx;
         st.syncNextCursor++;
         this.updateSyncRecorderStatus();
         this.renderChordProSheet();
@@ -2968,8 +3175,60 @@ window.V3Worship = {
         const nextIdx = st.syncableLineIndices[st.syncNextCursor];
         if (sheet && nextIdx !== undefined) {
             const nextEl = sheet.querySelector(`[data-line-idx="${nextIdx}"]`);
-            if (nextEl) sheet.scrollTo({ top: Math.max(0, nextEl.offsetTop - 90), behavior: 'smooth' });
+            if (nextEl && typeof sheet.scrollTo === 'function') {
+                sheet.scrollTo({ top: Math.max(0, nextEl.offsetTop - Math.round((sheet.clientHeight || 400) * 0.32)), behavior: 'smooth' });
+            }
         }
+    },
+
+    stampSpecificSyncLine: function(lineIdx) {
+        const st = this._studio;
+        if (!st.syncRecording || !Number.isInteger(lineIdx)) return;
+        const pos = st.syncableLineIndices.indexOf(lineIdx);
+        if (pos === -1) return;
+        const curTime = window.WorshipAudioEngine
+            ? Math.round((window.WorshipAudioEngine.getState().currentTime || 0) * 100) / 100
+            : 0;
+        const existingIdx = st.syncDraftTimings.findIndex((t) => t.lineIdx === lineIdx);
+        if (existingIdx >= 0) st.syncDraftTimings[existingIdx].time = curTime;
+        else st.syncDraftTimings.push({ lineIdx, time: curTime });
+        st.syncDraftTimings.sort((a, b) => a.lineIdx - b.lineIdx);
+        st.activeSyncLineIdx = lineIdx;
+        st.syncNextCursor = Math.min(st.syncableLineIndices.length, pos + 1);
+        this.updateSyncRecorderStatus();
+        this.renderChordProSheet();
+        const sheet = document.getElementById('wsStudioChordSheet');
+        const nextIdx = st.syncableLineIndices[st.syncNextCursor];
+        if (sheet && nextIdx !== undefined) {
+            const nextEl = sheet.querySelector(`[data-line-idx="${nextIdx}"]`);
+            if (nextEl && typeof sheet.scrollTo === 'function') {
+                sheet.scrollTo({ top: Math.max(0, nextEl.offsetTop - Math.round((sheet.clientHeight || 400) * 0.32)), behavior: 'smooth' });
+            }
+        }
+    },
+
+    undoLastSyncLine: function() {
+        const st = this._studio;
+        if (!st.syncRecording || st.syncDraftTimings.length === 0) return;
+        const removed = st.syncDraftTimings.pop();
+        const pos = removed ? st.syncableLineIndices.indexOf(removed.lineIdx) : -1;
+        st.syncNextCursor = pos >= 0 ? pos : Math.max(0, st.syncNextCursor - 1);
+        st.activeSyncLineIdx = st.syncDraftTimings.length > 0 ? st.syncDraftTimings[st.syncDraftTimings.length - 1].lineIdx : -1;
+        this.updateSyncRecorderStatus();
+        this.renderChordProSheet();
+    },
+
+    restartSyncRecording: function() {
+        const st = this._studio;
+        if (!st.syncRecording) return;
+        st.syncDraftTimings = [];
+        st.syncNextCursor = 0;
+        st.activeSyncLineIdx = -1;
+        if (window.WorshipAudioEngine) window.WorshipAudioEngine.seek(0);
+        this.updateSyncRecorderStatus();
+        this.renderChordProSheet();
+        const sheet = document.getElementById('wsStudioChordSheet');
+        if (sheet) sheet.scrollTop = 0;
     },
 
     saveSongSyncSettings: async function(opts = {}) {
@@ -3032,10 +3291,13 @@ window.V3Worship = {
         const ok = await this.saveSongSyncSettings({ saveTimings: true, saveOffset: true, saveSpeed: true });
         if (!ok) return;
         st.syncRecording = false;
-        const bar = document.getElementById('wsSyncRecorderBar');
-        const btn = document.getElementById('wsSyncToggleBtn');
+        const bar = document.getElementById('wsTapSyncBar') || document.getElementById('wsSyncRecorderBar');
+        [
+            document.getElementById('wsSyncToggleBtn'),
+            document.getElementById('wsTopbarTapSyncBtn'),
+            document.getElementById('wsMixerTapSyncBtn')
+        ].forEach((b) => { if (b) b.classList.remove('active'); });
         if (bar) bar.style.display = 'none';
-        if (btn) btn.classList.remove('active');
         this.renderChordProSheet();
         this.renderTimestampEditor();
     },
@@ -3314,35 +3576,59 @@ window.V3Worship = {
         `;
     },
 
-    updateSyncedPlaybackLine: function(curTime) {
-        const st = this._studio;
-        if (st.syncRecording || !st.syncTimings || st.syncTimings.length === 0) return;
-        const effectiveTime = curTime + (Number(st.syncOffset) || 0);
-        let matchedIdx = -1;
-        for (let i = 0; i < st.syncTimings.length; i++) {
-            if (effectiveTime + 0.08 >= st.syncTimings[i].time) {
-                matchedIdx = st.syncTimings[i].lineIdx;
-            } else {
-                break;
-            }
-        }
-        if (matchedIdx === st.activeSyncLineIdx) return;
-        st.activeSyncLineIdx = matchedIdx;
-
+    applyActiveSyncLineVisual: function(matchedIdx) {
         const sheet = document.getElementById('wsStudioChordSheet');
         if (!sheet) return;
-        sheet.querySelectorAll('.ws-chord-line.is-active-sync').forEach((el) => el.classList.remove('is-active-sync'));
-        if (matchedIdx >= 0) {
+        if (typeof sheet.querySelectorAll === 'function') {
+            sheet.querySelectorAll('.ws-chord-line.is-active-sync, .ws-chord-line.active-line').forEach((el) => {
+                el.classList.remove('is-active-sync');
+                el.classList.remove('active-line');
+            });
+        }
+        if (matchedIdx >= 0 && typeof sheet.querySelector === 'function') {
             const activeEl = sheet.querySelector(`.ws-chord-line[data-line-idx="${matchedIdx}"]`);
             if (activeEl) {
                 activeEl.classList.add('is-active-sync');
-                sheet.scrollTo({ top: Math.max(0, activeEl.offsetTop - 72), behavior: 'smooth' });
+                activeEl.classList.add('active-line');
+                const viewH = Number(sheet.clientHeight) || 400;
+                const targetTop = Math.max(0, (Number(activeEl.offsetTop) || 0) - Math.round(viewH * 0.32));
+                if (typeof sheet.scrollTo === 'function') {
+                    sheet.scrollTo({ top: targetTop, behavior: 'smooth' });
+                } else {
+                    sheet.scrollTop = targetTop;
+                }
             }
         }
     },
 
+    syncActiveLineToTime: function(currentTime) {
+        const st = this._studio;
+        if (st.syncRecording || !st.syncTimings || st.syncTimings.length === 0) return -1;
+        const effectiveTime = (Number(currentTime) || 0) + (Number(st.syncOffset) || 0);
+        const ordered = [...st.syncTimings].sort((a, b) => (a.time !== b.time ? a.time - b.time : a.lineIdx - b.lineIdx));
+        let matchedIdx = -1;
+        for (let i = 0; i < ordered.length; i++) {
+            if (ordered[i].time <= effectiveTime + 0.05) {
+                matchedIdx = ordered[i].lineIdx;
+            } else {
+                break;
+            }
+        }
+        if (matchedIdx === st.activeSyncLineIdx) return matchedIdx;
+        st.activeSyncLineIdx = matchedIdx;
+        this.applyActiveSyncLineVisual(matchedIdx);
+        if (this._live.mode === 'host' && matchedIdx >= 0) {
+            this.broadcastLiveState({ activeLineIdx: matchedIdx });
+        }
+        return matchedIdx;
+    },
+
+    updateSyncedPlaybackLine: function(curTime) {
+        return this.syncActiveLineToTime(curTime);
+    },
+
     // ==========================================================================
-    // LIVE MD PHONE SYNC (HOST-CLIENT SSE SESSION)
+    // LIVE MD PHONE SYNC (HOST-CLIENT SSE SESSION + OWNERSHIP / STOP RBAC)
     // ==========================================================================
     startLiveActivePolling: function() {
         this.stopLiveActivePolling();
@@ -3369,6 +3655,8 @@ window.V3Worship = {
         this._live.activeSessions = Array.isArray(resp.data.sessions) ? resp.data.sessions : [];
         this.renderLiveMdBanner();
         if (this._loaded) this.renderLineups();
+        if (this._openDetailSetlistId > 0) this.renderSetlistDetailModal(this._openDetailSetlistId);
+        this.renderStageLiveUi();
     },
 
     renderLiveMdBanner: function() {
@@ -3381,16 +3669,27 @@ window.V3Worship = {
             return;
         }
         const first = sessions[0];
+        const mdName = first.mdName || first.hostName || 'MD';
+        const isCreator = Boolean(first.isCreator);
+        const canStop = Boolean(first.canStop);
         banner.style.display = 'flex';
         banner.innerHTML = `
             <div class="ws-live-banner-info">
                 <span class="ws-live-dot"></span>
                 <strong>Live MD Active:</strong>
                 <span>${this.esc(first.setlistName || 'Worship Setlist')}</span>
+                <span>&middot; Host: <strong>${this.esc(mdName)}</strong></span>
                 ${first.songTitle ? `<span>&middot; Now: <strong>${this.esc(first.songTitle)}</strong></span>` : ''}
                 <span style="opacity:0.85;">(${Number(first.viewerCount) || 0} connected)</span>
             </div>
-            <button type="button" class="btn btn-sm" style="background:#FFFFFF; color:#065F46; font-weight:800;" data-action="join-live-md" data-setlist-id="${Number(first.setlistId)}">&#x1F4E1; Join Live</button>
+            <div class="ws-live-banner-actions">
+                ${isCreator
+                    ? `<button type="button" class="btn btn-sm" style="background:#FFFFFF; color:#065F46; font-weight:800;" data-action="resume-live-md" data-setlist-id="${Number(first.setlistId)}">${this.renderIcon('radio')} Resume as MD</button>`
+                    : `<button type="button" class="btn btn-sm" style="background:#FFFFFF; color:#065F46; font-weight:800;" data-action="join-live-md" data-setlist-id="${Number(first.setlistId)}">${this.renderIcon('radio')} Join Live</button>`}
+                ${canStop
+                    ? `<button type="button" class="btn btn-sm ws-btn-stop-md" data-action="stop-live-md" data-setlist-id="${Number(first.setlistId)}" data-override="${isCreator ? '0' : '1'}">${this.renderIcon('stop')} Stop Live MD</button>`
+                    : ''}
+            </div>
         `;
     },
 
@@ -3411,6 +3710,7 @@ window.V3Worship = {
         }
         this.disconnectLiveStream();
         this._live.mode = 'host';
+        this._liveMode = 'md';
         this._live.setlistId = setlistId;
         this._live.lastCueSeq = 0;
 
@@ -3421,27 +3721,70 @@ window.V3Worship = {
 
         const st = this._studio;
         const engState = window.WorshipAudioEngine ? window.WorshipAudioEngine.getState() : { isPlaying: false, currentTime: 0 };
-        await this.broadcastLiveState({
-            claimHost: true,
-            songIndex: st.queueIndex,
-            songId: st.song ? st.song.id : null,
-            songTitle: st.song ? st.song.title : '',
-            overrideKey: st.song ? this.formatKeyName(st.baseKey, st.transpose) : '',
-            transpose: st.transpose,
-            queue: this.getLightweightLiveQueue(),
-            activeRegionIdx: st.activeRegionIdx,
-            activeRegionName: (st.regions[st.activeRegionIdx] && st.regions[st.activeRegionIdx].name) || '',
-            armedRegionIdx: st.armedRegionIdx,
-            armedRegionName: (st.regions[st.armedRegionIdx] && st.regions[st.armedRegionIdx].name) || '',
-            isPlaying: Boolean(engState.isPlaying),
-            playheadSec: engState.currentTime || 0,
-            sectionIdx: st.activeSectionIdx,
-            sectionName: ''
+        const resp = await this.api(`/api/worship/v2/live/${setlistId}/state`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                claimHost: true,
+                songIndex: st.queueIndex,
+                songId: st.song ? st.song.id : null,
+                songTitle: st.song ? st.song.title : '',
+                overrideKey: st.song ? this.formatKeyName(st.baseKey, st.transpose) : '',
+                transpose: st.transpose,
+                queue: this.getLightweightLiveQueue(),
+                activeRegionIdx: st.activeRegionIdx,
+                activeRegionName: (st.regions[st.activeRegionIdx] && st.regions[st.activeRegionIdx].name) || '',
+                armedRegionIdx: st.armedRegionIdx,
+                armedRegionName: (st.regions[st.armedRegionIdx] && st.regions[st.armedRegionIdx].name) || '',
+                activeLineIdx: st.activeSyncLineIdx,
+                isPlaying: Boolean(engState.isPlaying),
+                playheadSec: engState.currentTime || 0,
+                sectionIdx: st.activeSectionIdx,
+                sectionName: ''
+            })
         });
+        if (!resp.ok) {
+            this._live.mode = 'off';
+            this._liveMode = 'off';
+            this._live.setlistId = 0;
+            this.renderStageLiveUi();
+            return alert((resp.data && resp.data.error) || 'Failed to start Live MD session.');
+        }
         this.connectLiveStream(setlistId);
         this.renderStageLiveUi();
-        this.showLiveCueToast('Live MD Started — Band devices can now Join Live!');
+        this.showLiveCueToast('Live MD Started \u2014 Band devices can now Join Live!');
         this.fetchLiveActiveSessions();
+    },
+
+    resumeLiveMdSession: async function(setlistId) {
+        if (!this.guardOnlineWrite('Resume Live MD')) return;
+        const sl = (this._data.setlists || []).find((s) => Number(s.id) === Number(setlistId));
+        if (!sl || !sl.songs || sl.songs.length === 0) {
+            return alert('This setlist has no songs loaded yet.');
+        }
+        const stateResp = await this.api(`/api/worship/v2/live/${setlistId}/state`);
+        const initState = (stateResp.ok && stateResp.data) ? stateResp.data : null;
+        if (!initState || !initState.active) {
+            this.fetchLiveActiveSessions();
+            return this.startLiveMdSession(setlistId);
+        }
+        if (!initState.isCreator && !initState.canTakeover) {
+            return alert('Only the Live MD creator can resume as MD.');
+        }
+        this.disconnectLiveStream();
+        this._live.mode = 'host';
+        this._liveMode = 'md';
+        this._live.setlistId = setlistId;
+        this._live.viewerCount = Number(initState.viewerCount) || 0;
+        this._live.lastRemoteState = initState;
+
+        const startIdx = Number.isInteger(initState.songIndex)
+            ? Math.max(0, Math.min(sl.songs.length - 1, initState.songIndex))
+            : 0;
+        await this.playLineupPlaylist(setlistId, startIdx);
+        this.connectLiveStream(setlistId);
+        this.renderStageLiveUi();
+        this.showLiveCueToast('Resumed as Live MD Host');
     },
 
     joinLiveMdSession: async function(setlistId) {
@@ -3450,14 +3793,20 @@ window.V3Worship = {
         if (!sl || !sl.songs || sl.songs.length === 0) {
             return alert('This setlist has no songs loaded yet.');
         }
+        const stateResp = await this.api(`/api/worship/v2/live/${setlistId}/state`);
+        const initState = (stateResp.ok && stateResp.data) ? stateResp.data : null;
+        if (initState && initState.active && initState.isCreator) {
+            return this.resumeLiveMdSession(setlistId);
+        }
+
         this.disconnectLiveStream();
         this._live.mode = 'follower';
+        this._liveMode = 'follower';
         this._live.followerSynced = true;
         this._live.setlistId = setlistId;
         this._live.lastCueSeq = 0;
+        this._live.lastRemoteState = initState;
 
-        const stateResp = await this.api(`/api/worship/v2/live/${setlistId}/state`);
-        const initState = (stateResp.ok && stateResp.data) ? stateResp.data : null;
         const startIdx = (initState && initState.active && Number.isInteger(initState.songIndex))
             ? Math.max(0, Math.min(sl.songs.length - 1, initState.songIndex))
             : 0;
@@ -3468,7 +3817,7 @@ window.V3Worship = {
             await this.applyFollowerLiveState(initState);
         }
         this.renderStageLiveUi();
-        this.showLiveCueToast('Joined Live MD — Synced with Musical Director');
+        this.showLiveCueToast('Joined Live MD \u2014 Synced with Musical Director');
     },
 
     toggleFollowerSync: async function() {
@@ -3479,7 +3828,7 @@ window.V3Worship = {
             await this.applyFollowerLiveState(this._live.lastRemoteState);
             this.showLiveCueToast('Re-Synced to Musical Director');
         } else {
-            this.showLiveCueToast('Free Browse — Tap "Re-Sync to MD" anytime');
+            this.showLiveCueToast('Free Browse \u2014 Tap "Free" to Re-Sync to MD');
         }
     },
 
@@ -3495,8 +3844,27 @@ window.V3Worship = {
             if (!payload) return;
             this._live.viewerCount = Number(payload.viewerCount) || 0;
             this._live.lastRemoteState = payload;
-            this.renderStageLiveUi();
 
+            if (payload.active === false) {
+                const stoppedMsg = payload.stoppedBy
+                    ? `Live MD session ended by ${payload.stoppedBy}.`
+                    : 'Live MD session ended.';
+                this.disconnectLiveStream();
+                this._live.mode = 'off';
+                this._liveMode = 'off';
+                this._live.followerSynced = true;
+                this._live.setlistId = 0;
+                this._live.viewerCount = 0;
+                this._live.activeSessions = (this._live.activeSessions || []).filter((s) => Number(s.setlistId) !== Number(setlistId));
+                this.renderLiveMdBanner();
+                if (this._loaded) this.renderLineups();
+                if (this._openDetailSetlistId > 0) this.renderSetlistDetailModal(this._openDetailSetlistId);
+                this.renderStageLiveUi();
+                this.showLiveCueToast(stoppedMsg);
+                return;
+            }
+
+            this.renderStageLiveUi();
             if (this._live.mode === 'follower') {
                 this.applyFollowerLiveState(payload);
             }
@@ -3569,10 +3937,15 @@ window.V3Worship = {
         if (Number.isInteger(state.armedRegionIdx)) {
             st.armedRegionIdx = state.armedRegionIdx;
         }
+        const hasLineSync = Number.isInteger(state.activeLineIdx) && state.activeLineIdx >= 0;
+        if (hasLineSync && state.activeLineIdx !== st.activeSyncLineIdx) {
+            st.activeSyncLineIdx = state.activeLineIdx;
+            this.applyActiveSyncLineVisual(state.activeLineIdx);
+        }
         if (Number.isInteger(state.activeRegionIdx) && state.activeRegionIdx >= 0 && state.activeRegionIdx !== st.activeRegionIdx) {
             st.activeRegionIdx = state.activeRegionIdx;
-            this.scrollToSectionByNameOrIdx(state.activeRegionIdx, state.activeRegionName);
-        } else if (Number.isInteger(state.sectionIdx) && state.sectionIdx >= 0 && state.sectionIdx !== st.activeSectionIdx) {
+            if (!hasLineSync) this.scrollToSectionByNameOrIdx(state.activeRegionIdx, state.activeRegionName);
+        } else if (!hasLineSync && Number.isInteger(state.sectionIdx) && state.sectionIdx >= 0 && state.sectionIdx !== st.activeSectionIdx) {
             this.jumpToSection(state.sectionIdx, false);
         }
         this.renderSectionRibbon();
@@ -3604,27 +3977,58 @@ window.V3Worship = {
         if (voiceOn) this.speakVoiceCue(cueText, 'cue');
     },
 
+    stopLiveMdSession: async function(setlistId, isOverride, opts) {
+        if (!this.guardOnlineWrite('Stop Live MD')) return false;
+        const sid = Number(setlistId) || Number(this._live.setlistId) || Number(this._studio.setlistId);
+        if (!sid) return false;
+        const skipConfirm = Boolean(opts && opts.skipConfirm);
+        const sess = this.getLiveSessionForSetlist(sid);
+        if (!skipConfirm) {
+            const hostName = (sess && (sess.mdName || sess.hostName)) || 'the Musical Director';
+            const msg = isOverride
+                ? `Stop ${hostName}'s active Live MD session for all connected devices?`
+                : 'Stop this Live MD session for all connected band devices?';
+            if (typeof window !== 'undefined' && typeof window.confirm === 'function' && !window.confirm(msg)) {
+                return false;
+            }
+        }
+        const resp = await this.api(`/api/worship/v2/live/${sid}/stop`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({})
+        });
+        if (!resp.ok) {
+            alert((resp.data && resp.data.error) || 'You are not authorized to stop this Live MD session.');
+            return false;
+        }
+        if (Number(this._live.setlistId) === sid) {
+            this.disconnectLiveStream();
+            this._live.mode = 'off';
+            this._liveMode = 'off';
+            this._live.setlistId = 0;
+            this._live.viewerCount = 0;
+            this._live.lastRemoteState = null;
+        }
+        this._live.activeSessions = (this._live.activeSessions || []).filter((s) => Number(s.setlistId) !== sid);
+        this.renderLiveMdBanner();
+        if (this._loaded) this.renderLineups();
+        if (this._openDetailSetlistId > 0) this.renderSetlistDetailModal(this._openDetailSetlistId);
+        this.renderStageLiveUi();
+        this.showLiveCueToast('Live MD session stopped.');
+        this.fetchLiveActiveSessions();
+        return true;
+    },
+
     endLiveMdSession: async function() {
         const sid = this._live.setlistId;
-        if (sid && this._live.mode === 'host') {
-            await this.api(`/api/worship/v2/live/${sid}/state`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ active: false })
-            });
-        }
-        this.disconnectLiveStream();
-        this._live.mode = 'off';
-        this._live.setlistId = 0;
-        this._live.viewerCount = 0;
-        this._live.lastRemoteState = null;
-        this.renderStageLiveUi();
-        this.fetchLiveActiveSessions();
+        if (!sid) return;
+        return this.stopLiveMdSession(sid, false, { skipConfirm: true });
     },
 
     leaveLiveMdSession: function() {
         this.disconnectLiveStream();
         this._live.mode = 'off';
+        this._liveMode = 'off';
         this._live.followerSynced = true;
         this._live.setlistId = 0;
         this._live.viewerCount = 0;
@@ -3651,11 +4055,17 @@ window.V3Worship = {
         const mode = this._live.mode;
         const setlistId = this._studio.setlistId;
         const regions = this._studio.regions || [];
+        const activeSess = setlistId ? this.getLiveSessionForSetlist(setlistId) : null;
+        const remoteCanStop = Boolean(
+            (this._live.lastRemoteState && this._live.lastRemoteState.canStop)
+            || (activeSess && activeSess.canStop)
+            || this._data.canOverrideLiveMd
+        );
 
         if (pill) {
             if (mode === 'host') {
                 pill.style.display = 'inline-flex';
-                pill.innerText = `MD LIVE (${this._live.viewerCount})`;
+                pill.innerText = `LIVE MD (${this._live.viewerCount})`;
             } else if (mode === 'follower') {
                 pill.style.display = 'inline-flex';
                 pill.innerText = 'LIVE MD';
@@ -3667,7 +4077,7 @@ window.V3Worship = {
             if (mode === 'follower') {
                 syncPill.style.display = 'inline-flex';
                 syncPill.classList.toggle('is-free', !this._live.followerSynced);
-                syncPill.innerText = this._live.followerSynced ? 'Synced to MD' : 'Free Browse (Re-Sync)';
+                syncPill.innerText = this._live.followerSynced ? 'Synced' : 'Free';
             } else {
                 syncPill.style.display = 'none';
             }
@@ -3697,7 +4107,7 @@ window.V3Worship = {
                 <div class="ws-livemd-box">
                     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
                         <strong style="color:#34D399; font-size:0.82rem;">${this.renderIcon('radio')} MD Broadcasting (${this._live.viewerCount} connected)</strong>
-                        <button type="button" class="ws-ctrl-btn danger" data-action="end-live-md">End Live</button>
+                        <button type="button" class="ws-ctrl-btn ws-btn-stop-md" data-action="stop-live-md" data-setlist-id="${Number(this._live.setlistId || setlistId)}" data-override="0">${this.renderIcon('stop')} Stop Live MD</button>
                     </div>
                     <label style="display:inline-flex; align-items:center; gap:5px; font-size:0.74rem; color:#D1FAE5; margin-top:6px; cursor:pointer;">
                         <input type="checkbox" id="wsMdVoiceCueToggle"${this._live.cueVoiceEnabled ? ' checked' : ''}> Speak Voice Cues on band headphones
@@ -3713,25 +4123,42 @@ window.V3Worship = {
                 ${regionsHtml}
             `;
         } else if (mode === 'follower') {
+            const hostLabel = (this._live.lastRemoteState && (this._live.lastRemoteState.mdName || this._live.lastRemoteState.hostName)) || 'MD';
             panel.innerHTML = `
                 <div class="ws-livemd-box">
                     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
-                        <strong style="color:#34D399; font-size:0.82rem;">${this.renderIcon('radio')} Connected to Live MD</strong>
-                        <button type="button" class="ws-ctrl-btn danger" data-action="leave-live-md">Leave</button>
+                        <strong style="color:#34D399; font-size:0.82rem;">${this.renderIcon('radio')} Connected to Live MD (${this.esc(hostLabel)})</strong>
+                        <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                            <button type="button" class="ws-ctrl-btn danger" data-action="leave-live-md">Leave</button>
+                            ${remoteCanStop ? `<button type="button" class="ws-ctrl-btn ws-btn-stop-md" data-action="stop-live-md" data-setlist-id="${Number(this._live.setlistId || setlistId)}" data-override="1">${this.renderIcon('stop')} Stop Live MD</button>` : ''}
+                        </div>
                     </div>
                     <p style="font-size:0.74rem; color:#CBD5E1; margin:0 0 8px 0;">Your personal View, Capo, Font, Dark Mode, and local Voice Cue mute stay independent.</p>
                     <button type="button" class="ws-ctrl-btn ${this._live.followerSynced ? 'active' : ''}" style="width:100%; justify-content:center;" data-action="toggle-follower-sync">
-                        ${this._live.followerSynced ? 'Synced to MD (Tap for Free Browse)' : 'Free Browse — Tap to Re-Sync to MD'}
+                        ${this._live.followerSynced ? 'Synced to MD (Tap for Free Browse)' : 'Free Browse \u2014 Tap to Re-Sync to MD'}
                     </button>
                 </div>
                 ${regionsHtml}
             `;
         } else {
+            const activeControls = activeSess ? `
+                <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
+                    ${activeSess.isCreator
+                        ? `<button type="button" class="ws-ctrl-btn active" style="flex:1; justify-content:center;" data-action="resume-live-md" data-setlist-id="${Number(setlistId)}">${this.renderIcon('radio')} Resume as MD</button>`
+                        : `<button type="button" class="ws-ctrl-btn active" style="flex:1; justify-content:center;" data-action="join-live-md" data-setlist-id="${Number(setlistId)}">${this.renderIcon('radio')} Join Live</button>`}
+                    ${activeSess.canStop
+                        ? `<button type="button" class="ws-ctrl-btn ws-btn-stop-md" data-action="stop-live-md" data-setlist-id="${Number(setlistId)}" data-override="${activeSess.isCreator ? '0' : '1'}">${this.renderIcon('stop')} Stop Live MD</button>`
+                        : ''}
+                </div>
+            ` : (setlistId
+                ? `<button type="button" class="ws-ctrl-btn active" style="width:100%; justify-content:center;" data-action="start-live-md" data-setlist-id="${Number(setlistId)}">${this.renderIcon('radio')} Start Live MD Session</button>`
+                : `<div style="font-size:0.72rem; color:#FBBF24;">Open a Setlist to broadcast a Live MD session.</div>`);
+
             panel.innerHTML = `
                 <div class="ws-livemd-box">
                     <strong style="color:#34D399; font-size:0.82rem; display:block; margin-bottom:5px;">${this.renderIcon('radio')} Live MD Sync &amp; Stage Cues</strong>
-                    <p style="font-size:0.74rem; color:#CBD5E1; margin:0 0 8px 0;">Sync song queue, armed sections, transpose, and spoken voice cues across every musician's screen.</p>
-                    ${setlistId ? `<button type="button" class="ws-ctrl-btn active" style="width:100%; justify-content:center;" data-action="start-live-md" data-setlist-id="${Number(setlistId)}">${this.renderIcon('radio')} Start Live MD Session</button>` : `<div style="font-size:0.72rem; color:#FBBF24;">Open a Setlist to broadcast a Live MD session.</div>`}
+                    <p style="font-size:0.74rem; color:#CBD5E1; margin:0 0 8px 0;">Sync song queue, armed sections, transpose, active lyric line, and spoken voice cues across every musician's screen.</p>
+                    ${activeControls}
                 </div>
                 <div class="ws-editor-card">
                     <div class="ws-editor-head"><strong>Local Rehearsal Voice Cues</strong></div>
@@ -4128,12 +4555,24 @@ window.V3Worship = {
         if (loopInfo) loopInfo.innerText = '';
         const metroBtn = document.getElementById('wsMetroBtn');
         if (metroBtn) metroBtn.classList.remove('active');
-        const syncBar = document.getElementById('wsSyncRecorderBar');
+        const syncBar = document.getElementById('wsTapSyncBar') || document.getElementById('wsSyncRecorderBar');
         if (syncBar) syncBar.style.display = 'none';
         const loopSongBtn = document.getElementById('wsDockLoopSongBtn');
         if (loopSongBtn) loopSongBtn.classList.toggle('active', st.loopSong);
         const autoBtn = document.getElementById('wsDockAutoplayBtn');
         if (autoBtn) autoBtn.classList.toggle('active', st.autoplayNext);
+
+        // Auto-reclaim Live MD host role if the creator re-opens their own active Live MD setlist
+        if (st.setlistId > 0 && this._live.mode === 'off') {
+            const existingActive = this.getLiveSessionForSetlist(st.setlistId);
+            if (existingActive && existingActive.isCreator) {
+                this._live.mode = 'host';
+                this._liveMode = 'md';
+                this._live.setlistId = st.setlistId;
+                this._live.viewerCount = Number(existingActive.viewerCount) || 0;
+                this.connectLiveStream(st.setlistId);
+            }
+        }
 
         const titleEl = document.getElementById('wsStudioTitle');
         if (titleEl) titleEl.innerText = song.title;
@@ -4162,6 +4601,7 @@ window.V3Worship = {
 
         this.applyDarkStageTheme();
         this.updateScrollSpeedUi();
+        this.toggleViewSwitcherExpand(st.view === 'nashville');
         this.setStudioView(st.view);
 
         const modal = document.getElementById('worshipStudioModal');
@@ -4518,7 +4958,10 @@ window.V3Worship = {
                     const isPlayingNow = window.WorshipAudioEngine.getState().isPlaying;
                     remEl.classList.toggle('is-ending-soon', Boolean(isPlayingNow && rem <= 30 && rem > 0));
                 }
-                this.updateSyncedPlaybackLine(cur);
+                if (this._studio.syncRecording) {
+                    this.updateTapSyncClock(cur);
+                }
+                this.syncActiveLineToTime(cur);
             },
             onStateChange: (state) => {
                 const dockPlay = document.getElementById('wsDockPlayBtn');
@@ -4552,7 +4995,8 @@ window.V3Worship = {
                 this._studio.activeRegionIdx = Number.isInteger(info.activeRegionIdx) ? info.activeRegionIdx : -1;
                 this._studio.armedRegionIdx = Number.isInteger(info.armedRegionIdx) ? info.armedRegionIdx : -1;
                 this.renderSectionRibbon();
-                if (info.activeRegion) {
+                const hasLineSync = Array.isArray(this._studio.syncTimings) && this._studio.syncTimings.length > 0;
+                if (info.activeRegion && !hasLineSync) {
                     this.scrollToSectionByNameOrIdx(this._studio.activeRegionIdx, info.activeRegion.name);
                 }
                 if (info.reason === 'pause') {
@@ -4755,8 +5199,18 @@ window.V3Worship = {
         this.renderChordProSheet();
     },
 
+    toggleViewSwitcherExpand: function(forceState) {
+        const next = (typeof forceState === 'boolean') ? forceState : !this._studio.viewExpanded;
+        this._studio.viewExpanded = next;
+        const wrap = document.getElementById('wsStageViewSwitcher');
+        const btn = document.getElementById('wsViewExpandBtn');
+        if (wrap) wrap.classList.toggle('is-expanded', next);
+        if (btn) btn.setAttribute('aria-expanded', next ? 'true' : 'false');
+    },
+
     setStudioView: function(view) {
         this._studio.view = view;
+        if (view === 'nashville') this.toggleViewSwitcherExpand(true);
         const c = document.getElementById('wsViewChordsBtn');
         const n = document.getElementById('wsViewNashvilleBtn');
         const l = document.getElementById('wsViewLyricsBtn');
@@ -4881,14 +5335,26 @@ window.V3Worship = {
         this.openStudioForSong(item.songId, item.overrideKey, st.queue, nextIdx, { preservePersonal: true });
     },
 
-    closeStudio: function() {
+    closeStudio: async function() {
         this.stopAutoScroll();
         this.closeChordDiagramPopover();
         this.resetStopConfirm();
         this.releaseWakeLock();
         const menu = document.getElementById('wsSafetyLockMenu');
         if (menu) menu.style.display = 'none';
-        if (this._live.mode === 'follower') {
+        if (this._live.mode === 'host' && this._live.setlistId) {
+            const shouldStop = (typeof window !== 'undefined' && typeof window.confirm === 'function')
+                ? window.confirm('You are currently hosting Live MD.\n\nClick OK to STOP the Live MD session for everyone, or Cancel to keep Live MD running in the background (you can Resume or Stop from the Worship Hub banner).')
+                : false;
+            if (shouldStop) {
+                await this.stopLiveMdSession(this._live.setlistId, false, { skipConfirm: true });
+            } else {
+                this.disconnectLiveStream();
+                this._live.mode = 'off';
+                this._liveMode = 'off';
+                this.fetchLiveActiveSessions();
+            }
+        } else if (this._live.mode === 'follower') {
             this.leaveLiveMdSession();
         }
         if (window.WorshipAudioEngine) {

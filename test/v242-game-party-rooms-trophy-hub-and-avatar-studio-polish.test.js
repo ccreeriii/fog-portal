@@ -5,7 +5,7 @@
  * Minimize & Roam, Synchronized Host Launch & Automatic Host Handover),
  * Main Map Community Trophy Rankings Hub (Zero-PII, Matthew 6 Incognito Excluded),
  * Avatar Studio 3-Col Wrapped Icon Grid, Tap-to-Explain Detail Pop-Up,
- * Studio HUD Clearance, Foreground Street Lamp Clearance & Full fog-portal-v252 Parity
+ * Studio HUD Clearance, Foreground Street Lamp Clearance & Full fog-portal-v253 Parity
  *
  * test/v242-game-party-rooms-trophy-hub-and-avatar-studio-polish.test.js
  */
@@ -602,7 +602,7 @@ test('v242 — 2. Community Trophy Rankings Hub (Zero PII, Matthew 6 Incognito E
 // ============================================================================
 // 3. ZERO-CODE PARTY UI, TROPHY HUB, AVATAR STUDIO POLISH, LAMP CLEARANCE & v242 PARITY
 // ============================================================================
-test('v242 — 3. Zero-Code Party Room UI, Trophy Hub, Avatar Studio 3-Col Grid / Detail Pop-Up / HUD Hide / Lamp Clearance & Full fog-portal-v252 Parity', () => {
+test('v242 — 3. Zero-Code Party Room UI, Trophy Hub, Avatar Studio 3-Col Grid / Detail Pop-Up / HUD Hide / Lamp Clearance & Full fog-portal-v253 Parity', () => {
     const ehJs = fs.readFileSync(path.join(ROOT, 'public', 'js', 'ember-haven-3d.js'), 'utf8');
     const wmJs = fs.readFileSync(path.join(ROOT, 'public', 'js', 'koinonia-world-map.js'), 'utf8');
     const dbJs = fs.readFileSync(path.join(ROOT, 'public', 'js', 'koinonia-dawnbreak-3d.js'), 'utf8');
@@ -664,8 +664,8 @@ test('v242 — 3. Zero-Code Party Room UI, Trophy Hub, Avatar Studio 3-Col Grid 
     assert.equal(mockWorldCtx.plazaLampsGroup.visible, true, 'setStudioCameraActive(false) must restore CoastalPlazaStreetLamps cleanly');
 
     // 3E. Full v242 Parity, Exact 3 Obby ESM Imports, Zero Stale ?v=241, Clean FAQ & v189 CSS Guardrail
-    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v252';"));
-    assert.ok(sw.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v252';"));
+    assert.ok(sw.includes("const CACHE_NAME = 'fog-portal-v253';"));
+    assert.ok(sw.includes("const MEDIA_CACHE_NAME = 'fog-portal-media-v253';"));
     for (const [label, src] of [
         ['sw.js', sw],
         ['index.html', indexHtml],
@@ -690,9 +690,9 @@ test('v242 — 3. Zero-Code Party Room UI, Trophy Hub, Avatar Studio 3-Col Grid 
     const obbyImports = obbySrc.match(/^\s*import\s+[\s\S]*?from\s+['"][^'"]+['"];/gm) || [];
     assert.equal(obbyImports.length, 3, `Exact 3 top-level static ESM imports in koinonia-obby-core.js required (found ${obbyImports.length})`);
 
-    assert.equal(FAQ_ASSET_VERSION, '252');
+    assert.equal(FAQ_ASSET_VERSION, '253');
     assert.equal(faqHtml, renderFaqPageHtml({ authenticated: false }), 'public/faq/index.html must match renderFaqPageHtml() byte-for-byte');
-    assert.ok(faqHtml.includes('Synced · v252 / Current Portal Features'));
+    assert.ok(faqHtml.includes('Synced · v253 / Current Portal Features'));
     for (const gid of [
         'growth-koinonia-v242-game-specific-party-rooms-and-synced-launch',
         'growth-koinonia-v242-community-trophy-rankings-hub'
